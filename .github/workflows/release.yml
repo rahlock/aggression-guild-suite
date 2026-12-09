@@ -1,5 +1,5 @@
 # Builds AGGRESSION-<version>.zip and uploads it to CurseForge whenever a version tag
-# (for example 2.2.0) is pushed. The tag must match "## Version:" in AGGRESSION.toc.
+# (for example 2.2.0) is pushed, including a tag made with "Draft a new release" on GitHub. The tag must match "## Version:" in AGGRESSION.toc.
 #
 # Needs one repository secret: CF_API_KEY (CurseForge -> My API Tokens).
 #
@@ -106,5 +106,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$VERSION" "dist/$ADDON-$VERSION.zip" \
-            --title "$ADDON $VERSION" --notes-file dist/changelog.md
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" "dist/$ADDON-$VERSION.zip" --clobber
+          else
+            gh release create "$VERSION" "dist/$ADDON-$VERSION.zip" \
+              --title "$ADDON $VERSION" --notes-file dist/changelog.md
+          fi

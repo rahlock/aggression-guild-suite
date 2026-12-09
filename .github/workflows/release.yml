@@ -2,12 +2,16 @@
 # (for example 2.2.0) is pushed. The tag must match "## Version:" in AGGRESSION.toc.
 #
 # Needs one repository secret: CF_API_KEY (CurseForge -> My API Tokens).
+#
+# "Run workflow" on the Actions tab does a test run: it builds the zip and checks the
+# CurseForge key and game version, but uploads nothing.
 name: Release
 
 on:
   push:
     tags:
       - "[0-9]*"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -25,8 +29,15 @@ jobs:
 
       - name: Check the version
         run: |
-          VERSION="${GITHUB_REF_NAME}"
           TOC_VERSION=$(grep -m1 '^## Version:' "$ADDON/$ADDON.toc" | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME}"
+            echo "DRY_RUN=false" >> "$GITHUB_ENV"
+          else
+            VERSION="$TOC_VERSION"
+            echo "DRY_RUN=true" >> "$GITHUB_ENV"
+            echo "Test run: nothing will be uploaded."
+          fi
           if [ "$VERSION" != "$TOC_VERSION" ]; then
             echo "::error::Tag $VERSION does not match ## Version: $TOC_VERSION in $ADDON.toc"
             exit 1
@@ -62,12 +73,20 @@ jobs:
             echo "::error::The CF_API_KEY secret is not set (Settings -> Secrets and variables -> Actions)."
             exit 1
           fi
-          curl -sf -H "X-Api-Token: $CF_API_KEY" https://wow.curseforge.com/api/game/versions > dist/versions.json
+          if ! curl -sf -H "X-Api-Token: $CF_API_KEY" https://wow.curseforge.com/api/game/versions > dist/versions.json; then
+            echo "::error::CurseForge refused the CF_API_KEY token. Make a new token on the account that owns the project and update the secret."
+            exit 1
+          fi
           IDS=$(jq -c --arg n "$CF_GAME_VERSION" '[.[] | select(.name == $n) | .id]' dist/versions.json)
           echo "CurseForge game version ids for $CF_GAME_VERSION: $IDS"
           if [ "$IDS" = "[]" ]; then
             echo "::error::CurseForge has no game version named $CF_GAME_VERSION"
             exit 1
+          fi
+          echo "CurseForge key works and game version $CF_GAME_VERSION was found."
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Test run finished: the real release would upload $ADDON-$VERSION.zip."
+            exit 0
           fi
           META=$(jq -n \
             --arg name "$ADDON $VERSION" \
@@ -83,6 +102,7 @@ jobs:
           echo "Uploaded $ADDON-$VERSION.zip to CurseForge. It goes public once CurseForge approves it."
 
       - name: GitHub release
+        if: env.DRY_RUN == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

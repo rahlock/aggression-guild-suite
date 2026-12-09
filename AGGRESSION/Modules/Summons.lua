@@ -1,0 +1,414 @@
+-- AGGRESSION :: Modules/Summons.lua
+-- Simple summon board: members ask for a summon, warlocks accept and complete it.
+-- Requests sync to every guild member running AGGRESSION.
+-- Anyone in the guild can also ask by typing "123" or "agg" in guild chat, with or
+-- without AGGRESSION: every AGGRESSION member who sees the message adds the request to
+-- their own board (all with the same id, so it appears once).
+local _, ns = ...
+local T, U, UI = ns.Theme, ns.U, ns.UI
+local Sync = ns.Sync
+
+local M = ns:NewModule("summons", {
+    title = "Summons", icon = "Interface\\Icons\\Spell_Shadow_Twilight", order = 10, core = true,
+})
+
+local EXPIRY = 45 * 60
+local ACTIVE = { open = true, claimed = true, summoning = true, accepting = true }
+local STATUS_TEXT = {
+    open = "Waiting for a warlock", claimed = "Warlock on the way", summoning = "Being summoned",
+    accepting = "Accepting summon", done = "Summoned", cancelled = "Cancelled", expired = "Expired",
+}
+local STATUS_COLOR = {
+    open = "gold", claimed = "info", summoning = "info", accepting = "good",
+    done = "good", cancelled = "faint", expired = "faint",
+}
+M.STATUS_TEXT = STATUS_TEXT
+
+Sync:DefineStore("summon", {
+    scope = "guild", alsoGroup = true, maxAge = 7 * 86400,
+    authority = function(sender, new, old)
+        if ns.Perm:IsRaidLead(sender) then return true end
+        -- Requests made in guild chat ("123"/"agg") belong to nobody with the addon, so any
+        -- guild member may add or update them, and a new one may replace a finished one.
+        if old and old.chat then return true end
+        if new.chat and (not old or not ACTIVE[old.status]) then return true end
+        local owner = (old and old.ow) or new.ow
+        if owner == sender then return true end
+        -- A warlock may accept an open request, or update one they accepted.
+        if old and (old.claimer == sender or (not old.claimer and new.claimer == sender)) then return true end
+        return false
+    end,
+})
+
+function M:Status(r)
+    if ACTIVE[r.status] and r.expires and U.Now() > r.expires then return "expired" end
+    return r.status
+end
+
+function M:Active()
+    return Sync:All("summon", function(r) return ACTIVE[M:Status(r)] end)
+end
+
+function M:OpenCount() return #self:Active() end
+
+function M:MyRequest()
+    local me = ns.Me()
+    for _, r in ipairs(self:Active()) do if r.ow == me then return r end end
+end
+
+function M:IsWarlock() return ns.Player.class == "WARLOCK" end
+
+function M:NeedsMyAttention()
+    if not self:IsWarlock() then return false end
+    for _, r in ipairs(self:Active()) do
+        if r.status == "open" or r.claimer == ns.Me() then return true end
+    end
+    return false
+end
+
+function M:GroupLeaderZone()
+    for _, g in pairs(ns.Guild.group or {}) do
+        if g.leader then
+            local m = ns.Guild:Get(g.name)
+            if m and m.zone and m.zone ~= "" then return m.zone end
+        end
+    end
+end
+
+local function MyLocation()
+    local pos = ns.Player:Position() or {}
+    return ns.Player.FormatPos(pos), pos.zone
+end
+
+---------------------------------------------------------------------------
+-- Actions
+---------------------------------------------------------------------------
+-- Creates (or updates) my summon request.
+function M:Request(dest)
+    dest = U.Trim(dest or "")
+    if dest == "" then dest = self:GroupLeaderZone() or "" end
+    if dest == "" then return nil, "Type where you want to be summoned to." end
+    local me = ns.Me()
+    local loc, zone = MyLocation()
+    local mine = self:MyRequest()
+    if mine then
+        return Sync:Update("summon", mine.id, { dest = dest, loc = loc, zone = zone, expires = U.Now() + EXPIRY })
+    end
+    local rec = {
+        id = Sync:NewID(me .. dest .. math.floor(U.Now() / 60)),
+        ow = me, class = ns.Player.class, dest = dest, loc = loc, zone = zone,
+        t = U.Now(), expires = U.Now() + EXPIRY, status = "open",
+    }
+    local ok, err = Sync:Put("summon", rec)
+    if ok then ns.LogActivity("summon", ns.Short(me) .. " requested a summon", dest) end
+    return ok, err
+end
+
+function M:Cancel(id) return Sync:Update("summon", id, { status = "cancelled", closed = U.Now() }) end
+
+function M:Accept(id)
+    local r = Sync:Get("summon", id)
+    if not r or r.claimer then return nil, "Someone already accepted this request." end
+    return Sync:Update("summon", id, { status = "claimed", claimer = ns.Me(), claimedAt = U.Now() })
+end
+
+function M:Release(id) return Sync:Update("summon", id, { status = "open", claimer = false }) end
+
+function M:Complete(id)
+    local rec = Sync:Update("summon", id, { status = "done", closed = U.Now() })
+    if rec then ns.LogActivity("summon", ns.Short(rec.ow) .. " was summoned", rec.dest) end
+    return rec
+end
+
+---------------------------------------------------------------------------
+-- Guild chat: "123" or "agg" on its own asks for a summon.
+---------------------------------------------------------------------------
+function M.IsChatRequest(text)
+    if type(text) ~= "string" or ns.IsSecret(text) then return false end
+    local t = text:lower():gsub("^%s+", ""):gsub("[%s%p]+$", "")
+    return t == "123" or t == "agg"
+end
+
+function M:ActiveFor(name)
+    for _, r in ipairs(self:Active()) do if r.ow == name then return r end end
+end
+
+function M:FromChat(sender)
+    local name = ns.FullName(sender)
+    if not name or name == "" or self:ActiveFor(name) then return end
+    local m = ns.Guild:Get(name)
+    if not m then return end   -- only guild members
+    local now = U.Now()
+    local rec = {
+        id = "chat" .. U.Base36(U.Hash(name)), chat = true,
+        ow = name, class = m.class, t = now, expires = now + EXPIRY, status = "open",
+    }
+    -- Every AGGRESSION member online sees the same message and writes the same record,
+    -- so it is stored without broadcasting it.
+    if not Sync:Put("summon", rec, true) then return end
+    if M:IsWarlock() and not ns.IsMe(name) and UnitLevel("player") >= 20 then
+        ns.Notify("summon", "Summon request", ns.Short(name) .. " asked for a summon in guild chat",
+            { icon = "Interface\\Icons\\Spell_Shadow_Twilight", onClick = function() UI:Open("summons") end })
+    end
+end
+
+-- Where the player is: their own update, else the guild roster zone.
+function M:LocationOf(r)
+    if r.loc and r.loc ~= "" then return r.loc end
+    local m = ns.Guild:Get(r.ow)
+    if m and m.online and m.zone and m.zone ~= "" then return m.zone end
+    if m and not m.online then return "Offline" end
+    return nil
+end
+
+---------------------------------------------------------------------------
+-- Events: casting Ritual of Summoning marks my accepted request as "Summoning";
+-- accepting a summon and arriving completes my own request automatically.
+---------------------------------------------------------------------------
+function M:OnEnable()
+    self:RegisterEvent("CHAT_MSG_GUILD", function(_, _, text, sender)
+        if M.IsChatRequest(text) then ns.Try("summon-chat", M.FromChat, M, sender) end
+    end)
+    self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, _, unit, _, spellID)
+        if unit ~= "player" or ns.IsSecret(spellID) then return end
+        if spellID == ns.Data.SPELL_RITUAL_OF_SUMMONING then
+            for _, r in ipairs(M:Active()) do
+                if r.claimer == ns.Me() and r.status == "claimed" then
+                    Sync:Update("summon", r.id, { status = "summoning", summonedAt = U.Now() })
+                    break
+                end
+            end
+        end
+    end)
+    self:RegisterEvent("CONFIRM_SUMMON", function()
+        local mine = M:MyRequest()
+        if mine then
+            Sync:Update("summon", mine.id, { status = "accepting" })
+            M.acceptingAt = U.Now()
+        end
+    end)
+    local function moved()
+        local mine = M:MyRequest()
+        if not mine then return end
+        if mine.status == "accepting" and M.acceptingAt and U.Now() - M.acceptingAt < 180 then
+            M:Complete(mine.id)
+            return
+        end
+        -- Keep my location current so warlocks know where I am.
+        local loc, zone = MyLocation()
+        if loc ~= mine.loc then Sync:Update("summon", mine.id, { loc = loc, zone = zone }) end
+    end
+    self:RegisterEvent("ZONE_CHANGED_NEW_AREA", function() ns.Debounce("summon-moved", 2, moved) end)
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", function() ns.After(3, moved) end)
+end
+
+ns.On(M, "STORE_CHANGED", function(_, store, rec, old, sender)
+    if store ~= "summon" and store ~= "*" then return end
+    M:Refresh()
+    if store ~= "summon" or not sender or not rec or rec.del then return end
+    if not old and rec.status == "open" and M:IsWarlock() and UnitLevel("player") >= 20 then
+        ns.Notify("summon", "Summon request", ns.Short(rec.ow) .. " wants a summon to " .. tostring(rec.dest),
+            { icon = "Interface\\Icons\\Spell_Shadow_Twilight", onClick = function() UI:Open("summons") end })
+    end
+    if rec.ow == ns.Me() and old and old.status ~= rec.status then
+        if rec.status == "claimed" then
+            ns.Notify("summon", "Summon accepted", ns.Short(rec.claimer) .. " will summon you" .. (rec.dest and (" to " .. rec.dest) or ""))
+        elseif rec.status == "summoning" then
+            ns.Notify("summon", "Summoning now", "Accept the summon from " .. ns.Short(rec.claimer))
+        end
+    end
+end)
+
+---------------------------------------------------------------------------
+-- UI
+---------------------------------------------------------------------------
+-- Button labels in the list (kept as plain words so new players know what each does).
+M.ACT = { accept = "I'll Summon", done = "Done", release = "Let Go", cancel = "Cancel" }
+
+function M:RowActions(r)
+    local acts = {}
+    local me = ns.Me()
+    local st = self:Status(r)
+    if not ACTIVE[st] then return acts end
+    if r.claimer == me then
+        acts[#acts + 1] = { M.ACT.done, function() M:Complete(r.id) end }
+        acts[#acts + 1] = { M.ACT.release, function() M:Release(r.id) end }
+    elseif self:IsWarlock() and st == "open" and r.ow ~= me then
+        acts[#acts + 1] = { M.ACT.accept, function() M:Accept(r.id) end }
+    end
+    -- Chat requests have no owner with the addon: warlocks and raid leads can clear them.
+    local canClear = r.ow == me or (ns.Perm:IsRaidLead() and r.claimer ~= me)
+        or (r.chat and self:IsWarlock() and r.claimer ~= me)
+    if canClear then acts[#acts + 1] = { M.ACT.cancel, function() M:Cancel(r.id) end } end
+    return acts
+end
+
+function M:StatusText(r)
+    local st = self:Status(r)
+    if r.claimer and (st == "claimed" or st == "summoning") then
+        local who = ns.Short(r.claimer)
+        return (st == "claimed" and (who .. " is coming") or ("Summoning by " .. who)), STATUS_COLOR[st]
+    end
+    return STATUS_TEXT[st] or st, STATUS_COLOR[st]
+end
+
+-- Places for the quick-pick list: my group leader's zone, then the raids.
+function M:Places()
+    local list = {}
+    local z = self:GroupLeaderZone()
+    if z then list[#list + 1] = { value = z, text = "Group leader: " .. z } end
+    for _, inst in ipairs(ns.Data.INSTANCES or {}) do
+        if inst.type == "raid" then list[#list + 1] = { value = inst.name, text = inst.name } end
+    end
+    return list
+end
+
+function M:BuildPage(page)
+    -- Request bar ---------------------------------------------------------------
+    local bar = UI:Toolbar(page, 26)
+    bar:SetPoint("TOPLEFT", 4, 0)
+    bar:SetPoint("TOPRIGHT", 0, 0)
+    bar:Add(UI:Label(bar, "Where to?"))
+    page.dest = bar:Add(UI:Input(bar, 130, "Type a place", nil, function() M:DoRequest(page) end), 12)
+    page.pick = bar:Add(UI:Dropdown(bar, 110, function() return M:Places() end, nil, function(_, v)
+        page.dest:SetValue(v)
+        page.pick:SetValue(nil)
+    end), 20)
+    page.pick.placeholderText = "or pick one"
+    page.pick:Update()
+    UI:Tooltip(page.pick, "Pick a place", { "Fills in the box with a raid, or with where your group leader is." })
+    page.requestBtn = bar:Add(UI:Button(bar, "Request Summon", 124, 22, function() M:DoRequest(page) end), 20)
+    page.cancelBtn = bar:Add(UI:Button(bar, "Cancel", 70, 22, function()
+        local mine = M:MyRequest()
+        if mine then M:Cancel(mine.id) end
+    end), 4)
+    UI:Tooltip(page.cancelBtn, "Cancel", { "Takes back your summon request." })
+    page.avail = UI:Check(bar, "I can summon", false, function(_, v) ns.Presence:SetAvailable("summon", v) M:Refresh() end)
+    bar:AddRight(page.avail)
+    UI:Tooltip(page.avail, "I can summon", { "Shows the guild that you're ready to summon people." })
+
+    page.mine = UI:Text(page, "", "smallHighlight")
+    page.mine:SetPoint("TOPLEFT", 4, -32)
+    page.mine:SetPoint("RIGHT", -176, 0)
+
+    -- Request list ----------------------------------------------------------------
+    page.list = UI:Table(page, {
+        { key = "ow", title = "Player", flex = 1, render = function(r)
+            return ns.ColorName(r.ow, r.class)
+        end, sort = function(r) return r.ow end },
+        { key = "loc", title = "Where they are", flex = 1.2, render = function(r)
+            local l = M:LocationOf(r)
+            return l or "Unknown", (l and l ~= "Offline") and "text" or "faint"
+        end, sort = function(r) return M:LocationOf(r) or "" end },
+        { key = "dest", title = "Going to", flex = 1, render = function(r)
+            if r.dest and r.dest ~= "" then return r.dest end
+            return r.chat and "Asked in chat" or "Not said", "faint"
+        end, sort = function(r) return r.dest or "" end },
+        { key = "status", title = "Status", flex = 1.3, render = function(r) return M:StatusText(r) end,
+            sort = function(r) return M:Status(r) end },
+        { key = "act", title = "", width = 150, actions = function(r) return M:RowActions(r) end },
+    }, {
+        defaultSort = "t", emptyText = "Nobody needs a summon right now.",
+        tooltip = function(r)
+            local lines = { { "Where they are", M:LocationOf(r) or "Unknown" },
+                { "Going to", (r.dest and r.dest ~= "") and r.dest or "Not said" }, { "Asked", U.FormatAgo(r.t) } }
+            if r.claimer then lines[#lines + 1] = { "Warlock", ns.Short(r.claimer) } end
+            if r.chat then lines[#lines + 1] = "Asked by typing 123 or agg in guild chat." end
+            lines[#lines + 1] = "Right-click to whisper or invite."
+            return ns.Short(r.ow), lines
+        end,
+        menu = function(r)
+            local items = { { text = ns.Short(r.ow), isTitle = true } }
+            if not ns.IsMe(r.ow) then
+                items[#items + 1] = { text = "Whisper", func = function() ns.Whisper(r.ow) end }
+                items[#items + 1] = { text = "Invite to group", func = function() ns.Invite(r.ow) end }
+            end
+            for _, a in ipairs(M:RowActions(r)) do items[#items + 1] = { text = a[1], func = function() a[2](r) end } end
+            return items
+        end,
+    })
+    page.list:SetPoint("TOPLEFT", 0, -50)
+    page.list:SetPoint("BOTTOMRIGHT", -176, 26)
+
+    page.showDone = UI:Check(page, "Show finished requests", false, function() M:RefreshPage(page) end)
+    page.showDone:SetPoint("BOTTOMLEFT", 0, -2)
+
+    -- Warlocks --------------------------------------------------------------------
+    local head = UI:Text(page, "Warlocks", "normal")
+    head:SetPoint("TOPLEFT", page, "TOPRIGHT", -168, -32)
+    page.locks = UI:Table(page, {
+        { key = "name", title = "Name", flex = 1, render = function(r) return ns.ColorName(r.name, "WARLOCK"), nil end },
+        { key = "state", title = "Status", width = 62, render = function(r)
+            if r.avail then return "Ready", "good" end
+            if r.online then return "Online", "text" end
+            return "Offline", "faint"
+        end, sort = function(r) return (r.avail and 2 or 0) + (r.online and 1 or 0) end },
+    }, {
+        defaultSort = "state", defaultDesc = true, emptyText = "No warlocks in the guild.",
+        tooltip = function(r)
+            return ns.Short(r.name), { { "Level", tostring(r.level or "?") }, { "Zone", r.online and (r.zone or "?") or "Offline" },
+                r.avail and "Ready to summon." or (r.addon and "Uses AGGRESSION." or "Does not use AGGRESSION yet.") }
+        end,
+        menu = function(r)
+            if ns.IsMe(r.name) or not r.online then return nil end
+            return { { text = ns.Short(r.name), isTitle = true },
+                { text = "Whisper", func = function() ns.Whisper(r.name) end } }
+        end,
+    })
+    page.locks:SetPoint("TOPRIGHT", 0, -50)
+    page.locks:SetPoint("BOTTOMRIGHT", 0, 26)
+    page.locks:SetWidth(170)
+end
+
+function M:DoRequest(page)
+    local ok, err = M:Request(page.dest:GetValue())
+    if not ok then UI:Toast({ title = "Summons", text = err or "Could not send the request." })
+    else page.dest:ClearFocus() end
+    M:RefreshPage(page)
+end
+
+function M:Warlocks()
+    local rows = {}
+    for name, m in pairs(ns.Guild.members) do
+        if m.class == "WARLOCK" and (m.level or 0) >= 20 then
+            local pr = ns.Presence:Get(name)
+            rows[#rows + 1] = { id = name, name = name, level = m.level, online = m.online, zone = m.zone,
+                addon = ns.Comm:HasAddon(name) or ns.IsMe(name),
+                avail = (m.online and pr and pr.avail and pr.avail.summon) and true or false }
+        end
+    end
+    return rows
+end
+
+function M:RefreshPage(page)
+    local rows = page.showDone:GetValue() and Sync:All("summon") or self:Active()
+    page.list:SetData(rows)
+    page.locks:SetData(self:Warlocks())
+    local isLock = self:IsWarlock()
+    page.avail:SetShown(isLock)
+    if isLock then
+        local p = ns.Presence:Mine()
+        page.avail:SetValue(p and p.avail and p.avail.summon)
+    end
+    local mine = self:MyRequest()
+    page.cancelBtn:SetEnabled(mine ~= nil)
+    page.requestBtn:SetText(mine and "Update Request" or "Request Summon")
+    if mine then
+        local txt, color = self:StatusText(mine)
+        local where = (mine.dest and mine.dest ~= "") and (" to |cffffffff" .. mine.dest .. "|r") or ""
+        page.mine:SetText("Your summon" .. where .. ": " .. T:Wrap(color, txt))
+        if not page.dest:HasFocus() and page.dest:GetValue() == "" and mine.dest then page.dest:SetValue(mine.dest) end
+    else
+        local waiting = #self:Active()
+        if isLock and waiting > 0 then
+            page.mine:SetText(T:Wrap("gold", waiting .. (waiting == 1 and " player needs" or " players need") .. " a summon.")
+                .. " |cffbfbfbfClick I'll Summon, cast Ritual of Summoning, then Done.|r")
+        else
+            page.mine:SetText("|cffbfbfbfNeed a summon? Pick a place and click Request Summon, or type 123 in guild chat.|r")
+        end
+        if not page.dest:HasFocus() and page.dest:GetValue() == "" then
+            local z = self:GroupLeaderZone()
+            if z then page.dest:SetValue(z) end
+        end
+    end
+end

@@ -1,0 +1,399 @@
+-- AGGRESSION :: Modules/Attunements.lua
+-- Guild raid attunements and raid faction reputations.
+--
+-- Where the data comes from (nothing is ever guessed):
+--   1. AGGRESSION users scan themselves (completed attunement quests, Drakefire Amulet,
+--      reputation standings) and sync the result to the guild ("prog" store).
+--   2. The Attune addon by Cixi Delmont, when installed. Attune keeps every guild member
+--      it has surveyed in its SavedVariable Attune_DB.toons["First Last"] with
+--        attuned[attuneID] = percent (0-100) and done["attuneID-stepID"] = 1.
+--      AGGRESSION reads that table directly (read only) so members who use Attune but not
+--      AGGRESSION still show their real progress. Attune IDs used: 30/40 Onyxia
+--      (Horde/Alliance), 50 Blackwing Lair, 60 Naxxramas; its Molten Core chain (20) is
+--      disabled in the WoW Forever build, so MC comes from AGGRESSION's own scan.
+--      If Attune is installed locally, my own Attune percentages are also shared through
+--      AGGRESSION so guildmates without Attune can see them.
+-- A member with no data from either source is shown as "Unknown".
+local _, ns = ...
+local T, U, UI = ns.Theme, ns.U, ns.UI
+local Sync, D, P = ns.Sync, ns.Data, ns.Player
+
+local M = ns:NewModule("attunements", {
+    title = "Attuned", icon = "Interface\\Icons\\INV_Misc_Key_14", order = 20, core = true,
+})
+ns.Attunements = M
+
+Sync:DefineStore("prog", { scope = "guild", authority = function(sender, new) return new.id == sender end })
+
+-- Raid columns. quests: completing any counts; items: owning any counts.
+-- attune: Attune addon IDs (any complete counts); endStep: Attune "End" step keys.
+M.RAIDS = {
+    { key = "mc", name = "Molten Core", short = "MC", quests = { 7848 }, attune = {}, endStep = { "20-50" },
+        guide = "Quest 'Attunement to the Core' from Lothos Riftwaker at the Molten Core portal in Blackrock Mountain: bring him a Core Fragment from Blackrock Depths." },
+    { key = "ony", name = "Onyxia", short = "Ony", quests = { 6502, 6602 }, items = { 16309 }, attune = { "30", "40" }, endStep = { "30-270", "40-270" },
+        guide = "Drakefire Amulet. Alliance: Marshal Windsor / Great Masquerade chain. Horde: Warlord Rexxar's 'Blood of the Black Dragon Champion' chain." },
+    { key = "bwl", name = "Blackwing Lair", short = "BWL", quests = { 7761 }, attune = { "50" }, endStep = { "50-70" },
+        guide = "Loot Blackhand's Command from the Scarshield Quartermaster outside UBRS, then touch the orb at the Blackwing Lair entrance." },
+    { key = "naxx", name = "Naxxramas", short = "Naxx", quests = { 9121, 9122, 9123 }, attune = { "60" }, endStep = { "60-90" },
+        guide = "Reach Honored or better with the Argent Dawn and complete 'The Dread Citadel - Naxxramas' at Light's Hope Chapel." },
+}
+
+-- Raid-relevant faction reputations.
+M.REPS = {
+    { id = 529, name = "Argent Dawn", short = "Argent Dawn", why = "Naxxramas attunement",
+        attune = { { "60-30", 8 }, { "60-20", 7 }, { "60-10", 6 } } },
+    { id = 749, name = "Hydraxian Waterlords", short = "Hydraxian", why = "Aqual Quintessence (Molten Core)",
+        attune = { { "80-80", 6 } } },
+    { id = 270, name = "Zandalar Tribe", short = "Zandalar", why = "Zul'Gurub" },
+    { id = 609, name = "Cenarion Circle", short = "Cenarion", why = "Ruins of Ahn'Qiraj / Silithus" },
+    { id = 910, name = "Brood of Nozdormu", short = "Nozdormu", why = "Temple of Ahn'Qiraj" },
+}
+local STANDING = D.STANDINGS -- 1 = Hated ... 8 = Exalted
+local STANDING_COLOR = {
+    { 0.8, 0.13, 0.13 }, { 1, 0, 0 }, { 0.93, 0.4, 0.13 }, { 1, 1, 0 },
+    { 0, 0.8, 0 }, { 0, 0.8, 0.4 }, { 0, 0.8, 0.8 }, { 0.4, 0.6, 1 },
+}
+
+---------------------------------------------------------------------------
+-- Attune addon integration (read only)
+---------------------------------------------------------------------------
+function M:AttuneLoaded()
+    return type(_G.Attune_DB) == "table" and type(_G.Attune_DB.toons) == "table"
+end
+
+-- Returns Attune's record for a member only when it holds real (surveyed) data.
+function M:AttuneToon(name)
+    if not self:AttuneLoaded() then return nil end
+    local t = _G.Attune_DB.toons[ns.FullName(name) or ""]
+    if type(t) ~= "table" then return nil end
+    local hasDone = type(t.done) == "table" and next(t.done) ~= nil
+    local surveyed = (tonumber(t.survey) or 0) > 0 or t.version ~= nil
+    if not hasDone and not surveyed and not ns.IsMe(name) then return nil end
+    return t
+end
+
+local function AttuneRaid(t, raid)
+    if not t then return nil end
+    local done = type(t.done) == "table" and t.done or {}
+    for _, step in ipairs(raid.endStep or {}) do
+        if done[step] then return true, 100 end
+    end
+    if #(raid.attune or {}) == 0 then return nil end
+    local best
+    for _, id in ipairs(raid.attune) do
+        local pct = type(t.attuned) == "table" and tonumber(t.attuned[id])
+        if pct then best = math.max(best or 0, pct) end
+    end
+    if best == nil then return nil end
+    return best >= 100, best
+end
+
+-- Minimum standing implied by Attune's completed reputation steps.
+local function AttuneRep(t, rep)
+    if not t or not rep.attune or type(t.done) ~= "table" then return nil end
+    for _, a in ipairs(rep.attune) do
+        if t.done[a[1]] then return a[2] end
+    end
+    return nil
+end
+
+---------------------------------------------------------------------------
+-- Own scan
+---------------------------------------------------------------------------
+local function QuestDone(id)
+    if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
+        local ok, done = pcall(C_QuestLog.IsQuestFlaggedCompleted, id)
+        return ok and ns.Clean(done, false) and true or false
+    elseif IsQuestFlaggedCompleted then
+        return IsQuestFlaggedCompleted(id) and true or false
+    end
+    return false
+end
+
+function M:Detect(raid)
+    for _, q in ipairs(raid.quests or {}) do if QuestDone(q) then return true end end
+    for _, i in ipairs(raid.items or {}) do if P:ItemCount(i, true) > 0 then return true end end
+    return false
+end
+
+-- Standing, progress within the standing and its size.
+function M:ReadReputation(id)
+    if C_Reputation and C_Reputation.GetFactionDataByID then
+        local ok, data = pcall(C_Reputation.GetFactionDataByID, id)
+        if ok and type(data) == "table" and ns.Clean(data.reaction) then
+            local lo = ns.Clean(data.currentReactionThreshold, 0) or 0
+            local hi = ns.Clean(data.nextReactionThreshold, lo) or lo
+            local cur = ns.Clean(data.currentStanding, lo) or lo
+            return { ns.Clean(data.reaction), math.max(0, cur - lo), math.max(0, hi - lo) }
+        end
+    end
+    if GetFactionInfoByID then
+        local ok, _, _, standing, barMin, barMax, barValue = pcall(GetFactionInfoByID, id)
+        if ok and ns.Clean(standing) then
+            barMin, barMax, barValue = ns.Clean(barMin, 0) or 0, ns.Clean(barMax, 0) or 0, ns.Clean(barValue, 0) or 0
+            return { ns.Clean(standing), math.max(0, barValue - barMin), math.max(0, barMax - barMin) }
+        end
+    end
+    return nil
+end
+
+function M:Scan()
+    local me = ns.Me()
+    local cur = Sync:Get("prog", me)
+    local rec = { id = me, att = {}, rep = {}, ap = nil }
+    for _, raid in ipairs(self.RAIDS) do rec.att[raid.key] = self:Detect(raid) end
+    for _, r in ipairs(self.REPS) do
+        local v = self:ReadReputation(r.id)
+        if v then rec.rep[r.id] = v end
+    end
+    -- Share my own Attune percentages too.
+    local t = self:AttuneToon(me)
+    if t then
+        rec.ap = {}
+        for _, raid in ipairs(self.RAIDS) do
+            local done, pct = AttuneRaid(t, raid)
+            if pct then rec.ap[raid.key] = done and 100 or pct end
+        end
+    end
+    rec.class, rec.level = P.class, UnitLevel("player")
+    local S = ns.Serializer
+    local changed = not cur or S:Serialize(cur.att or {}) ~= S:Serialize(rec.att) or S:Serialize(cur.rep or {}) ~= S:Serialize(rec.rep)
+        or S:Serialize(cur.ap or {}) ~= S:Serialize(rec.ap or {}) or cur.level ~= rec.level
+    if changed then Sync:Put("prog", rec) end
+    self.scanned = U.Now()
+    return rec
+end
+
+function M:OnEnable()
+    local function rescan() ns.Debounce("attscan", 5, function() M:Scan() M:Refresh() end) end
+    self:RegisterEvent("QUEST_TURNED_IN", rescan)
+    self:RegisterEvent("UPDATE_FACTION", rescan)
+    self:RegisterEvent("PLAYER_LEVEL_UP", rescan)
+    self:RegisterEvent("BANKFRAME_OPENED", rescan)
+    ns.On(self, "SYNC_BOUND", function() ns.After(15, function() M:Scan() end) end)
+    if ns.Sync.guildBucket then ns.After(15, function() M:Scan() end) end
+end
+
+ns.On(M, "STORE_CHANGED", function(_, store) if store == "prog" or store == "*" then M:Refresh() end end)
+
+---------------------------------------------------------------------------
+-- Combined view per member
+-- raid state: { state = "done" | "progress" | "unknown", pct, src }
+-- rep state:  { standing, cur, max, min = true when only a minimum is known, src }
+---------------------------------------------------------------------------
+function M:RaidState(prog, toon, raid)
+    local srcs = {}
+    local done, pct = false, nil
+    if prog and prog.att and prog.att[raid.key] ~= nil then
+        srcs[#srcs + 1] = "AGGRESSION"
+        if prog.att[raid.key] then done = true end
+    end
+    if prog and prog.ap and prog.ap[raid.key] then
+        pct = prog.ap[raid.key]
+        if pct >= 100 then done = true end
+        if not U.Contains(srcs, "Attune") then srcs[#srcs + 1] = "Attune" end
+    end
+    if toon then
+        local d, p = AttuneRaid(toon, raid)
+        if d ~= nil then
+            if d then done = true end
+            if p then pct = math.max(pct or 0, p) end
+            if not U.Contains(srcs, "Attune") then srcs[#srcs + 1] = "Attune" end
+        end
+    end
+    if #srcs == 0 then return { state = "unknown" } end
+    if done then return { state = "done", pct = 100, src = table.concat(srcs, " + ") } end
+    return { state = "progress", pct = pct, src = table.concat(srcs, " + ") }
+end
+
+function M:RepState(prog, toon, rep)
+    local v = prog and prog.rep and prog.rep[rep.id]
+    if type(v) == "number" then v = { v } end
+    if type(v) == "table" and v[1] then
+        return { standing = v[1], cur = v[2], max = v[3], src = "AGGRESSION" }
+    end
+    local min = AttuneRep(toon, rep)
+    if min then return { standing = min, min = true, src = "Attune" } end
+    return nil
+end
+
+function M:Rows()
+    local rows = {}
+    local seen = {}
+    local function add(name, m)
+        if seen[name] then return end
+        seen[name] = true
+        local prog = Sync:Get("prog", name)
+        local toon = self:AttuneToon(name)
+        local row = {
+            id = name, name = name,
+            class = (m and m.class) or (prog and prog.class) or (toon and toon.class ~= "UNKNOWN" and toon.class) or nil,
+            level = (m and m.level and m.level > 0 and m.level) or (prog and prog.level) or (toon and tonumber(toon.level)) or 0,
+            online = ns.Guild:IsOnline(name), raids = {}, reps = {}, hasData = (prog ~= nil or toon ~= nil),
+            sources = {},
+        }
+        if prog then row.sources[#row.sources + 1] = "AGGRESSION" end
+        if toon then row.sources[#row.sources + 1] = "Attune" end
+        for _, raid in ipairs(self.RAIDS) do row.raids[raid.key] = self:RaidState(prog, toon, raid) end
+        for _, rep in ipairs(self.REPS) do row.reps[rep.id] = self:RepState(prog, toon, rep) end
+        rows[#rows + 1] = row
+    end
+    for name, m in pairs(ns.Guild.members) do add(name, m) end
+    if not IsInGuild() then add(ns.Me(), nil) end
+    return rows
+end
+
+function M:Has(name, raidKey)
+    for _, raid in ipairs(self.RAIDS) do
+        if raid.key == raidKey then
+            local s = self:RaidState(Sync:Get("prog", ns.FullName(name) or ""), self:AttuneToon(name), raid)
+            if s.state == "unknown" then return nil end
+            return s.state == "done"
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- UI
+---------------------------------------------------------------------------
+local function RaidCell(s)
+    if s.state == "done" then return "Complete", "good" end
+    if s.state == "unknown" then return "Unknown", "faint" end
+    if s.pct and s.pct > 0 then return s.pct .. "%", "orange" end
+    return "Not started", "bad"
+end
+
+local function RaidSort(s)
+    if s.state == "done" then return 200 end
+    if s.state == "unknown" then return -1 end
+    return s.pct or 0
+end
+
+local function RepCell(s)
+    if not s then return "Unknown", "faint" end
+    local name = STANDING[s.standing] or "?"
+    return name .. (s.min and s.standing < 8 and "+" or ""), STANDING_COLOR[s.standing] or "text"
+end
+
+function M:BuildPage(page)
+    local bar = UI:Toolbar(page, 26)
+    bar:SetPoint("TOPLEFT", 0, 0)
+    bar:SetPoint("TOPRIGHT", 0, 0)
+    page.view = UI:SubTabs(bar, { { key = "raids", text = "Raids" }, { key = "reps", text = "Reputations" } }, function(key)
+        page.mode = key
+        if page.raidTable then
+            page.raidTable:SetShown(key == "raids")
+            page.repTable:SetShown(key == "reps")
+            M:RefreshPage(page)
+        end
+    end)
+    bar:Add(page.view)
+    page.search = bar:Add(UI:SearchBox(bar, 160, function() M:RefreshPage(page) end, "Search member"), 18)
+    page.only60 = bar:Add(UI:Check(bar, "Level 60 only", true, function() M:RefreshPage(page) end), 10)
+    page.onlineOnly = bar:Add(UI:Check(bar, "Online only", false, function() M:RefreshPage(page) end), 6)
+    page.count = bar:AddRight(UI:Text(bar, "", "smallHighlight", nil, "RIGHT"))
+
+    local function nameCol()
+        return { key = "name", title = "Member", width = 140, render = function(r) return ns.ColorName(r.name, r.class) end }
+    end
+    local function levelCol()
+        return { key = "level", title = "Level", width = 46, align = "CENTER", render = function(r)
+            return r.level > 0 and r.level or "?", r.level >= 60 and "text" or "muted"
+        end }
+    end
+    local function tooltip(r)
+        local lines = {}
+        for _, raid in ipairs(M.RAIDS) do
+            local s = r.raids[raid.key]
+            local text, color = RaidCell(s)
+            lines[#lines + 1] = { raid.name, T:Wrap(type(color) == "string" and color or "text", text) .. (s.src and ("  |cff808080" .. s.src .. "|r") or "") }
+        end
+        lines[#lines + 1] = " "
+        for _, rep in ipairs(M.REPS) do
+            local s = r.reps[rep.id]
+            local text = RepCell(s)
+            if s and s.max and s.max > 0 then text = text .. string.format(" %d/%d", s.cur or 0, s.max) end
+            lines[#lines + 1] = { rep.name, text }
+        end
+        lines[#lines + 1] = " "
+        lines[#lines + 1] = #r.sources > 0 and ("|cff808080Data from: " .. table.concat(r.sources, ", ") .. "|r")
+            or "|cff808080No data yet: this member uses neither AGGRESSION nor Attune.|r"
+        return ns.Short(r.name), lines
+    end
+    local function menu(r)
+        if ns.IsMe(r.name) or not r.online then return nil end
+        return { { text = ns.Short(r.name), isTitle = true },
+            { text = "Whisper", func = function() ns.Whisper(r.name) end },
+            { text = "Invite to group", func = function() ns.Invite(r.name) end } }
+    end
+
+    local raidCols = { nameCol(), levelCol() }
+    for _, raid in ipairs(self.RAIDS) do
+        raidCols[#raidCols + 1] = { key = raid.key, title = raid.name, flex = 1, align = "CENTER",
+            render = function(r) return RaidCell(r.raids[raid.key]) end,
+            sort = function(r) return RaidSort(r.raids[raid.key]) end }
+    end
+    page.raidTable = UI:Table(page, raidCols, { defaultSort = "name", tooltip = tooltip, menu = menu,
+        emptyText = "No guild members match these filters." })
+
+    local repCols = { nameCol(), levelCol() }
+    for _, rep in ipairs(self.REPS) do
+        repCols[#repCols + 1] = { key = "r" .. rep.id, title = rep.short, flex = 1, align = "CENTER",
+            render = function(r) return RepCell(r.reps[rep.id]) end,
+            sort = function(r) local s = r.reps[rep.id] return s and (s.standing * 100000 + (s.cur or 0)) or -1 end }
+    end
+    page.repTable = UI:Table(page, repCols, { defaultSort = "name", tooltip = tooltip, menu = menu,
+        emptyText = "No guild members match these filters." })
+
+    for _, t in ipairs({ page.raidTable, page.repTable }) do
+        t:SetPoint("TOPLEFT", 0, -32)
+        t:SetPoint("BOTTOMRIGHT", 0, 34)
+    end
+    page.repTable:Hide()
+
+    page.legend = UI:Text(page, "", "smallHighlight")
+    page.legend:SetPoint("BOTTOMLEFT", 2, 18)
+    page.source = UI:Text(page, "", "disable")
+    page.source:SetPoint("BOTTOMLEFT", 2, 2)
+    page.source:SetPoint("RIGHT", -100, 0)
+    local rescan = UI:Button(page, "Rescan Me", 96, 22, function() M:Scan() M:RefreshPage(page) end)
+    rescan:SetPoint("BOTTOMRIGHT", 0, 2)
+    UI:Tooltip(rescan, "Rescan Me", { "Checks your own attunement quests and reputations right now and shares them with the guild." })
+    page.mode = "raids"
+    page.view:Select("raids")
+end
+
+function M:RefreshPage(page)
+    local q = page.search:GetValue()
+    local only60, onlineOnly = page.only60:GetValue(), page.onlineOnly:GetValue()
+    local rows = self:Rows()
+    local filtered = {}
+    local stats, known = {}, 0
+    for _, r in ipairs(rows) do
+        if (not only60 or r.level >= 60) and (not onlineOnly or r.online) and (q == "" or U.Match(r.name, q)) then
+            filtered[#filtered + 1] = r
+            if r.hasData then known = known + 1 end
+            for _, raid in ipairs(self.RAIDS) do
+                if r.raids[raid.key].state == "done" then stats[raid.key] = (stats[raid.key] or 0) + 1 end
+            end
+        end
+    end
+    page.raidTable:SetData(filtered)
+    page.repTable:SetData(filtered)
+    page.count:SetText(string.format("%d members, %d with data", #filtered, known))
+    if page.mode == "reps" then
+        page.legend:SetText("Standing shown as reported by the member. |cff808080Honored+|r means Attune only knows the minimum standing.")
+    else
+        local parts = {}
+        for _, raid in ipairs(self.RAIDS) do parts[#parts + 1] = raid.short .. " " .. (stats[raid.key] or 0) end
+        page.legend:SetText(T:Wrap("good", "Complete") .. "   " .. T:Wrap("orange", "In progress") .. "   " .. T:Wrap("bad", "Not started") .. "   "
+            .. T:Wrap("faint", "Unknown") .. "      Attuned here: " .. table.concat(parts, "  "))
+    end
+    if self:AttuneLoaded() then
+        local n = 0
+        for _, r in ipairs(rows) do if U.Contains(r.sources, "Attune") then n = n + 1 end end
+        page.source:SetText("Using AGGRESSION and the Attune addon (" .. n .. " guild members found in Attune's data).")
+    else
+        page.source:SetText("Attune addon not loaded - progress comes from guild members who use AGGRESSION.")
+    end
+end

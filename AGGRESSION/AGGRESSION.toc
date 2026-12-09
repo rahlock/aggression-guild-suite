@@ -1,0 +1,38 @@
+## Interface: 16001
+## Title: AGGRESSION
+## Notes: Guild summons, raid attunements, professions, crafting requests, member directory and raid consumables.
+## Author: AGGRESSION Development
+## Version: 2.2.0
+## Category: Guild
+## IconTexture: Interface\AddOns\AGGRESSION\Media\Icon
+## SavedVariables: AggressionDB
+## OptionalDeps: Attune
+## AddonCompartmentFunc: Aggression_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: Aggression_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: Aggression_OnCompartmentLeave
+
+Core\Init.lua
+Core\Data.lua
+Core\Serializer.lua
+Core\Database.lua
+Core\Comm.lua
+Core\Sync.lua
+Core\Guild.lua
+Core\Player.lua
+Core\Notify.lua
+
+UI\Theme.lua
+UI\Widgets.lua
+UI\Dialogs.lua
+UI\MainFrame.lua
+UI\Minimap.lua
+
+Modules\Summons.lua
+Modules\Attunements.lua
+Modules\Professions.lua
+Modules\Marketplace.lua
+Modules\Members.lua
+Modules\ConsumesData.lua
+Modules\Consumes.lua
+
+Core\Commands.lua

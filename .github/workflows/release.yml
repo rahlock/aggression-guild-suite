@@ -1,0 +1,90 @@
+# Builds AGGRESSION-<version>.zip and uploads it to CurseForge whenever a version tag
+# (for example 2.2.0) is pushed. The tag must match "## Version:" in AGGRESSION.toc.
+#
+# Needs one repository secret: CF_API_KEY (CurseForge -> My API Tokens).
+name: Release
+
+on:
+  push:
+    tags:
+      - "[0-9]*"
+
+permissions:
+  contents: write
+
+env:
+  CF_PROJECT_ID: "1862892"     # AGGRESSION Guild Suite
+  CF_GAME_VERSION: "1.60.1"    # WoW Forever game version shown on CurseForge
+  ADDON: AGGRESSION
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the version
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          TOC_VERSION=$(grep -m1 '^## Version:' "$ADDON/$ADDON.toc" | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          if [ "$VERSION" != "$TOC_VERSION" ]; then
+            echo "::error::Tag $VERSION does not match ## Version: $TOC_VERSION in $ADDON.toc"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          case "$VERSION" in
+            *alpha*) echo "RELEASE_TYPE=alpha" >> "$GITHUB_ENV" ;;
+            *beta*)  echo "RELEASE_TYPE=beta"  >> "$GITHUB_ENV" ;;
+            *)       echo "RELEASE_TYPE=release" >> "$GITHUB_ENV" ;;
+          esac
+
+      - name: Build the zip
+        run: |
+          mkdir -p dist
+          zip -qr "dist/$ADDON-$VERSION.zip" "$ADDON" -x '*.DS_Store'
+          unzip -l "dist/$ADDON-$VERSION.zip"
+
+      - name: Changelog for this version
+        run: |
+          awk -v v="## $VERSION" '
+            index($0, v) == 1 { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' "$ADDON/CHANGELOG.md" > dist/changelog.md
+          if [ ! -s dist/changelog.md ]; then echo "Version $VERSION" > dist/changelog.md; fi
+          cat dist/changelog.md
+
+      - name: Upload to CurseForge
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: |
+          if [ -z "$CF_API_KEY" ]; then
+            echo "::error::The CF_API_KEY secret is not set (Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+          curl -sf -H "X-Api-Token: $CF_API_KEY" https://wow.curseforge.com/api/game/versions > dist/versions.json
+          IDS=$(jq -c --arg n "$CF_GAME_VERSION" '[.[] | select(.name == $n) | .id]' dist/versions.json)
+          echo "CurseForge game version ids for $CF_GAME_VERSION: $IDS"
+          if [ "$IDS" = "[]" ]; then
+            echo "::error::CurseForge has no game version named $CF_GAME_VERSION"
+            exit 1
+          fi
+          META=$(jq -n \
+            --arg name "$ADDON $VERSION" \
+            --arg type "$RELEASE_TYPE" \
+            --rawfile log dist/changelog.md \
+            --argjson ids "$IDS" \
+            '{displayName: $name, releaseType: $type, changelog: $log, changelogType: "markdown", gameVersions: $ids}')
+          curl -sS --fail-with-body -H "X-Api-Token: $CF_API_KEY" \
+            --form-string "metadata=$META" \
+            -F "file=@dist/$ADDON-$VERSION.zip" \
+            "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file"
+          echo
+          echo "Uploaded $ADDON-$VERSION.zip to CurseForge. It goes public once CurseForge approves it."
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$VERSION" "dist/$ADDON-$VERSION.zip" \
+            --title "$ADDON $VERSION" --notes-file dist/changelog.md

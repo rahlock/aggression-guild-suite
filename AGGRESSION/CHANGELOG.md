@@ -1,9 +1,9 @@
 # Changelog
 
 ## 2.2.0
-- **Consumables** now count what you have: the Quantity column is now **Have / Need**, counting your bags and your bank.
+- **Consumables** now count what you have: the Quantity column is now **Have**, counting your bags and your bank (red at 0, green once you have some). How many to bring is up to you.
   - The bank is counted each time you open it (WoW only lets addons read it while it is open) and remembered for that character.
-  - Items tick themselves as Ready when you have enough; you can still tick the rest yourself.
+  - Items you have tick themselves as Ready; you can still tick the rest yourself.
 
 ## 2.1.0
 - "Sync now" (Options) prints a short report: who is online with the addon, whose professions

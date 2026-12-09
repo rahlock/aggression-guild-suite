@@ -97,21 +97,17 @@ function M.HaveTotal(it)
     return bags + (bank or 0)
 end
 
--- Ready by count: you have at least the amount the list asks for.
+-- Ready by count: at least one in your bags or bank. How many to bring is up to you.
 function M.HasEnough(it)
-    local q = it.q or 1
-    if q <= 0 then return false end
     local n = M.HaveTotal(it)
-    return n ~= nil and n >= q
+    return n ~= nil and n > 0
 end
 
+-- How many you have: red at 0, green from 1.
 function M.HaveText(it)
     local n = M.HaveTotal(it)
-    local q = it.q or 1
-    local have = n and tostring(n) or "?"
-    if q <= 0 then return have .. " / -", n and n > 0 and "good" or "faint" end
-    if n and n >= q then return have .. " / " .. q, "good" end
-    return have .. " / " .. q, (n and n > 0) and "warn" or "text"
+    if not n then return "?", "faint" end
+    return tostring(n), n > 0 and "good" or "bad"
 end
 
 -- "[icon] Name" plus a grey "(optional)" tag; mandatory items are white, optional grey.
@@ -432,13 +428,13 @@ function M:BuildPage(page)
     page.role:SetValue(U.Contains(roles, saved.role) and saved.role or roles[1])
     page.progress = bar:AddRight(UI:Text(bar, "", "smallHighlight", nil, "RIGHT"))
 
-    page.step = UI:Text(page, "3. Items tick themselves when your bags and bank hold enough. Tick the rest yourself.", "smallHighlight")
+    page.step = UI:Text(page, "3. Items you have in your bags or bank tick themselves. Tick the rest yourself.", "smallHighlight")
     page.step:SetPoint("TOPLEFT", 4, -32)
 
     page.list = UI:Table(page, {
         { key = "n", title = "Consumable", flex = 1.6, render = function(r) return M.ItemText(r.item), r.item.m and "text" or "muted" end },
         { key = "c", title = "Category", width = 170, render = function(r) return M.CAT_NAME[r.item.c] or "Other", "muted" end },
-        { key = "q", title = "Have / Need", width = 84, align = "CENTER", render = function(r) return M.HaveText(r.item) end },
+        { key = "q", title = "Have", width = 60, align = "CENTER", render = function(r) return M.HaveText(r.item) end },
         { key = "ready", title = "Ready", width = 56, check = function(r) return (M:Progress(r.key)[M.ItemKey(r.item)] or M.HasEnough(r.item)) and true or false end,
             onCheck = function(r, v) M:SetPrepared(r.key, M.ItemKey(r.item), v) end },
     }, {
@@ -447,7 +443,7 @@ function M:BuildPage(page)
         tooltip = function(r)
             if not r.item then return nil end
             local bags, bank = M.Have(r.item)
-            local lines = { { "Category", M.CAT_NAME[r.item.c] or "Other" }, { "Bring", (r.item.q or 1) > 0 and tostring(r.item.q) or "only when needed" },
+            local lines = { { "Category", M.CAT_NAME[r.item.c] or "Other" },
                 { "In bags", bags and tostring(bags) or "?" },
                 { "In bank", bank and tostring(bank) or "not checked yet" },
                 r.item.m and "Mandatory for this spec." or "Optional." }

@@ -79,16 +79,19 @@ check(a.eval("AGGRESSION_API.modules.members:MainOf('Bravo Smith')") is None, "a
 print("== consumes: have counts from bags and bank")
 H = "AGGRESSION_API.modules.consumes"
 b.run("__it = { n = 'Major Healing Potion', i = 13446, q = 10 }")
-check(b.eval("(" + H + ".HaveText(__it))") == "5 / 10" and not b.eval(H + ".HasEnough(__it)"), "bags only before the bank is seen")
+check(b.eval("(" + H + ".HaveText(__it))") == "5" and b.eval(H + ".HasEnough(__it)"), "bags only before the bank is seen")
+b.run("__none = { n = 'Nothing', i = 999999, q = 4 }")
+check(b.eval("(" + H + ".HaveText(__none))") == "0" and b.eval("({" + H + ".HaveText(__none)})[2]") == "bad" and not b.eval(H + ".HasEnough(__none)"), "0 shows red and is not ready")
+check(b.eval("({" + H + ".HaveText(__it)})[2]") == "good", "1 or more shows green")
 # open the bank: 7 more in the main bank slot
 b.run("""__oldInfo = C_Container.GetContainerItemInfo
 C_Container.GetContainerItemInfo = function(bag, slot)
   if bag == -1 and slot == 2 then return { itemID = 13446, stackCount = 7 } end
   return __oldInfo(bag, slot) end""")
 b.fire("BANKFRAME_OPENED"); b.advance(2)
-check(b.eval("(" + H + ".HaveText(__it))") == "12 / 10" and b.eval(H + ".HasEnough(__it)"), "bank counted when opened (%s)" % b.eval("(" + H + ".HaveText(__it))"))
+check(b.eval("(" + H + ".HaveText(__it))") == "12" and b.eval(H + ".HasEnough(__it)"), "bank counted when opened (%s)" % b.eval("(" + H + ".HaveText(__it))"))
 b.fire("BANKFRAME_CLOSED"); b.run("C_Container.GetContainerItemInfo = __oldInfo"); b.advance(2)
-check(b.eval("(" + H + ".HaveText(__it))") == "12 / 10", "bank count remembered after closing")
+check(b.eval("(" + H + ".HaveText(__it))") == "12", "bank count remembered after closing")
 check(b.eval("({%s.Have(__it)})[2]" % H) == 7, "bank part kept separately for the tooltip")
 b.run("AGGRESSION_API.char.bank = nil")
 
@@ -108,12 +111,12 @@ check("Built-in" in b.eval(CP + ".source:GetText()"), "source shown")
 check(b.eval(CP + ".edit:IsShown()") is False, "members do not get Edit List")
 b.run("C_Item.GetItemIconByID = function(id) return 135000 + (id or 0) end " + CP + ".list:Render()")
 heads = [b.eval("%s.list.headerButtons[%d].text:GetText()" % (CP, i)) for i in range(1, 5)]
-check(heads == ["Consumable", "Category", "Have / Need", "Ready"], "checklist columns %s" % heads)
+check(heads == ["Consumable", "Category", "Have", "Ready"], "checklist columns %s" % heads)
 check(b.eval("#%s.list.headerButtons" % CP) == 4, "no cost/price columns")
 row1 = [b.eval("%s.list.rows[1].cells[%d]:GetText()" % (CP, i)) for i in (1, 2, 3)]
-check("Elixir of the Mongoose" in row1[0] and "|T" in row1[0] and row1[1] == "Elixirs and Scrolls" and row1[2] == "0 / 6", "icon, name, category, quantity (%s)" % row1)
+check("Elixir of the Mongoose" in row1[0] and "|T" in row1[0] and row1[1] == "Elixirs and Scrolls" and row1[2] == "0", "icon, name, category, quantity (%s)" % row1)
 flurry = b.eval("(function() local t = %s.list for i, r in ipairs(t.view) do if r.item.n == 'Juju Flurry' then t.offset = i - 1 t:Render() return t.rows[1].cells[1]:GetText() .. '|' .. t.rows[1].cells[3]:GetText() end end end)()" % CP)
-check(flurry and "(optional)" in flurry and flurry.endswith("|0 / -"), "optional items marked, 'only when needed' quantity (%s)" % flurry)
+check(flurry and "(optional)" in flurry and flurry.endswith("|0"), "optional items marked, 'only when needed' quantity (%s)" % flurry)
 b.run("local t = %s.list t.offset = 0 t:Render() local cb = t.rows[1].checks[4] cb:SetChecked(true) cb:GetScript('OnClick')(cb)" % CP)
 check(b.eval('AGGRESSION_API.char.consumes["WARRIOR:FURY"]["elixir of the mongoose"]') is True, "ticking saves progress for this character")
 b.advance(1)

@@ -61,13 +61,22 @@ end
 -- How many you have: bags (live) + bank. The bank can only be read while it is open,
 -- so its contents are saved for this character each time it is opened or changed there.
 ---------------------------------------------------------------------------
-local function BagCount(id)
+local function Count(id, includeBank)
     local f = (C_Item and C_Item.GetItemCount) or GetItemCount
     if f then
-        local ok, n = pcall(f, id)
+        local ok, n = pcall(f, id, includeBank and true or false)
         if ok and type(n) == "number" and not ns.IsSecret(n) then return n end
     end
     return 0
+end
+local function BagCount(id) return Count(id, false) end
+
+-- Some clients know the bank's contents without it being open. When the game reports
+-- bank items, that count is used; otherwise the count from the last bank visit.
+local function LiveBank(id)
+    local n = Count(id, true) - Count(id, false)
+    if n > 0 and not M.bankOpen then M.liveBank = true end
+    return n
 end
 
 function M:BankData() return ns.char.bank end
@@ -87,9 +96,14 @@ end
 function M.Have(it)
     local id = M.ItemID(it)
     if not id then return nil, nil end
+    local live = LiveBank(id)
+    if live > 0 then return BagCount(id), live end
+    -- Otherwise: what was in the bank the last time it was opened on this character.
     local bank = ns.char.bank
     return BagCount(id), bank and (bank.counts[id] or 0) or nil
 end
+
+function M:BankKnown() return M.liveBank or ns.char.bank ~= nil end
 
 function M.HaveTotal(it)
     local bags, bank = M.Have(it)
@@ -494,7 +508,8 @@ function M:RefreshPage(page)
     end
     local _, src, rec = self:List(key)
     local b = self:BankData()
-    local bankNote = b and (" Bank counted " .. U.FormatAgo(b.t) .. ".") or " Open your bank once to count it too."
+    local bankNote = M.liveBank and " Bank items are counted too."
+        or (b and (" Bank counted " .. U.FormatAgo(b.t) .. ".") or " Open your bank once to count it too.")
     if src == "guild" then
         page.source:SetText("List set by " .. ns.Short(rec.by or "an officer") .. (rec.rv and (", " .. U.FormatAgo(rec.rv)) or "") .. "." .. bankNote)
     elseif src == "builtin" then

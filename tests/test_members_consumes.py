@@ -94,6 +94,11 @@ b.fire("BANKFRAME_CLOSED"); b.run("C_Container.GetContainerItemInfo = __oldInfo"
 check(b.eval("(" + H + ".HaveText(__it))") == "12", "bank count remembered after closing")
 check(b.eval("({%s.Have(__it)})[2]" % H) == 7, "bank part kept separately for the tooltip")
 b.run("AGGRESSION_API.char.bank = nil")
+print("== consumes: client that knows the bank without opening it")
+b.run("""__oldCount = C_Item.GetItemCount
+C_Item.GetItemCount = function(id, bank) if id == 13446 then return bank and 9 or 5 end return __oldCount(id) end""")
+check(b.eval("(" + H + ".HaveText(__it))") == "9" and b.eval(H + ".liveBank") == True, "bank counted with the bank closed (%s)" % b.eval("(" + H + ".HaveText(__it))"))
+b.run("C_Item.GetItemCount = __oldCount " + H + ".liveBank = nil")
 
 print("== consumes")
 CP = "AGGRESSION_API.modules.consumes.page"

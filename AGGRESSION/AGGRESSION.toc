@@ -2,7 +2,7 @@
 ## Title: AGGRESSION
 ## Notes: Guild summons, raid attunements, professions, crafting requests, member directory and raid consumables.
 ## Author: AGGRESSION Development
-## Version: 2.4.1
+## Version: 2.4.2
 ## Category: Guild
 ## IconTexture: Interface\AddOns\AGGRESSION\Media\Icon
 ## SavedVariables: AggressionDB

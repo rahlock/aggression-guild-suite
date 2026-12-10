@@ -201,6 +201,14 @@ a.fire("TRADE_SKILL_SHOW")
 for c in (a, b):
     c.advance(20)
 net.pump(20)
+# crafting / reopening the window again and again: no more chat lines or guild updates
+said = len([l for l in a.chat() if "Updated your" in l])
+a.drain_outbox()
+for _ in range(5):
+    a.fire("TRADE_SKILL_LIST_UPDATE"); a.advance(5)
+sent_puts = [m for m in a.drain_outbox() if "PUT" in str(m) or "prof" in str(m)]
+check(len([l for l in a.chat() if "Updated your" in l]) == said, "rescanning the same profession prints nothing new")
+check(len(sent_puts) == 0, "...and sends nothing to the guild (%d)" % len(sent_puts))
 PP = "AGGRESSION_API.modules.professions.page"
 b.run('AGGRESSION_API.UI:ShowPage("professions")')
 row = "(function() for _, r in ipairs(%s.list.view) do if r.name == 'Alpha Smith' then return r end end end)()" % PP

@@ -152,11 +152,14 @@ function M:Publish(profKey, fields)
     local cur = Sync:Get("prof", id)
     local rec = cur and U.Copy(cur) or { id = id, prof = profKey, recipes = {} }
     local changed = not cur
+    -- Only real changes count (skill, recipes...). The scan time and the "auto" flag change
+    -- on every scan, so they never trigger a save, a guild update or a chat message.
+    local IGNORE = { scanned = true, auto = true }
     for k, v in pairs(fields) do
         if k == "recipes" then
             local a, b = table.concat(v, "\n"), table.concat(rec.recipes or {}, "\n")
             if U.Hash(a) ~= U.Hash(b) then changed = true end
-        elseif rec[k] ~= v then
+        elseif not IGNORE[k] and rec[k] ~= v then
             changed = true
         end
         rec[k] = v
@@ -251,7 +254,12 @@ function M:ScanTradeSkill()
     if not profKey or #recipes == 0 then return nil end
     table.sort(recipes)
     local rec, changed = self:Publish(profKey, { skill = skill, max = max, recipes = recipes, scanned = U.Now(), auto = true })
-    if changed then ns.Print(string.format("Updated your %s: skill %s, %d recipes shared with the guild.", D.PROF_BY_KEY[profKey].name, tostring(skill or "?"), #recipes)) end
+    -- Say it once per profession per session, not on every skill point or craft.
+    M.announced = M.announced or {}
+    if changed and not M.announced[profKey] then
+        M.announced[profKey] = true
+        ns.Print(string.format("Updated your %s: skill %s, %d recipes shared with the guild.", D.PROF_BY_KEY[profKey].name, tostring(skill or "?"), #recipes))
+    end
     return rec
 end
 

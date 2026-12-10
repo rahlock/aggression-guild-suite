@@ -342,11 +342,11 @@ end
 -- Window: a compact grid with one icon per raid buff and per consumable. Bright icon =
 -- has it, dark red icon = missing, grey = can't tell (no AGGRESSION / out of range).
 ---------------------------------------------------------------------------
-local ROW_H, ICON, CELL = 20, 16, 19
+local ROW_H, ICON, CELL = 26, 20, 24
 local MAX_ROWS, MAX_BUFFS, MAX_CONS, MAX_FOOD, MAX_WEP = 20, 6, 5, 2, 2   -- MAX_BUFFS = #M.BUFFS
-local X_READY, X_NAME, NAME_W = 8, 28, 118
+local X_READY, X_NAME, NAME_W = 8, 34, 140
 -- Player > Raid buffs > Consumes (flask, elixirs, other must-haves in bags) > Food > Weapon > Durability > Missing
-local X_BUFFS = 152
+local X_BUFFS = 180
 local X_FLASK = X_BUFFS + MAX_BUFFS * CELL + 14
 local X_ELIX = X_FLASK + CELL
 local X_CONS = X_ELIX + CELL + 4
@@ -354,11 +354,11 @@ local X_FOOD = X_CONS + MAX_CONS * CELL + 14
 local X_FOODB = X_FOOD + CELL + 4
 local X_WEP = X_FOODB + MAX_FOOD * CELL + 14
 local X_DUR = X_WEP + MAX_WEP * CELL + 14
-local DUR_W, MISS_W = 64, 52
+local DUR_W, MISS_W = 80, 64
 local X_MISS = X_DUR + DUR_W + 4
 local GRID_W = X_MISS + MISS_W + 4
 local WIDTH = GRID_W + 40
-local TOP, HEAD, FOOT = 104, 40, 50
+local TOP, HEAD, FOOT = 112, 48, 52
 
 local FLASK_ICON = "INV_Potion_97"
 local FOOD_ICON = "INV_Misc_Food_64"
@@ -419,12 +419,12 @@ local function MakeRow(grid, i)
         return t
     end
     local function count(t)
-        local fs = rf:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        local fs = rf:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
         fs:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 2, -1)
         return fs
     end
     rf.ready = tex(X_READY)
-    rf.name = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rf.name = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     rf.name:SetPoint("LEFT", X_NAME, 0)
     rf.name:SetWidth(NAME_W)
     rf.name:SetJustifyH("LEFT")
@@ -446,15 +446,15 @@ local function MakeRow(grid, i)
     rf.food = tex(X_FOOD)
     rf.foodB, rf.foodBN = cells(X_FOODB, MAX_FOOD)
     rf.wep, rf.wepN = cells(X_WEP, MAX_WEP)
-    rf.noAddon = rf:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    rf.noAddon = rf:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     rf.noAddon:SetPoint("LEFT", X_CONS, 0)
     rf.noAddon:SetText("no addon")
-    rf.wepUnknown = rf:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    rf.wepUnknown = rf:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     rf.wepUnknown:SetPoint("LEFT", X_WEP + 4, 0)
     rf.wepUnknown:SetText("?")
-    rf.dur = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rf.dur = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     rf.dur:SetPoint("CENTER", rf, "LEFT", X_DUR + DUR_W / 2, 0)
-    rf.miss = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rf.miss = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     rf.miss:SetPoint("CENTER", rf, "LEFT", X_MISS + MISS_W / 2, 0)
     UI:Tooltip(rf, function() if rf.data then return M:RowTooltip(rf.data) end end)
     rf:SetScript("OnClick", function(self, btn)
@@ -514,17 +514,13 @@ function M:Window()
     label("Weapon", X_WEP, nil, nil, "Weapon oil / stone", { "Their spec's oils or stones in their bags.", "Bright: applied to their weapon. Red: not applied.", "Only for members with AGGRESSION (WoW doesn't show other players' weapon oils)." })
     label("Durability", X_DUR, DUR_W, "CENTER", "Durability", { "Average durability of their equipped armor and weapons.", "Only for members with AGGRESSION." })
     label("Missing", X_MISS, MISS_W, "CENTER", "Missing", { "How many things they're missing: raid buffs someone in the group can give, a flask and a food buff.", "Report Missing lists them in chat." })
-    local inBags = UI:Text(box, "in bags", "disable")
-    inBags:SetPoint("TOPLEFT", X_CONS + 4, -22)
-    local inBags2 = UI:Text(box, "in bags", "disable")
-    inBags2:SetPoint("TOPLEFT", X_FOODB + 4, -22)
     f.hbuff = {}
-    for j = 1, MAX_BUFFS do f.hbuff[j] = HeaderIcon(box, X_BUFFS + 4 + (j - 1) * CELL, -20, "INV_Misc_QuestionMark", "") end
-    HeaderIcon(box, X_FLASK + 4, -20, FLASK_ICON, "Flask", { "A flask buff is on." })
-    HeaderIcon(box, X_ELIX + 4, -20, ELIXIR_ICON, "Elixirs", { "Number of elixir buffs on." })
-    HeaderIcon(box, X_FOOD + 4, -20, FOOD_ICON, "Food buff", { "Well Fed or another food buff is on." })
-    HeaderIcon(box, X_WEP + 4, -20, WEAPON_ICON, "Weapon oil / stone", { "Applied to their weapon (members with AGGRESSION)." })
-    local readyH = HeaderIcon(box, X_READY + 4, -20, "Interface\\RaidFrame\\ReadyCheck-Ready", "Ready", { "Their answer to the ready check." })
+    for j = 1, MAX_BUFFS do f.hbuff[j] = HeaderIcon(box, X_BUFFS + 4 + (j - 1) * CELL, -22, "INV_Misc_QuestionMark", "") end
+    HeaderIcon(box, X_FLASK + 4, -22, FLASK_ICON, "Flask", { "A flask buff is on." })
+    HeaderIcon(box, X_ELIX + 4, -22, ELIXIR_ICON, "Elixirs", { "Number of elixir buffs on." })
+    HeaderIcon(box, X_FOOD + 4, -22, FOOD_ICON, "Food buff", { "Well Fed or another food buff is on." })
+    HeaderIcon(box, X_WEP + 4, -22, WEAPON_ICON, "Weapon oil / stone", { "Applied to their weapon (members with AGGRESSION)." })
+    local readyH = HeaderIcon(box, X_READY + 4, -22, "Interface\\RaidFrame\\ReadyCheck-Ready", "Ready", { "Their answer to the ready check." })
     readyH.tex:SetTexCoord(0, 1, 0, 1)
     local line = box:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(1, 0.82, 0, 0.25)

@@ -1,6 +1,13 @@
 # Changelog
 
-## 2.2.1
+## 2.3.0
+- New **Raid Check** window. It opens by itself when a ready check starts (Options can turn that off), or from the **Raid Check** button on the Consumables tab. For everyone in your group it shows:
+  - ready / not ready, with Ready and Not Ready buttons for your own answer
+  - raid buffs from the classes in your group (Fortitude, Intellect, Mark of the Wild, Kings, Might, Wisdom)
+  - flask, food buff and number of elixirs
+  - for members with AGGRESSION: how many of their spec's must-have consumables they carry, and their durability
+  - **Report Missing** puts a short "who is missing what" list in your chat box for raid or party.
+  - WoW Forever blocks addon messages inside instances, so bags and durability are sent outside and shown with how old they are.
 - **Summons:** clicking **I'll Summon** now invites the player to your group if they aren't in it, and a **Summon** button appears on your screen once they join. Click it to cast Ritual of Summoning on them, then click **Done** in AGGRESSION when they arrive.
   - The Summon button is separate from the AGGRESSION window (WoW only lets addons change spell buttons out of combat), so you can close the window and still use it.
 

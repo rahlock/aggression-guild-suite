@@ -204,7 +204,7 @@ ns.On(ns, "ROSTER_UPDATED", function() ns.Debounce("ui-refresh", 0.3, function()
 ---------------------------------------------------------------------------
 function UI:OptionsDialog()
     local s = ns.db.global.settings
-    local f = UI.Modal(ns.title .. " Options", 400, 320)
+    local f = UI.Modal(ns.title .. " Options", 400, 346)
     local y = -34
     local function check(label, value, fn)
         local c = UI:Check(f, label, value, fn)
@@ -215,6 +215,7 @@ function UI:OptionsDialog()
     check("Show minimap button", not s.minimap.hide, function(_, v) UI:SetMinimapShown(v) end)
     check("Show pop-up notices", s.notifyToasts ~= false, function(_, v) s.notifyToasts = v end)
     check("Play notification sounds", s.notifySounds ~= false, function(_, v) s.notifySounds = v end)
+    check("Open Raid Check when a ready check starts", s.raidCheckAuto ~= false, function(_, v) s.raidCheckAuto = v end)
     check("Show login message", s.welcome ~= false, function(_, v) s.welcome = v end)
     check("Debug messages in chat", s.debug, function(_, v) s.debug = v end)
     y = y - 6

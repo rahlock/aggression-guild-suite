@@ -6,6 +6,12 @@ classic Guild window: dark dialog panel, gold headings, standard buttons and tab
 Type **/agg** (or click the minimap button) to open it. There are no other commands.
 The window has four tabs along the bottom:
 
+## Raid Check
+- Opens by itself when a ready check starts, or from **Raid Check** on the Consumables tab.
+- Shows each group member's ready answer, raid buffs, flask, food and elixirs (read from their buffs).
+- Members with AGGRESSION also show their must-have consumables in bags and their durability.
+- **Report Missing** puts a short list of who is missing what in your chat box.
+
 ## Summons
 - A one-line hint under the request bar says what to do next.
 - Type where you want to go, or pick a raid or your group leader's location from the list,

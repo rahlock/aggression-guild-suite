@@ -1,0 +1,125 @@
+"""Tests for the Raid Check window (ready check, buffs, flask/food, bags and durability)."""
+from harness import Client, Network
+
+FAILS = []
+def check(cond, msg):
+    print(("  ok   " if cond else "  FAIL ") + msg)
+    if not cond: FAILS.append(msg)
+
+def errs(c, api="AGGRESSION_API"):
+    e = c.lua.eval(api + ".db.global.errors")
+    return c.errors() + ["%s: %s" % (e[i].site, e[i].err) for i in range(1, len(e) + 1)]
+
+R = [("Alpha", "WARLOCK", 0, True), ("Bravo", "WARRIOR", 3, True), ("Charlie", "PRIEST", 4, True), ("Delta", "ROGUE", 4, True)]
+a = Client("Alpha", "WARLOCK", 0, R)
+b = Client("Bravo", "WARRIOR", 3, R)
+net = Network([a, b]); net.pump(30)
+check(not errs(a) and not errs(b), "boot without errors")
+
+API = "AGGRESSION_API"
+RC = API + ".RaidCheck"
+W = RC + ".win"
+
+# Game data the test needs: what each consumable item casts, and buffs per raid unit.
+for c in (a, b):
+    c.run("""
+__itemSpells = { [13512] = "Supreme Power", [13510] = "Flask of the Titans", [13452] = "Elixir of the Mongoose", [20452] = "Well Fed" }
+function GetItemSpell(id) return __itemSpells[id] end
+__auras = {}
+C_UnitAuras.GetAuraDataByIndex = function(unit, i)
+  local list = __auras[unit] or {}
+  local n = list[i]
+  if n then return { name = n, spellId = 0 } end
+end
+__confirmed = nil
+function ConfirmReadyCheck(v) __confirmed = v end
+function GetReadyCheckStatus(u) return "waiting" end
+""")
+
+# Alpha's raid: Alpha (warlock), Bravo (warrior, has AGGRESSION), Charlie (priest), Delta (rogue, no AGGRESSION)
+a.run("""
+__inGroup = true __player.raid = true
+__group = { raid1 = { name = "Alpha", last = "Smith", class = "WARLOCK", subgroup = 1 },
+            raid2 = { name = "Bravo", last = "Smith", class = "WARRIOR", subgroup = 1 },
+            raid3 = { name = "Charlie", last = "Smith", class = "PRIEST", subgroup = 1 },
+            raid4 = { name = "Delta", last = "Smith", class = "ROGUE", subgroup = 2 } }
+__auras = {
+  raid1 = { "Power Word: Fortitude", "Supreme Power", "Well Fed" },
+  raid2 = { "Prayer of Fortitude", "Flask of the Titans", "Elixir of the Mongoose" },
+  raid3 = { "Power Word: Fortitude", "Well Fed" },
+  raid4 = { },
+}
+""")
+a.fire("GROUP_ROSTER_UPDATE"); a.advance(1)
+check(a.eval("AGGRESSION_API.Guild.group['Delta Smith'] ~= nil"), "raid scanned")
+
+print("== Bravo publishes bags and durability")
+b.run("""AGGRESSION_API.char.consumeSel = { class = 'WARRIOR', role = 'FURY' }
+C_Item.GetItemCount = function(id) if id == 13452 then return 6 end if id == 20452 then return 10 end return 0 end""")
+b.run(RC + ":Publish()")
+net.pump(20)
+rec = "AGGRESSION_API.Sync:Get('rcheck', 'Bravo Smith')"
+check(a.eval(rec + " ~= nil"), "Alpha received Bravo's record")
+check(a.eval(rec + ".spec") == "WARRIOR:FURY" and a.eval(rec + ".dur") == 70, "spec and durability (%s, %s)" % (a.eval(rec + ".spec"), a.eval(rec + ".dur")))
+check(a.eval(rec + ".mand") == 2 and a.eval(rec + ".mandT") > 2, "2 of the mandatory items in bags (%s/%s)" % (a.eval(rec + ".mand"), a.eval(rec + ".mandT")))
+n0 = len([m for m in b.drain_outbox()])
+b.run(RC + ":Publish()")
+check(len(b.drain_outbox()) == 0, "nothing re-sent when nothing changed")
+
+print("== ready check opens the window")
+a.fire("READY_CHECK", "Alpha-Smith", 30)
+check(a.eval(W + ":IsShown()"), "window opens on ready check")
+rows = a.eval("#" + W + ".list.view")
+check(rows == 4, "all 4 raid members listed (%s)" % rows)
+def row(name):
+    return "(function() for _, r in ipairs(%s.list.view) do if r.name == '%s' then return r end end end)()" % (W, name)
+check(a.eval(row("Alpha Smith") + ".ready") == "ready", "initiator counts as ready")
+check(a.eval(row("Bravo Smith") + ".ready") == "waiting", "others waiting")
+a.fire("READY_CHECK_CONFIRM", "raid2", True)
+a.fire("READY_CHECK_CONFIRM", "raid3", False)
+check(a.eval(row("Bravo Smith") + ".ready") == "ready" and a.eval(row("Charlie Smith") + ".ready") == "notready", "answers shown")
+
+print("== buffs, flask, food")
+check(a.eval(row("Bravo Smith") + ".flask") and not a.eval(row("Bravo Smith") + ".food"), "Bravo: flask yes (Titans), food no")
+check(a.eval(row("Bravo Smith") + ".elixirs") == 1, "Bravo: 1 elixir")
+check(a.eval(row("Alpha Smith") + ".flask") and a.eval(row("Alpha Smith") + ".food"), "Alpha: flask and food")
+check(a.eval("#" + row("Delta Smith") + ".missing") == 1, "Delta misses Fortitude (only a priest in the raid)")
+check(a.eval("#" + row("Alpha Smith") + ".missing") == 0, "Alpha has every buff that applies")
+summary = a.eval(W + ".summary:GetText()")
+check("2/4 ready" in summary and "Buffs 3/4" in summary and "Flasks 2/4" in summary and "Food 2/4" in summary, "summary: %s" % summary)
+check("Consumes" in summary, "consumes total shown for members with AGGRESSION (%s)" % summary)
+check("Battle Shout: 1 warrior" in a.eval(W + ".comp:GetText()"), "composition line: %s" % a.eval(W + ".comp:GetText()"))
+
+print("== bags and durability columns")
+check(a.eval(row("Bravo Smith") + ".rec.dur") == 70, "Bravo's durability from his addon")
+check(a.eval(row("Delta Smith") + ".rec") is None, "Delta (no AGGRESSION) has no bag data")
+
+print("== report missing")
+a.run("__chatOpen = nil " + RC + ":ReportMissing()")
+txt = a.eval("__chatOpen") or ""
+check(txt.startswith("/ra Missing - "), "goes in the chat box for the raid: %s" % txt)
+check("Not ready: Charlie Smith" in txt and "Fortitude: Delta Smith" in txt and "Flask: Charlie Smith, Delta Smith" in txt and "Food: Bravo Smith, Delta Smith" in txt, "lists who is missing what")
+check(len(txt) <= 255, "fits in one chat message")
+
+print("== answering a ready check started by someone else")
+a.fire("READY_CHECK", "Bravo-Smith", 30)
+check(a.eval(W + ".readyBtn:IsShown()"), "Ready / Not Ready buttons while I'm waiting")
+a.run("local b = %s.readyBtn b:GetScript('OnClick')(b, 'LeftButton')" % W)
+check(a.eval("__confirmed") == 1 and a.eval(row("Alpha Smith") + ".ready") == "ready", "Ready answers the check")
+check(not a.eval(W + ".readyBtn:IsShown()"), "buttons hide after answering")
+a.fire("READY_CHECK_FINISHED")
+check(a.eval(row("Delta Smith") + ".ready") == "notready", "no answer counts as not ready when it ends")
+
+print("== option to not open automatically")
+a.run(W + ":Hide() AGGRESSION_API.db.global.settings.raidCheckAuto = false")
+a.fire("READY_CHECK", "Bravo-Smith", 30)
+check(not a.eval(W + ":IsShown()"), "stays closed when turned off")
+a.run("AGGRESSION_API.db.global.settings.raidCheckAuto = true")
+
+print("== opened from the Consumables tab, solo")
+b.run("AGGRESSION_API.UI:Open() AGGRESSION_API.UI:ShowPage('consumes')")
+b.run("local x = AGGRESSION_API.modules.consumes.page.raidCheck x:GetScript('OnClick')(x, 'LeftButton')")
+check(b.eval(W + ":IsShown()") and b.eval("#" + W + ".list.view") == 1, "solo: shows just me")
+
+check(not errs(a) and not errs(b), "no errors (%s)" % (errs(a) + errs(b))[:3])
+print("%d failure(s)" % len(FAILS))

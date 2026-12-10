@@ -482,6 +482,9 @@ function M:BuildPage(page)
         UI:Confirm("Untick everything on your " .. M.ListTitle(M.ListKey(c, r)) .. " checklist?", function() M:ClearProgress(M.ListKey(c, r)) end)
     end)
     page.clear:SetPoint("RIGHT", page.edit, "LEFT", -4, 0)
+    page.raidCheck = UI:Button(page, "Raid Check", 100, 22, function() if ns.RaidCheck then ns.RaidCheck:Toggle() end end)
+    page.raidCheck:SetPoint("RIGHT", page.clear, "LEFT", -4, 0)
+    UI:Tooltip(page.raidCheck, "Raid Check", { "Your group's ready status, raid buffs, flasks, food, consumables in bags and durability.", "Also opens by itself when a ready check starts." })
 end
 
 function M:RefreshPage(page)
@@ -491,7 +494,11 @@ function M:RefreshPage(page)
     page.role:Update()
     local key = M.ListKey(class, role)
     self.selectedKey = key
+    local prev = ns.char.consumeSel
     ns.char.consumeSel = { class = class, role = role }
+    if ns.RaidCheck and (not prev or prev.class ~= class or prev.role ~= role) then
+        ns.Debounce("rc-publish", 5, function() ns.RaidCheck:Publish() end)
+    end
     local rows = self:Rows(key)
     page.list:SetData(rows)
     local officer = ns.Perm:IsOfficer()

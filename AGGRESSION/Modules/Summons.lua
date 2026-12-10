@@ -109,7 +109,11 @@ function M:Cancel(id) return Sync:Update("summon", id, { status = "cancelled", c
 function M:Accept(id)
     local r = Sync:Get("summon", id)
     if not r or r.claimer then return nil, "Someone already accepted this request." end
-    return Sync:Update("summon", id, { status = "claimed", claimer = ns.Me(), claimedAt = U.Now() })
+    local rec = Sync:Update("summon", id, { status = "claimed", claimer = ns.Me(), claimedAt = U.Now() })
+    -- Ritual of Summoning only works on someone in your group: invite them if they aren't.
+    if rec and not ns.Guild:InMyGroup(r.ow) and not ns.IsMe(r.ow) then ns.Invite(r.ow) end
+    self:UpdateCastButton()
+    return rec
 end
 
 function M:Release(id) return Sync:Update("summon", id, { status = "open", claimer = false }) end
@@ -118,6 +122,66 @@ function M:Complete(id)
     local rec = Sync:Update("summon", id, { status = "done", closed = U.Now() })
     if rec then ns.LogActivity("summon", ns.Short(rec.ow) .. " was summoned", rec.dest) end
     return rec
+end
+
+---------------------------------------------------------------------------
+-- Summon button: a separate button on the screen that casts Ritual of Summoning on the
+-- player I accepted, once they are in my group. Casting a spell needs a protected button,
+-- which WoW only lets addons show, hide or change out of combat; it is kept apart from the
+-- AGGRESSION window so the window itself stays free to open and close in combat.
+---------------------------------------------------------------------------
+local function RitualName()
+    local id = ns.Data.SPELL_RITUAL_OF_SUMMONING
+    local name = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id)) or (GetSpellInfo and GetSpellInfo(id))
+    if type(name) ~= "string" or ns.IsSecret(name) then name = "Ritual of Summoning" end
+    return name
+end
+
+-- The request I accepted and am still working on.
+function M:MyClaim()
+    for _, r in ipairs(self:Active()) do
+        if r.claimer == ns.Me() and (r.status == "claimed" or r.status == "summoning") then return r end
+    end
+end
+
+function M:CastButton()
+    if self.castBtn then return self.castBtn end
+    local b = CreateFrame("Button", ns.G .. "SummonButton", UIParent, "SecureActionButtonTemplate,UIPanelButtonTemplate")
+    b:SetSize(220, 30)
+    b:SetPoint("TOP", UIParent, "TOP", 0, -150)
+    b:SetFrameStrata("HIGH")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    -- Target the player, then cast: the ritual summons your current target.
+    b:SetAttribute("type", "macro")
+    b:Hide()
+    b:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Ritual of Summoning")
+        GameTooltip:AddLine("Casts the ritual on " .. (self.who or "the player") .. ". Two more people click the portal to finish it.", 1, 1, 1, true)
+        GameTooltip:AddLine("Click Done in AGGRESSION once they arrive.", 0.75, 0.75, 0.75, true)
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    self.castBtn = b
+    return b
+end
+
+function M:UpdateCastButton()
+    if not self:IsWarlock() then return end
+    if InCombatLockdown() then self.castPending = true return end
+    self.castPending = nil
+    local b = self:CastButton()
+    local r = self:MyClaim()
+    local g = r and ns.Guild.group[r.ow]
+    if r and g and g.unit and not ns.IsMe(r.ow) then
+        b:SetAttribute("macrotext", "/target " .. g.unit .. "\n/cast " .. RitualName())
+        b.who = ns.Short(r.ow)
+        b:SetText("|TInterface\\Icons\\Spell_Shadow_Twilight:16:16:0:0|t  Summon " .. ns.Short(r.ow))
+        b:Show()
+    else
+        b:SetAttribute("macrotext", nil)
+        b:Hide()
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -166,6 +230,9 @@ end
 -- accepting a summon and arriving completes my own request automatically.
 ---------------------------------------------------------------------------
 function M:OnEnable()
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", function() if M.castPending then M:UpdateCastButton() end end)
+    ns.On(self, "GROUP_UPDATED", function() M:UpdateCastButton() M:Refresh() end)
+    ns.After(5, function() M:UpdateCastButton() end)
     self:RegisterEvent("CHAT_MSG_GUILD", function(_, _, text, sender)
         if M.IsChatRequest(text) then ns.Try("summon-chat", M.FromChat, M, sender) end
     end)
@@ -203,6 +270,7 @@ function M:OnEnable()
 end
 
 ns.On(M, "STORE_CHANGED", function(_, store, rec, old, sender)
+    if store == "summon" or store == "*" then M:UpdateCastButton() end
     if store ~= "summon" and store ~= "*" then return end
     M:Refresh()
     if store ~= "summon" or not sender or not rec or rec.del then return end
@@ -223,7 +291,7 @@ end)
 -- UI
 ---------------------------------------------------------------------------
 -- Button labels in the list (kept as plain words so new players know what each does).
-M.ACT = { accept = "I'll Summon", done = "Done", release = "Let Go", cancel = "Cancel" }
+M.ACT = { accept = "I'll Summon", invite = "Invite", done = "Done", release = "Let Go", cancel = "Cancel" }
 
 function M:RowActions(r)
     local acts = {}
@@ -231,6 +299,9 @@ function M:RowActions(r)
     local st = self:Status(r)
     if not ACTIVE[st] then return acts end
     if r.claimer == me then
+        if not ns.Guild:InMyGroup(r.ow) and not ns.IsMe(r.ow) then
+            acts[#acts + 1] = { M.ACT.invite, function() ns.Invite(r.ow) end }
+        end
         acts[#acts + 1] = { M.ACT.done, function() M:Complete(r.id) end }
         acts[#acts + 1] = { M.ACT.release, function() M:Release(r.id) end }
     elseif self:IsWarlock() and st == "open" and r.ow ~= me then
@@ -402,7 +473,7 @@ function M:RefreshPage(page)
         local waiting = #self:Active()
         if isLock and waiting > 0 then
             page.mine:SetText(T:Wrap("gold", waiting .. (waiting == 1 and " player needs" or " players need") .. " a summon.")
-                .. " |cffbfbfbfClick I'll Summon, cast Ritual of Summoning, then Done.|r")
+                .. " |cffbfbfbfClick I'll Summon, then the Summon button on your screen, then Done.|r")
         else
             page.mine:SetText("|cffbfbfbfNeed a summon? Pick a place and click Request Summon, or type 123 in guild chat.|r")
         end

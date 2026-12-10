@@ -357,3 +357,31 @@ __moving = false
 function IsPlayerMoving() return __moving end
 function ChatFrame_OpenChat(text) __chatOpen = text end
 function ChatEdit_GetActiveWindow() if __chatOpen then return { text = __chatOpen } end end
+
+-- Attributes, and WoW's rule that protected (secure template) frames cannot be changed in combat.
+function Frame:SetAttribute(k, v)
+    if self.__protected and __combat then error("ADDON_ACTION_BLOCKED: SetAttribute on a protected frame in combat") end
+    self.__attr = self.__attr or {}
+    self.__attr[k] = v
+end
+function Frame:GetAttribute(k) return self.__attr and self.__attr[k] end
+local __origCreate = CreateFrame
+function CreateFrame(ftype, name, parent, template)
+    local f = __origCreate(ftype, name, parent, template)
+    if template and tostring(template):find("Secure") then
+        if __combat then error("ADDON_ACTION_BLOCKED: creating a protected frame in combat") end
+        f.__protected = true
+    end
+    return f
+end
+local __show, __hide = Frame.Show, Frame.Hide
+function Frame:Show(...)
+    if self.__protected and __combat then error("ADDON_ACTION_BLOCKED: Show on a protected frame in combat") end
+    if __show then return __show(self, ...) end
+    self.__shown = true
+end
+function Frame:Hide(...)
+    if self.__protected and __combat then error("ADDON_ACTION_BLOCKED: Hide on a protected frame in combat") end
+    if __hide then return __hide(self, ...) end
+    self.__shown = false
+end

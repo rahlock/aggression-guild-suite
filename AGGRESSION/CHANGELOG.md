@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1
+- **Summons:** clicking **I'll Summon** now invites the player to your group if they aren't in it, and a **Summon** button appears on your screen once they join. Click it to cast Ritual of Summoning on them, then click **Done** in AGGRESSION when they arrive.
+  - The Summon button is separate from the AGGRESSION window (WoW only lets addons change spell buttons out of combat), so you can close the window and still use it.
+
 ## 2.2.0
 - **Consumables** now count what you have: the Quantity column is now **Have**, counting your bags and your bank (red at 0, green once you have some). How many to bring is up to you.
   - The bank is counted each time you open it (WoW only lets addons read it while it is open) and remembered for that character.

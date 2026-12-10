@@ -753,16 +753,17 @@ function M:RenderRows(f)
                         end
                     end
                 end
-                rf.noAddon:SetShown(not rec)
+                rf.noAddon:Hide()
                 fill(rf.cons, rf.consN, cons, MAX_CONS)
                 fill(rf.foodB, rf.foodBN, food, MAX_FOOD)
                 fill(rf.wep, rf.wepN, wep, MAX_WEP, rec and rec.wep ~= nil and (rec.wep == 1) or nil)
-                rf.wepUnknown:SetShown(not rec)
+                rf.wepUnknown:Hide()
                 -- durability, missing count
                 local dur = rec and rec.dur
-                rf.dur:SetText(dur and (dur .. "%") or "-")
+                -- left empty when we have no number (member without AGGRESSION)
+                rf.dur:SetText(dur and (dur .. "%") or "")
                 rf.dur:SetTextColor(DurColor(dur))
-                rf.miss:SetText(known and tostring(r.miss) or "?")
+                rf.miss:SetText(known and tostring(r.miss) or "")
                 if not known then rf.miss:SetTextColor(0.5, 0.5, 0.5)
                 elseif r.miss == 0 then rf.miss:SetTextColor(0.25, 1, 0.25)
                 else rf.miss:SetTextColor(1, 0.3, 0.3) end
@@ -902,7 +903,7 @@ function M:CompositionText(comp, s)
         -- class colour (dimmed when nobody of that class is in the group)
         local c = n > 0 and ("|c" .. ns.ClassHex(class)) or "|cff808080"
         local t = T:Wrap("gold", label .. ":") .. " " .. c .. n .. " " .. CLASS_WORD[class] .. (n == 1 and "" or "s") .. "|r"
-        if have and n > 0 and s then t = t .. " |cffbfbfbf(" .. have .. "/" .. s.n .. ")|r" end
+        if have and n > 0 and s then t = t .. "  |cffbfbfbf" .. have .. "/" .. s.n .. " have it|r" end
         parts[#parts + 1] = t
     end
     add("Battle Shout", "WARRIOR", s and s.bshout)

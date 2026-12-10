@@ -220,26 +220,46 @@ function M:BuffsFor(class, comp)
     return out
 end
 
+-- Buffs on a unit: spell ids, names, and the icon of each name.
+local function ScanAuras(unit)
+    local ids, names, icons = {}, {}, {}
+    local getter = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+    if not getter then return ids, names, icons, false end
+    for i = 1, 60 do
+        local ok, aura = pcall(getter, unit, i, "HELPFUL")
+        if not ok or not aura then break end
+        local id, name, icon = ns.Clean(aura.spellId), ns.Clean(aura.name), ns.Clean(aura.icon)
+        if id then ids[id] = true end
+        if name then names[name] = true icons[name] = icon end
+    end
+    return ids, names, icons, true
+end
+
 function M:RowFor(m, comp)
-    local ids, names, readable = P:Auras(m.unit)
-    local row = { id = m.name, name = m.name, class = m.class, unit = m.unit, readable = readable }
+    local ids, names, icons, readable = ScanAuras(m.unit)
+    local row = { id = m.name, name = m.name, class = m.class, unit = m.unit, readable = readable, subgroup = m.subgroup }
     row.online = m.unit == "player" or ns.Clean(UnitIsConnected(m.unit), true)
     row.ready = self.ready[m.name]
     -- raid buffs
     row.buffs, row.missing = {}, {}
     for _, b in ipairs(self:BuffsFor(m.class, comp)) do
         local has = false
-        for _, n in ipairs(b.names) do if names[n] then has = true break end end
-        row.buffs[#row.buffs + 1] = { def = b, has = has }
+        local icon
+        for _, n in ipairs(b.names) do if names[n] then has = true icon = icons[n] break end end
+        row.buffs[#row.buffs + 1] = { def = b, has = has, icon = icon }
         if not has then row.missing[#row.missing + 1] = b end
     end
     -- consumable buffs
     local cn = self:ConsumeBuffNames()
     row.flask, row.food, row.elixirs = false, false, 0
     for n in pairs(names) do
-        if cn.flask[n] then row.flask = true end
-        if cn.food[n] then row.food = true end
-        if cn.elixir[n] then row.elixirs = row.elixirs + 1 end
+        if cn.flask[n] then row.flask = true row.flaskIcon = icons[n] row.flaskName = n end
+        if cn.food[n] then row.food = true row.foodIcon = icons[n] row.foodName = n end
+        if cn.elixir[n] then
+            row.elixirs = row.elixirs + 1
+            row.elixirIcon = row.elixirIcon or icons[n]
+            row.elixirNames = (row.elixirNames and (row.elixirNames .. ", ") or "") .. n
+        end
     end
     for id in pairs(ids) do
         if U.Contains(D.FOOD_BUFF_SPELLS or {}, id) then row.food = true end
@@ -248,6 +268,7 @@ function M:RowFor(m, comp)
     local rec = self:RecordFor(m.name)
     if ns.IsMe(m.name) then rec = self:BuildMine() rec.t = U.Now() end
     row.rec = rec
+    row.miss = #row.missing + (row.flask and 0 or 1) + (row.food and 0 or 1)
     return row
 end
 
@@ -313,99 +334,349 @@ function M:ReportMissing()
 end
 
 ---------------------------------------------------------------------------
--- Window
+-- Window: a compact grid with one icon per raid buff and per consumable. Bright icon =
+-- has it, dark red icon = missing, grey = can't tell (no AGGRESSION / out of range).
 ---------------------------------------------------------------------------
-local WIDTH, HEIGHT = 660, 420
+local ROW_H, ICON, CELL = 20, 16, 19
+local MAX_ROWS, MAX_BUFFS, MAX_CONS = 20, 6, 8
+local X_READY, X_NAME, NAME_W = 8, 28, 118
+local X_BUFFS = 152
+local X_FLASK = X_BUFFS + MAX_BUFFS * CELL + 10
+local X_FOOD = X_FLASK + CELL
+local X_ELIX = X_FOOD + CELL
+local X_CONS = X_ELIX + CELL + 12
+local X_DUR = X_CONS + MAX_CONS * CELL + 10
+local X_MISS = X_DUR + 46
+local GRID_W = X_MISS + 34
+local WIDTH = GRID_W + 40
+local TOP, HEAD, FOOT = 104, 40, 50
 
-local function DurText(rec)
-    if not rec or not rec.dur then return "-", "faint" end
-    local c = rec.dur >= 50 and "good" or (rec.dur >= 25 and "warn" or "bad")
-    return rec.dur .. "%", c
+local FLASK_ICON = "INV_Potion_97"
+local FOOD_ICON = "INV_Misc_Food_64"
+local ELIXIR_ICON = "INV_Potion_32"
+
+local function IconPath(icon)
+    if type(icon) == "number" then return icon end
+    if not icon or icon == "" then return "Interface\\Icons\\INV_Misc_QuestionMark" end
+    return icon:find("\\") and icon or ("Interface\\Icons\\" .. icon)
 end
 
-local function ConsText(rec)
-    if not rec or not rec.mandT or rec.mandT == 0 then return "-", "faint" end
-    return rec.mand .. "/" .. rec.mandT, rec.mand >= rec.mandT and "good" or (rec.mand > 0 and "warn" or "bad")
+-- state: true = has it, false = missing, nil = unknown
+local function SetIcon(t, icon, state)
+    t:SetTexture(IconPath(icon))
+    t:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    if state == true then
+        t:SetDesaturated(false) t:SetVertexColor(1, 1, 1) t:SetAlpha(1)
+    elseif state == false then
+        t:SetDesaturated(true) t:SetVertexColor(1, 0.3, 0.3) t:SetAlpha(0.85)
+    else
+        t:SetDesaturated(true) t:SetVertexColor(0.55, 0.55, 0.55) t:SetAlpha(0.45)
+    end
+    t:Show()
+end
+
+local function DurColor(p)
+    if not p then return 0.5, 0.5, 0.5 end
+    if p >= 50 then return 0.25, 1, 0.25 elseif p >= 25 then return 1, 0.82, 0 end
+    return 1, 0.3, 0.3
+end
+
+local function HeaderIcon(parent, x, y, icon, title, lines)
+    local h = CreateFrame("Frame", nil, parent)
+    h:SetSize(ICON, ICON)
+    h:SetPoint("TOPLEFT", x, y)
+    h:EnableMouse(true)
+    h.tex = h:CreateTexture(nil, "ARTWORK")
+    h.tex:SetAllPoints()
+    SetIcon(h.tex, icon, true)
+    UI:Tooltip(h, function() return h.title or title, h.lines or lines end)
+    return h
+end
+
+local function MakeRow(grid, i)
+    local rf = CreateFrame("Button", nil, grid)
+    rf:SetHeight(ROW_H)
+    rf:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+    rf:SetPoint("RIGHT", 0, 0)
+    rf.bg = rf:CreateTexture(nil, "BACKGROUND")
+    rf.bg:SetAllPoints()
+    rf.bg:SetColorTexture(1, 1, 1, 0.04)
+    rf:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    local function tex(x)
+        local t = rf:CreateTexture(nil, "ARTWORK")
+        t:SetSize(ICON, ICON)
+        t:SetPoint("LEFT", x, 0)
+        return t
+    end
+    local function count(t)
+        local fs = rf:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        fs:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 2, -1)
+        return fs
+    end
+    rf.ready = tex(X_READY)
+    rf.name = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rf.name:SetPoint("LEFT", X_NAME, 0)
+    rf.name:SetWidth(NAME_W)
+    rf.name:SetJustifyH("LEFT")
+    rf.name:SetWordWrap(false)
+    rf.buffs = {}
+    for j = 1, MAX_BUFFS do rf.buffs[j] = tex(X_BUFFS + (j - 1) * CELL) end
+    rf.flask = tex(X_FLASK)
+    rf.food = tex(X_FOOD)
+    rf.elix = tex(X_ELIX)
+    rf.elixN = count(rf.elix)
+    rf.cons, rf.consN = {}, {}
+    for j = 1, MAX_CONS do
+        rf.cons[j] = tex(X_CONS + (j - 1) * CELL)
+        rf.consN[j] = count(rf.cons[j])
+    end
+    rf.noAddon = rf:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    rf.noAddon:SetPoint("LEFT", X_CONS, 0)
+    rf.noAddon:SetText("no AGGRESSION")
+    rf.dur = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rf.dur:SetPoint("CENTER", rf, "LEFT", X_DUR + 18, 0)
+    rf.miss = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rf.miss:SetPoint("CENTER", rf, "LEFT", X_MISS + 14, 0)
+    UI:Tooltip(rf, function() if rf.data then return M:RowTooltip(rf.data) end end)
+    rf:SetScript("OnClick", function(self, btn)
+        if btn == "RightButton" and self.data and not ns.IsMe(self.data.name) then ns.Whisper(self.data.name) end
+    end)
+    rf:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    return rf
 end
 
 function M:Window()
     if self.win then return self.win end
     local name = ns.G .. "RaidCheck"
-    local f = UI.DialogFrame(UIParent, (ns.TEST and "Raid Check |cffff5050TEST|r" or "Raid Check"), WIDTH, HEIGHT, name)
+    local f = UI.DialogFrame(UIParent, (ns.TEST and "Raid Check |cffff5050TEST|r" or "Raid Check"), WIDTH, 400, name)
     f:SetFrameStrata("HIGH")
     f:SetToplevel(true)
     f:SetPoint("CENTER", 0, 80)
     tinsert(UISpecialFrames, name)
     f:Hide()
 
-    f.status = UI:Text(f, "", "normal")
-    f.status:SetPoint("TOPLEFT", 22, -34)
+    f.status = UI:Text(f, "", "large")
+    f.status:SetPoint("TOPLEFT", 22, -32)
     f.summary = UI:Text(f, "", "smallHighlight", nil, "RIGHT")
-    f.summary:SetPoint("TOPRIGHT", -40, -36)
+    f.summary:SetPoint("TOPRIGHT", -38, -36)
     f.comp = UI:Text(f, "", "disable")
     f.comp:SetPoint("TOPLEFT", 22, -54)
     f.comp:SetPoint("RIGHT", -22, 0)
 
-    f.readyBtn = UI:Button(f, "Ready", 90, 22, function() M:Answer(true) end)
+    f.readyBtn = UI:Button(f, "|cff40ff40READY|r", 120, 24, function() M:Answer(true) end)
     f.readyBtn:SetPoint("TOPLEFT", 20, -72)
-    f.notReadyBtn = UI:Button(f, "Not Ready", 90, 22, function() M:Answer(false) end)
+    f.notReadyBtn = UI:Button(f, "|cffff5050NOT READY|r", 120, 24, function() M:Answer(false) end)
     f.notReadyBtn:SetPoint("LEFT", f.readyBtn, "RIGHT", 6, 0)
+    f.answered = UI:Text(f, "", "normal")
+    f.answered:SetPoint("LEFT", f.readyBtn, "LEFT", 2, 0)
 
-    f.list = UI:Table(f, {
-        { key = "name", title = "Player", flex = 1, render = function(r)
-            if not r.online then return ns.Short(r.name) .. " |cff808080(offline)|r", "faint" end
-            return ns.ColorName(r.name, r.class)
-        end, sort = function(r) return r.name end },
-        { key = "ready", title = "Ready", width = 46, align = "CENTER", render = function(r)
-            if not r.ready then return "", "faint" end
-            return Tex(READY_TEX[r.ready] or READY_TEX.waiting, 15)
-        end, sort = function(r) return r.ready == "ready" and 2 or (r.ready == "waiting" and 1 or 0) end },
-        { key = "buffs", title = "Raid buffs", width = 120, render = function(r)
-            if not r.readable then return "?", "faint" end
-            local t = {}
-            for _, b in ipairs(r.buffs) do t[#t + 1] = BuffIcon(b.def.icon, b.has) end
-            return #t > 0 and table.concat(t, " ") or "-", #t > 0 and "text" or "faint"
-        end, sort = function(r) return -#r.missing end },
-        { key = "flask", title = "Flask", width = 44, align = "CENTER", render = function(r)
-            if not r.readable then return "?", "faint" end
-            return Tex(r.flask and READY_TEX.ready or READY_TEX.notready)
-        end, sort = function(r) return r.flask and 1 or 0 end },
-        { key = "food", title = "Food", width = 44, align = "CENTER", render = function(r)
-            if not r.readable then return "?", "faint" end
-            return Tex(r.food and READY_TEX.ready or READY_TEX.notready)
-        end, sort = function(r) return r.food and 1 or 0 end },
-        { key = "elixirs", title = "Elixirs", width = 50, align = "CENTER", render = function(r)
-            if not r.readable then return "?", "faint" end
-            return tostring(r.elixirs), r.elixirs > 0 and "good" or "faint"
-        end, sort = function(r) return r.elixirs end },
-        { key = "cons", title = "In bags", width = 56, align = "CENTER", render = function(r) return ConsText(r.rec) end,
-            sort = function(r) return r.rec and r.rec.mandT and r.rec.mandT > 0 and r.rec.mand / r.rec.mandT or -1 end },
-        { key = "dur", title = "Durability", width = 70, align = "CENTER", render = function(r) return DurText(r.rec) end,
-            sort = function(r) return r.rec and r.rec.dur or -1 end },
-    }, {
-        defaultSort = "name", emptyText = "Nobody in your group.",
-        tooltip = function(r) return M:RowTooltip(r) end,
-        menu = function(r)
-            if ns.IsMe(r.name) then return nil end
-            return { { text = ns.Short(r.name), isTitle = true },
-                { text = "Whisper", func = function() ns.Whisper(r.name) end } }
-        end,
-    })
-    f.list:SetPoint("TOPLEFT", 20, -100)
-    f.list:SetPoint("BOTTOMRIGHT", -20, 52)
+    -- Grid: header band with labels + icons, then rows.
+    local box = UI:Inset(f)
+    box:SetPoint("TOPLEFT", 16, -TOP)
+    box:SetPoint("BOTTOMRIGHT", -16, FOOT)
+    f.box = box
+    local function label(text, x, w, justify)
+        local fs = UI:Text(box, text, "disable", nil, justify or "LEFT")
+        fs:SetPoint("TOPLEFT", x + 4, -5)
+        if w then fs:SetWidth(w) end
+        return fs
+    end
+    label("Player", X_NAME)
+    label("Raid buffs", X_BUFFS)
+    label("Flask Food Elix", X_FLASK, 3 * CELL + 30)
+    label("In bags (must-haves)", X_CONS)
+    label("Dur", X_DUR, 40, "CENTER")
+    label("Miss", X_MISS, 32, "CENTER")
+    f.hbuff = {}
+    for j = 1, MAX_BUFFS do f.hbuff[j] = HeaderIcon(box, X_BUFFS + 4 + (j - 1) * CELL, -20, "INV_Misc_QuestionMark", "") end
+    HeaderIcon(box, X_FLASK + 4, -20, FLASK_ICON, "Flask", { "A flask buff is on." })
+    HeaderIcon(box, X_FOOD + 4, -20, FOOD_ICON, "Food buff", { "Well Fed or another food buff is on." })
+    HeaderIcon(box, X_ELIX + 4, -20, ELIXIR_ICON, "Elixirs", { "Number of elixir buffs on." })
+    local readyH = HeaderIcon(box, X_READY + 4, -20, "Interface\\RaidFrame\\ReadyCheck-Ready", "Ready", { "Their answer to the ready check." })
+    readyH.tex:SetTexCoord(0, 1, 0, 1)
+    local line = box:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(1, 0.82, 0, 0.25)
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", 4, -HEAD + 2)
+    line:SetPoint("TOPRIGHT", -4, -HEAD + 2)
+
+    f.grid = CreateFrame("Frame", nil, box)
+    f.grid:SetPoint("TOPLEFT", 4, -HEAD)
+    f.grid:SetPoint("BOTTOMRIGHT", -4, 4)
+    f.grid:EnableMouseWheel(true)
+    f.grid:SetScript("OnMouseWheel", function(_, delta)
+        local max = math.max(0, #(M.rows or {}) - MAX_ROWS)
+        M.offset = U.Clamp((M.offset or 0) - delta * 3, 0, max)
+        M:RenderRows()
+    end)
+    f.rowFrames = {}
+    f.empty = UI:Text(f.grid, "Nobody in your group.", "disable")
+    f.empty:SetPoint("TOP", 0, -10)
 
     f.report = UI:Button(f, "Report Missing", 120, 22, function() M:ReportMissing() end)
-    f.report:SetPoint("BOTTOMLEFT", 20, 18)
+    f.report:SetPoint("BOTTOMLEFT", 18, 18)
     UI:Tooltip(f.report, "Report Missing", { "Puts a short list of who is missing what in your chat box (raid or party). Press Enter to send it." })
     f.refresh = UI:Button(f, "Refresh", 80, 22, function() M:Publish() M:Refresh() end)
     f.refresh:SetPoint("LEFT", f.report, "RIGHT", 6, 0)
-    f.note = UI:Wrap(f, "", "disable")
-    f.note:SetPoint("LEFT", f.refresh, "RIGHT", 10, 0)
-    f.note:SetPoint("RIGHT", -20, 0)
+    f.note = UI:Text(f, "", "disable", nil, "RIGHT")
+    f.note:SetPoint("BOTTOMRIGHT", -22, 24)
 
     f:SetScript("OnShow", function() M:Refresh() end)
     self.win = f
     return f
+end
+
+function M:RenderRows()
+    local f = self.win
+    if not f then return end
+    local rows = self.rows or {}
+    local hb = self.headerBuffs or {}
+    local off = self.offset or 0
+    f.empty:SetShown(#rows == 0)
+    local lastGroup
+    for i = 1, MAX_ROWS do
+        local r = rows[i + off]
+        local rf = f.rowFrames[i]
+        if r and not rf then rf = MakeRow(f.grid, i) f.rowFrames[i] = rf end
+        if rf then
+            if not r then
+                rf:Hide()
+                rf.data = nil
+            else
+                rf.data = r
+                rf:Show()
+                -- alternate shading per raid group
+                local g = r.subgroup or 1
+                rf.bg:SetColorTexture(1, 1, 1, (g % 2 == 0) and 0.07 or 0.025)
+                lastGroup = g
+                -- ready
+                if r.ready then
+                    rf.ready:SetTexture(READY_TEX[r.ready] or READY_TEX.waiting)
+                    rf.ready:SetTexCoord(0, 1, 0, 1)
+                    rf.ready:SetDesaturated(false) rf.ready:SetVertexColor(1, 1, 1) rf.ready:SetAlpha(1)
+                    rf.ready:Show()
+                else
+                    rf.ready:Hide()
+                end
+                -- name
+                if r.online then
+                    rf.name:SetText(ns.ColorName(r.name, r.class))
+                else
+                    rf.name:SetText("|cff808080" .. ns.Short(r.name) .. " (offline)|r")
+                end
+                -- raid buffs, lined up under the header icons
+                local byKey = {}
+                for _, b in ipairs(r.buffs) do byKey[b.def.key] = b end
+                for j = 1, MAX_BUFFS do
+                    local t, def = rf.buffs[j], hb[j]
+                    local b = def and byKey[def.key]
+                    if not def or not b then t:Hide()
+                    elseif not r.readable or not r.online then SetIcon(t, def.icon, nil)
+                    else SetIcon(t, b.icon or def.icon, b.has) end
+                end
+                local known = r.readable and r.online
+                SetIcon(rf.flask, r.flaskIcon or FLASK_ICON, known and r.flask or (known and false or nil))
+                SetIcon(rf.food, r.foodIcon or FOOD_ICON, known and r.food or (known and false or nil))
+                SetIcon(rf.elix, r.elixirIcon or ELIXIR_ICON, known and (r.elixirs > 0) or (known and false or nil))
+                rf.elixN:SetText((known and r.elixirs > 1) and r.elixirs or "")
+                -- consumables in bags (their spec's must-haves)
+                local rec = r.rec
+                local items = {}
+                if rec and rec.spec and ns.Consumes then
+                    for _, it in ipairs(ns.Consumes:List(rec.spec)) do
+                        if it.m and #items < MAX_CONS then items[#items + 1] = it end
+                    end
+                end
+                rf.noAddon:SetShown(not rec)
+                for j = 1, MAX_CONS do
+                    local it = items[j]
+                    if it then
+                        local n = (rec.have or {})[ns.Consumes.ItemKey(it)] or 0
+                        SetIcon(rf.cons[j], it.ic, n > 0)
+                        rf.consN[j]:SetText(n > 0 and n or "")
+                    else
+                        rf.cons[j]:Hide()
+                        rf.consN[j]:SetText("")
+                    end
+                end
+                -- durability, missing count
+                local dur = rec and rec.dur
+                rf.dur:SetText(dur and (dur .. "%") or "-")
+                rf.dur:SetTextColor(DurColor(dur))
+                rf.miss:SetText(known and tostring(r.miss) or "?")
+                if not known then rf.miss:SetTextColor(0.5, 0.5, 0.5)
+                elseif r.miss == 0 then rf.miss:SetTextColor(0.25, 1, 0.25)
+                else rf.miss:SetTextColor(1, 0.3, 0.3) end
+            end
+        end
+    end
+end
+
+function M:Refresh()
+    local f = self.win
+    if not f or not f:IsShown() then return end
+    local rows, comp = self:Rows()
+    self.rows = rows
+    local s = self:Summary(rows)
+    -- header buffs: those someone in the group can give
+    local hb = {}
+    for _, b in ipairs(self.BUFFS) do
+        if (comp[b.class] or 0) > 0 and #hb < MAX_BUFFS then hb[#hb + 1] = b end
+    end
+    self.headerBuffs = hb
+    for j = 1, MAX_BUFFS do
+        local h, b = f.hbuff[j], hb[j]
+        if b then
+            SetIcon(h.tex, b.icon, true)
+            h.title, h.lines = b.name, { "Given by " .. ns.Members.ClassName(b.class):lower() .. "s." }
+            h:Show()
+        else
+            h:Hide()
+        end
+    end
+    local n = math.max(1, math.min(#rows, MAX_ROWS))
+    f:SetHeight(TOP + HEAD + n * ROW_H + 8 + FOOT)
+    self.offset = U.Clamp(self.offset or 0, 0, math.max(0, #rows - MAX_ROWS))
+    self:RenderRows()
+
+    local left = self.checkEnds and (self.checkEnds - GetTime()) or nil
+    local active = left and left > 0
+    if active then
+        f.status:SetText(T:Wrap("gold", "READY CHECK") .. "  |cffffffff" .. math.ceil(left) .. "s|r")
+    else
+        f.status:SetText(T:Wrap("gold", "RAID CHECK"))
+    end
+    local function frac(a, b, label)
+        local c = (a >= b) and "|cff40ff40" or "|cffffd100"
+        return label .. " " .. c .. a .. "/" .. b .. "|r"
+    end
+    local parts = {}
+    if next(self.ready) then parts[#parts + 1] = frac(s.ready, s.n, "Ready") end
+    parts[#parts + 1] = frac(s.buffs, s.n, "Buffs")
+    parts[#parts + 1] = frac(s.flask, s.n, "Flasks")
+    parts[#parts + 1] = frac(s.food, s.n, "Food")
+    if s.consN > 0 then parts[#parts + 1] = frac(s.cons, s.consN, "Consumes") end
+    f.summary:SetText(table.concat(parts, "   "))
+    f.comp:SetText(self:CompositionText(comp))
+    local mine = self.ready[ns.Me()]
+    local waiting = active and mine == "waiting"
+    f.readyBtn:SetShown(waiting and true or false)
+    f.notReadyBtn:SetShown(waiting and true or false)
+    if active and mine == "ready" then f.answered:SetText("|cff40ff40You are ready.|r")
+    elseif active and mine == "notready" then f.answered:SetText("|cffff5050You are not ready.|r")
+    else f.answered:SetText("") end
+    f.note:SetText(s.consN > 0 and (s.consN .. " with AGGRESSION share bags and durability") or "Bags and durability show for members with AGGRESSION")
+end
+
+function M:Open()
+    local f = self:Window()
+    f:Show()
+    self:Refresh()
+end
+
+function M:Toggle()
+    local f = self:Window()
+    if f:IsShown() then f:Hide() else self:Open() end
 end
 
 function M:RowTooltip(r)
@@ -451,46 +722,6 @@ function M:CompositionText(comp)
     add("Totems", "SHAMAN")
     add("Blessings", "PALADIN")
     return table.concat(parts, "   ")
-end
-
-function M:Refresh()
-    local f = self.win
-    if not f or not f:IsShown() then return end
-    local rows, comp = self:Rows()
-    local s = self:Summary(rows)
-    f.list:SetData(rows)
-    local left = self.checkEnds and (self.checkEnds - GetTime()) or nil
-    if left and left > 0 then
-        f.status:SetText(T:Wrap("gold", "Ready check") .. "  " .. math.ceil(left) .. "s" ..
-            (self.initiator and ("  |cffbfbfbf(" .. ns.Short(self.initiator) .. ")|r") or ""))
-    else
-        f.status:SetText(T:Wrap("gold", "Raid Check"))
-    end
-    local parts = {}
-    if next(self.ready) then parts[#parts + 1] = s.ready .. "/" .. s.n .. " ready" end
-    parts[#parts + 1] = "Buffs " .. s.buffs .. "/" .. s.n
-    parts[#parts + 1] = "Flasks " .. s.flask .. "/" .. s.n
-    parts[#parts + 1] = "Food " .. s.food .. "/" .. s.n
-    if s.consN > 0 then parts[#parts + 1] = "Consumes " .. s.cons .. "/" .. s.consN end
-    f.summary:SetText(table.concat(parts, "    "))
-    f.comp:SetText(self:CompositionText(comp))
-    local waiting = left and left > 0 and self.ready[ns.Me()] == "waiting"
-    f.readyBtn:SetShown(waiting and true or false)
-    f.notReadyBtn:SetShown(waiting and true or false)
-    local with = s.consN
-    f.note:SetText(with > 0 and ("Bags and durability: " .. with .. " member" .. (with == 1 and "" or "s") .. " with AGGRESSION.")
-        or "Bags and durability show for members with AGGRESSION.")
-end
-
-function M:Open()
-    local f = self:Window()
-    f:Show()
-    self:Refresh()
-end
-
-function M:Toggle()
-    local f = self:Window()
-    if f:IsShown() then f:Hide() else self:Open() end
 end
 
 -- My answer to the ready check.

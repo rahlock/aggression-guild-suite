@@ -13,8 +13,8 @@
   - Countdowns show a see-through AGGRESSION logo behind WoW's big countdown numbers from 10 seconds (Options can turn it off)
   - **Start Ready Check** and **Countdown 15** buttons (raid leader or assistant), and **Report Missing**, which puts a short "who is missing what" list in your chat box
   - Bags, weapon and durability come from members with AGGRESSION; WoW Forever blocks addon messages inside instances, so these are sent before zoning in.
-- **Summons:** clicking **I'll Summon** now invites the player to your group if they aren't in it, and a **Summon** button appears on your screen once they join. Click it to cast Ritual of Summoning on them, then click **Done** in AGGRESSION when they arrive.
-  - The Summon button is separate from the AGGRESSION window (WoW only lets addons change spell buttons out of combat), so you can close the window and still use it.
+- **Summons:** warlocks click **Summon** next to a player: it takes the request, invites them if they aren't in your group, and targets them so you can cast Ritual of Summoning yourself. Click **Done** when they arrive.
+  - Guild chat summons now only answer to `123` (not `agg`).
 
 ## 2.2.0
 - **Consumables** now count what you have: the Quantity column is now **Have**, counting your bags and your bank (red at 0, green once you have some). How many to bring is up to you.
@@ -28,7 +28,7 @@
 - **Summons** made easier:
   - a one-line hint says what to do next (different for warlocks)
   - quick pick for raids and the group leader's location; plainer buttons (I'll Summon, Done, Let Go)
-  - typing `123` or `agg` in guild chat adds a summon request, even for players without AGGRESSION
+  - typing `123` in guild chat adds a summon request, even for players without AGGRESSION
 - New **Members** tab:
   - guild roster with Member, Class, Level, Rank and Status
   - search plus class, level and online/offline filters

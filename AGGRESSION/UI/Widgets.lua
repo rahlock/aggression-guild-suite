@@ -685,6 +685,7 @@ function UI:Table(parent, cols, opts)
                                 ax = ax - btn:GetWidth() - 2
                                 local fn = a[2]
                                 btn.onClick = function() fn(row) end
+                                btn.actText, btn.rowData = a[1], row
                                 btn:SetEnabled(a[3] ~= false)
                                 btn:Show()
                             elseif btn then

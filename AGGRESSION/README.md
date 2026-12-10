@@ -17,11 +17,12 @@ The window has four tabs along the bottom:
 - A one-line hint under the request bar says what to do next.
 - Type where you want to go, or pick a raid or your group leader's location from the list,
   and press **Request Summon**. Your location is shared and kept up to date while you wait.
-- **Or just type `123` or `agg` in guild chat.** It works even without AGGRESSION: everyone
+- **Or just type `123` in guild chat.** It works even without AGGRESSION: everyone
   with AGGRESSION sees the request, with the player's zone from the guild roster.
-  Only a message that is exactly `123` or `agg` counts.
-- Warlocks see **Player, Where they are, Going to, Status** and press **I'll Summon**, then
-  **Done** (or **Let Go** to give it back). Warlocks can also clear requests made in chat.
+  Only a message that is exactly `123` counts.
+- Warlocks see **Player, Where they are, Going to, Status** and press **Summon**: it takes the
+  request, invites the player if needed and targets them, so you can cast Ritual of Summoning.
+  Then press **Done** (or **Let Go** to give it back). Warlocks can also clear requests made in chat.
 - Warlocks can tick **I can summon**; the Warlocks list on the right shows who is
   Ready / Online / Offline.
 - Casting Ritual of Summoning marks the request "Being summoned"; for AGGRESSION users,

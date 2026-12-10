@@ -17,7 +17,7 @@ local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 local Sync, D, P = ns.Sync, ns.Data, ns.Player
 
-local M = ns:NewModule("raidcheck", { title = "Raid Check", order = 70, core = true })
+local M = ns:NewModule("raidcheck", { title = "Ready Check", order = 70, core = true })
 ns.RaidCheck = M
 
 -- My own numbers, one record per character: { id = me, spec = "CLASS:SPEC", have = {itemKey = n},
@@ -272,6 +272,8 @@ function M:RowFor(m, comp)
     if ns.IsMe(m.name) then rec = self:BuildMine() rec.t = U.Now() end
     row.rec = rec
     row.wep = rec and rec.wep
+    row.bshout = names["Battle Shout"] and true or false
+    row.trueshot = names["Trueshot Aura"] and true or false
     row.miss = #row.missing + (row.flask and 0 or 1) + (row.food and 0 or 1) + (row.wep == 0 and 1 or 0)
     return row
 end
@@ -284,9 +286,24 @@ function M:Rows()
     return rows, comp
 end
 
+-- Raid size for the totals: the raid's size in a raid instance (10, 20 or 40),
+-- otherwise how many are in the group.
+function M:RaidSize(rows)
+    if GetInstanceInfo then
+        local _, itype, _, _, maxPlayers = GetInstanceInfo()
+        itype, maxPlayers = ns.Clean(itype), ns.Clean(maxPlayers)
+        if itype == "raid" and type(maxPlayers) == "number" and maxPlayers > 0 then
+            return math.max(maxPlayers, #rows)
+        end
+    end
+    return #rows
+end
+
 function M:Summary(rows)
-    local s = { n = #rows, ready = 0, buffs = 0, flask = 0, food = 0, cons = 0, consN = 0 }
+    local s = { n = self:RaidSize(rows), ready = 0, buffs = 0, flask = 0, food = 0, cons = 0, consN = 0, bshout = 0, trueshot = 0 }
     for _, r in ipairs(rows) do
+        if r.bshout then s.bshout = s.bshout + 1 end
+        if r.trueshot then s.trueshot = s.trueshot + 1 end
         if r.ready == "ready" then s.ready = s.ready + 1 end
         if #r.missing == 0 then s.buffs = s.buffs + 1 end
         if r.flask then s.flask = s.flask + 1 end
@@ -467,7 +484,7 @@ end
 function M:Window()
     if self.win then return self.win end
     local name = ns.G .. "RaidCheck"
-    local f = UI.DialogFrame(UIParent, (ns.TEST and "Raid Check |cffff5050TEST|r" or "Raid Check"), WIDTH, 400, name)
+    local f = UI.DialogFrame(UIParent, (ns.TEST and "Ready Check |cffff5050TEST|r" or "Ready Check"), WIDTH, 400, name)
     f:SetFrameStrata("HIGH")
     f:SetToplevel(true)
     f:SetPoint("CENTER", 0, 80)
@@ -547,11 +564,63 @@ function M:Window()
     f.refresh = UI:Button(f, "Refresh", 80, 22, function() M:Publish() M:Refresh() end)
     f.refresh:SetPoint("LEFT", f.report, "RIGHT", 6, 0)
     f.note = UI:Text(f, "", "disable", nil, "RIGHT")
-    f.note:SetPoint("BOTTOMRIGHT", -22, 24)
+    f.note:SetPoint("TOPRIGHT", -38, -56)
 
-    f:SetScript("OnShow", function() M:Refresh() end)
+    f:SetScript("OnShow", function() M:PlaceSecure() M:Refresh() end)
+    f:HookScript("OnHide", function() if not InCombatLockdown() then M:HideSecure() end end)
     self.win = f
     return f
+end
+
+---------------------------------------------------------------------------
+-- Start Ready Check / Countdown buttons. WoW Forever only lets these run from untainted
+-- code, so they are protected macro buttons (/readycheck, /countdown 15). Protected
+-- buttons can't be shown, hidden or moved in combat, so they live on UIParent, sit on top
+-- of the window, and are taken down when combat starts (WoW still allows that in
+-- PLAYER_REGEN_DISABLED) so the window itself stays free in combat.
+---------------------------------------------------------------------------
+M.COUNTDOWN = 15
+local function SecureMacroButton(text, macro, width, tipTitle, tipLines)
+    local b = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate,UIPanelButtonTemplate")
+    b:SetSize(width, 22)
+    b:SetText(text)
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("type", "macro")
+    b:SetAttribute("macrotext", macro)
+    b:SetFrameStrata("DIALOG")
+    b:Hide()
+    b:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(tipTitle)
+        for _, l in ipairs(tipLines) do GameTooltip:AddLine(l, 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
+function M:PlaceSecure()
+    local f = self.win
+    if not f or InCombatLockdown() then return end
+    if not self.startBtn then
+        self.startBtn = SecureMacroButton("Start Ready Check", "/readycheck", 140, "Start Ready Check",
+            { "Asks everyone in the group if they are ready.", "Raid leader or assistant only." })
+        self.countBtn = SecureMacroButton("Countdown " .. M.COUNTDOWN, "/countdown " .. M.COUNTDOWN, 120, "Countdown " .. M.COUNTDOWN,
+            { "Starts a " .. M.COUNTDOWN .. " second countdown on everyone's screen.", "Raid leader or assistant only." })
+    end
+    self.countBtn:ClearAllPoints()
+    self.countBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -20, 18)
+    self.startBtn:ClearAllPoints()
+    self.startBtn:SetPoint("RIGHT", self.countBtn, "LEFT", -6, 0)
+    self.startBtn:Show()
+    self.countBtn:Show()
+end
+
+function M:HideSecure()
+    if InCombatLockdown() then return end
+    for _, b in ipairs({ self.startBtn, self.countBtn }) do
+        if b then b:Hide() b:ClearAllPoints() end
+    end
 end
 
 function M:RenderRows()
@@ -689,7 +758,7 @@ function M:Refresh()
     if active then
         f.status:SetText(T:Wrap("gold", "READY CHECK") .. "  |cffffffff" .. math.ceil(left) .. "s|r")
     else
-        f.status:SetText(T:Wrap("gold", "RAID CHECK"))
+        f.status:SetText(T:Wrap("gold", "READY CHECK"))
     end
     local function frac(a, b, label)
         local c = (a >= b) and "|cff40ff40" or "|cffffd100"
@@ -702,7 +771,7 @@ function M:Refresh()
     parts[#parts + 1] = frac(s.food, s.n, "Food")
     if s.consN > 0 then parts[#parts + 1] = frac(s.cons, s.consN, "Consumes") end
     f.summary:SetText(table.concat(parts, "   "))
-    f.comp:SetText(self:CompositionText(comp))
+    f.comp:SetText(self:CompositionText(comp, s))
     local mine = self.ready[ns.Me()]
     local waiting = active and mine == "waiting"
     f.readyBtn:SetShown(waiting and true or false)
@@ -710,6 +779,16 @@ function M:Refresh()
     if active and mine == "ready" then f.answered:SetText("|cff40ff40You are ready.|r")
     elseif active and mine == "notready" then f.answered:SetText("|cffff5050You are not ready.|r")
     else f.answered:SetText("") end
+    -- Everyone answered ready: point at the countdown.
+    if not active and next(self.ready) and s.ready >= #rows and #rows > 0 then
+        f.answered:SetText("|cff40ff40Everyone is ready!|r  Click Countdown " .. M.COUNTDOWN .. ".")
+    end
+    if self.countBtn and not InCombatLockdown() and self.countBtn:IsShown() then
+        local everyone = not active and next(self.ready) and s.ready >= #rows and #rows > 0
+        if self.countBtn.LockHighlight then
+            if everyone then self.countBtn:LockHighlight() else self.countBtn:UnlockHighlight() end
+        end
+    end
     f.note:SetText(s.consN > 0 and (s.consN .. " with AGGRESSION share bags and durability") or "Bags and durability show for members with AGGRESSION")
 end
 
@@ -760,17 +839,20 @@ function M:RowTooltip(r)
 end
 
 local CLASS_WORD = { WARRIOR = "warrior", HUNTER = "hunter", SHAMAN = "shaman", PALADIN = "paladin" }
-function M:CompositionText(comp)
+-- "Battle Shout: 2 warriors (8/40)   Trueshot Aura: 1 hunter (5/40)   Totems: 1 shaman"
+function M:CompositionText(comp, s)
     local parts = {}
-    local function add(label, class)
+    local function add(label, class, have)
         local n = comp[class] or 0
-        if n > 0 then parts[#parts + 1] = label .. ": " .. n .. " " .. CLASS_WORD[class] .. (n == 1 and "" or "s") end
+        local c = n > 0 and "|cffffffff" or "|cff808080"
+        local t = T:Wrap("gold", label .. ":") .. " " .. c .. n .. " " .. CLASS_WORD[class] .. (n == 1 and "" or "s") .. "|r"
+        if have and n > 0 and s then t = t .. " |cffbfbfbf(" .. have .. "/" .. s.n .. ")|r" end
+        parts[#parts + 1] = t
     end
-    add("Battle Shout", "WARRIOR")
-    add("Trueshot Aura", "HUNTER")
+    add("Battle Shout", "WARRIOR", s and s.bshout)
+    add("Trueshot Aura", "HUNTER", s and s.trueshot)
     add("Totems", "SHAMAN")
-    add("Blessings", "PALADIN")
-    return table.concat(parts, "   ")
+    return table.concat(parts, "     ")
 end
 
 -- My answer to the ready check.
@@ -825,6 +907,8 @@ function M:OnEnable()
         M.checkEnds = nil
         M:Refresh()
     end)
+    self:RegisterEvent("PLAYER_REGEN_DISABLED", function() M:HideSecure() end)
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", function() if M.win and M.win:IsShown() then M:PlaceSecure() end end)
     self:RegisterEvent("UNIT_AURA", function() ns.Debounce("rc-aura", 0.5, function() M:Refresh() end) end)
     self:RegisterEvent("UPDATE_INVENTORY_DURABILITY", function() ns.Debounce("rc-publish", 20, function() M:Publish() end) end)
     self:RegisterEvent("BAG_UPDATE_DELAYED", function() ns.Debounce("rc-publish", 20, function() M:Publish() end) end)

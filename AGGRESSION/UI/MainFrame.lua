@@ -215,7 +215,7 @@ function UI:OptionsDialog()
     check("Show minimap button", not s.minimap.hide, function(_, v) UI:SetMinimapShown(v) end)
     check("Show pop-up notices", s.notifyToasts ~= false, function(_, v) s.notifyToasts = v end)
     check("Play notification sounds", s.notifySounds ~= false, function(_, v) s.notifySounds = v end)
-    check("Open Raid Check when a ready check starts", s.raidCheckAuto ~= false, function(_, v) s.raidCheckAuto = v end)
+    check("Open the Ready Check window on ready checks", s.raidCheckAuto ~= false, function(_, v) s.raidCheckAuto = v end)
     check("Show login message", s.welcome ~= false, function(_, v) s.welcome = v end)
     check("Debug messages in chat", s.debug, function(_, v) s.debug = v end)
     y = y - 6

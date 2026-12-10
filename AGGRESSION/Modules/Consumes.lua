@@ -482,9 +482,9 @@ function M:BuildPage(page)
         UI:Confirm("Untick everything on your " .. M.ListTitle(M.ListKey(c, r)) .. " checklist?", function() M:ClearProgress(M.ListKey(c, r)) end)
     end)
     page.clear:SetPoint("RIGHT", page.edit, "LEFT", -4, 0)
-    page.raidCheck = UI:Button(page, "Raid Check", 100, 22, function() if ns.RaidCheck then ns.RaidCheck:Toggle() end end)
+    page.raidCheck = UI:Button(page, "Ready Check", 100, 22, function() if ns.RaidCheck then ns.RaidCheck:Toggle() end end)
     page.raidCheck:SetPoint("RIGHT", page.clear, "LEFT", -4, 0)
-    UI:Tooltip(page.raidCheck, "Raid Check", { "Your group's ready status, raid buffs, flasks, food, consumables in bags and durability.", "Also opens by itself when a ready check starts." })
+    UI:Tooltip(page.raidCheck, "Ready Check", { "Your group's ready status, raid buffs, flasks, food, consumables in bags and durability.", "Also opens by itself when a ready check starts." })
 end
 
 function M:RefreshPage(page)

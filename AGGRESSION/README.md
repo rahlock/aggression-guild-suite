@@ -6,11 +6,12 @@ classic Guild window: dark dialog panel, gold headings, standard buttons and tab
 Type **/agg** (or click the minimap button) to open it. There are no other commands.
 The window has four tabs along the bottom:
 
-## Raid Check
-- Opens by itself when a ready check starts, or from **Raid Check** on the Consumables tab.
-- Shows each group member's ready answer, raid buffs, flask, food and elixirs (read from their buffs).
-- Members with AGGRESSION also show their must-have consumables in bags and their durability.
-- **Report Missing** puts a short list of who is missing what in your chat box.
+## Ready Check
+- Opens by itself when a ready check starts, or from **Ready Check** on the Consumables tab.
+- One row per player: ready answer, raid buffs, consumes (flask, elixirs and must-haves in bags), food, weapon oil/stone, durability and how many things they're missing.
+- Totals count out of the raid size (10, 20 or 40), plus Battle Shout, Trueshot Aura and Totems.
+- **Start Ready Check**, **Countdown 15** and **Report Missing** buttons.
+- Bags, weapon and durability show for members with AGGRESSION.
 
 ## Summons
 - A one-line hint under the request bar says what to do next.

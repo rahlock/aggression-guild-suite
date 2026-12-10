@@ -440,6 +440,11 @@ function M:RowFor(m, comp)
                 -- an enhancement is on but its name couldn't be read: count it as the oil / stone
                 if not on and key == "weapon" and rec.wepUnknown == 1 then on = true end
                 st = (on and "active") or (total > 0 and "ready") or "missing"
+                if on then
+                    for _, id in ipairs(g.items) do
+                        if (rec.applied or {})[id] then a = { name = ns.PrepItems[id] and ns.PrepItems[id].n } break end
+                    end
+                end
             elseif a then st = "active"
             elseif total > 0 then st = "ready"
             else st = "missing" end
@@ -1102,54 +1107,46 @@ function M:Toggle()
     if f:IsShown() then f:Hide() else self:Open() end
 end
 
+-- Short tooltip: only what matters. Green = on, grey = in bags, red = missing.
+local GREEN, GREY, RED = "|cff40ff40", "|cffa0a0a0", "|cffff5050"
 function M:RowTooltip(r)
     local lines = {}
-    if not r.readable then lines[#lines + 1] = "Buffs can't be read right now (out of range or in combat)." end
-    for _, b in ipairs(r.buffs or {}) do
-        local v
-        if b.has then v = "|cff40ff40" .. (b.def.multi and b.which or "yes") .. "|r"
-        elseif b.counts then v = "|cffff5050missing|r"
-        else v = "|cff808080-|r" end
-        lines[#lines + 1] = { b.def.name, v }
-    end
     local rec = r.rec
     if rec and rec.spec then
         local C = ns.Consumes
-        lines[#lines + 1] = " "
-        lines[#lines + 1] = "|cffffd100Preparation (" .. (C.ListTitle and C.ListTitle(rec.spec) or rec.spec) .. ")|r"
+        lines[#lines + 1] = "|cffffd100" .. (C.ListTitle and C.ListTitle(rec.spec) or rec.spec) .. "|r"
+    end
+    if not r.readable then lines[#lines + 1] = GREY .. "Buffs can't be read right now.|r" end
+    -- raid buffs: only the ones they have, or are missing while someone could give them
+    for _, b in ipairs(r.buffs or {}) do
+        if b.has then lines[#lines + 1] = { b.def.name, GREEN .. (b.def.multi and b.which or "on") .. "|r" }
+        elseif b.counts then lines[#lines + 1] = { b.def.name, RED .. "missing|r" } end
+    end
+    if rec and rec.spec then
         for _, q in ipairs(r.reqs or {}) do
             local v
             if q.state == "active" then
-                v = "|cff40ff40" .. (q.group.kind == "weapon" and "applied" or ((q.item or "yes") .. " (on)")) .. "|r"
-                if q.count > 0 then v = v .. "  |cffbfbfbf" .. q.count .. " in bags|r" end
+                v = GREEN .. (q.item or "on") .. "|r"
             elseif q.state == "ready" then
-                v = "|cffffffff" .. (q.item or "") .. " x" .. q.count .. "|r" ..
-                    (q.group.kind == "weapon" and " |cffffd100(not applied)|r" or (q.group.kind == "buff" and " |cffbfbfbf(in bags)|r" or ""))
+                v = GREY .. (q.item or "") .. (q.count > 1 and (" x" .. q.count) or "") .. "|r"
             else
-                v = "|cffff5050missing|r"
+                v = RED .. "missing|r"
             end
             lines[#lines + 1] = { q.group.name, v }
         end
-        -- extra buffs they have on that their list doesn't ask for
-        local extra = {}
-        local req = {}
-        for _, q in ipairs(r.reqs or {}) do req[q.key] = true end
-        for key, a in pairs(r.active or {}) do if not req[key] then extra[#extra + 1] = a.name end end
-        table.sort(extra)
-        if #extra > 0 then lines[#lines + 1] = { "Also on", "|cff40ff40" .. table.concat(extra, ", ") .. "|r" } end
-        if rec.durLow then lines[#lines + 1] = { "Lowest item durability", rec.durLow .. "%" } end
-        if not ns.IsMe(r.name) and rec.t then lines[#lines + 1] = "|cff808080Updated " .. U.FormatAgo(rec.t) .. "|r" end
+        if rec.durLow and rec.durLow < 100 then lines[#lines + 1] = { "Lowest durability", rec.durLow .. "%" } end
+        lines[#lines + 1] = GREEN .. "on|r   " .. GREY .. "in bags|r   " .. RED .. "missing|r" ..
+            ((not ns.IsMe(r.name) and rec.t) and ("   " .. GREY .. U.FormatAgo(rec.t) .. "|r") or "")
     else
-        lines[#lines + 1] = { "Flask", r.flask and ("|cff40ff40" .. r.active.flask.name .. "|r") or "|cffff5050no|r" }
-        lines[#lines + 1] = { "Food buff", r.food and "|cff40ff40yes|r" or "|cffff5050no|r" }
-        local on = {}
-        for key, a in pairs(r.active or {}) do if key ~= "flask" and key ~= "food" then on[#on + 1] = a.name end end
-        table.sort(on)
-        if #on > 0 then lines[#lines + 1] = { "Also on", "|cff40ff40" .. table.concat(on, ", ") .. "|r" } end
-        if not ns.IsMe(r.name) then
-            lines[#lines + 1] = " "
-            lines[#lines + 1] = "|cff808080Bags, weapon and durability show for members with AGGRESSION.|r"
+        lines[#lines + 1] = { "Flask", r.flask and (GREEN .. r.active.flask.name .. "|r") or (RED .. "missing|r") }
+        lines[#lines + 1] = { "Food buff", r.food and (GREEN .. "on|r") or (RED .. "missing|r") }
+        for key, a in pairs(r.active or {}) do
+            if key ~= "flask" and key ~= "food" then
+                local g = M:Group(key)
+                lines[#lines + 1] = { g and g.name or key, GREEN .. a.name .. "|r" }
+            end
         end
+        if not ns.IsMe(r.name) then lines[#lines + 1] = GREY .. "No AGGRESSION: only buffs can be seen.|r" end
     end
     return ns.Short(r.name), lines
 end

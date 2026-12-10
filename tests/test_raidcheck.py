@@ -157,6 +157,13 @@ check(wstate() == {"weapon": "active", "imbue": "active"}, "spellstone applied t
 a.run("C_TooltipInfo = nil function GetWeaponEnchantInfo() return false, 0, 0, 0, false, 0 end function GetInventoryItemID() return nil end")
 a.run("C_Item.GetItemCount = function() return 0 end")
 
+print("== short tooltip")
+a.run("__tt = { AGGRESSION_API.RaidCheck:RowTooltip(" + "(function() for _, r in ipairs(%s.rows) do if r.name == 'Alpha Smith' then return r end end end)()" % RC + ") }")
+n = a.eval("#__tt[2]")
+texts = [str(a.eval("type(__tt[2][%d]) == 'table' and __tt[2][%d][2] or __tt[2][%d]" % (i, i, i))) for i in range(1, n + 1)]
+check(not any(t.endswith("-|r") for t in texts) and not any("(in bags)" in t for t in texts), "no '-' rows or '(in bags)' text: %s" % texts[:4])
+check("in bags" in texts[-1] and "missing" in texts[-1], "one colour key line at the bottom")
+
 print("== spellstone held in the off-hand counts as the weapon enhancement")
 a.run("function GetInventoryItemID(u, slot) if slot == 17 then return 13603 end end")
 check(a.eval(RC + ":BuildMine().wep") == 1, "Major Spellstone held: weapon done")

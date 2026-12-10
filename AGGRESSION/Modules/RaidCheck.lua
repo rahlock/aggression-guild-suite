@@ -21,7 +21,7 @@ local M = ns:NewModule("raidcheck", { title = "Ready Check", order = 70, core = 
 ns.RaidCheck = M
 
 -- My own numbers, one record per character: { id = me, spec = "CLASS:SPEC", have = {itemKey = n},
--- mand = n, mandT = n, dur = pct, durLow = pct, t = time }
+-- bags = { [itemID] = n }, wep = 1|0, dur = pct, durLow = pct, t = time }
 Sync:DefineStore("rcheck", { scope = "guild", maxAge = 14 * 86400,
     authority = function(sender, new) return new.id == sender end })
 
@@ -83,44 +83,104 @@ local function BuffIcon(icon, has)
 end
 
 ---------------------------------------------------------------------------
--- Consumable buff names: the spell each consumable item casts.
+-- Preparation groups (RaidCheckData.lua): items that do the same job. Any item in a
+-- group counts, so a player is never marked missing for picking a different but equally
+-- valid option (Mongoose vs Greater Agility, Baked Salmon vs Nightfin Soup, oil vs stone).
+-- Buff groups are recognised by the spell each item casts (GetItemSpell), which the game
+-- gives in the player's own language.
 ---------------------------------------------------------------------------
-local consumeNames   -- { flask = {name=true}, elixir = {...}, food = {...} }
 local pendingItems = 0
-function M:ConsumeBuffNames()
-    if consumeNames and pendingItems == 0 then return consumeNames end
-    consumeNames = { flask = {}, elixir = {}, food = { ["Well Fed"] = true } }
-    pendingItems = 0
-    local seen = {}
-    for _, list in pairs(ns.ConsumesDefaults or {}) do
-        for _, it in ipairs(list) do
-            local set = consumeNames[it.c]
-            if set and it.i and not seen[it.i] then
-                seen[it.i] = true
-                local name = GetItemSpell and GetItemSpell(it.i)
+local groupBuffNames
+local lastBuild = 0
+-- The eating / drinking aura is not the food buff (Wowhead: spells 433 Food, 430 Drink).
+local function EatingNames()
+    local t = { Food = true, Drink = true, ["Food & Drink"] = true, Refreshment = true }
+    for _, id in ipairs({ 433, 430 }) do
+        local n = P.SpellName(id)
+        if n then t[n] = true end
+    end
+    return t
+end
+function M:GroupBuffNames()
+    if groupBuffNames and (pendingItems == 0 or GetTime() - lastBuild < 2) then return groupBuffNames end
+    lastBuild = GetTime()
+    local eating = EatingNames()
+    local out, pend = {}, 0
+    for key, g in pairs(ns.PrepGroups or {}) do
+        if g.kind == "buff" then
+            out[key] = {}
+            for _, id in ipairs(g.items) do
+                local name = GetItemSpell and GetItemSpell(id)
                 if type(name) == "string" and not ns.IsSecret(name) then
-                    set[name] = true
+                    if not eating[name] then out[key][name] = id end
                 else
-                    pendingItems = pendingItems + 1
-                    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, it.i) end
+                    pend = pend + 1
+                    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
                 end
             end
         end
     end
-    -- Flasks not on any spec list (Flask of the Titans 13510, Chromatic Resistance 13513).
-    for _, id in ipairs({ 13510, 13511, 13512, 13513 }) do
-        local name = GetItemSpell and GetItemSpell(id)
-        if type(name) == "string" and not ns.IsSecret(name) then consumeNames.flask[name] = true
-        elseif not seen[id] then
-            pendingItems = pendingItems + 1
-            if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
-        end
-    end
+    -- Food: any "Well Fed" style buff counts, whatever food gave it.
+    out.food = out.food or {}
+    out.food["Well Fed"] = out.food["Well Fed"] or true
     for _, id in ipairs(D.FOOD_BUFF_SPELLS or {}) do
         local n = P.SpellName(id)
-        if n then consumeNames.food[n] = true end
+        if n and not out.food[n] then out.food[n] = true end
     end
-    return consumeNames
+    pendingItems = pend
+    groupBuffNames = out
+    return out
+end
+
+-- Items on a spec list that are in no group get a group of their own.
+M.synth = {}
+local BUFF_CATS = { flask = true, elixir = true, food = true, juju = true, world = true }
+function M:GroupOf(it)
+    local p = it.i and ns.PrepItems and ns.PrepItems[it.i]
+    if p then return p.g end
+    local key = "item:" .. tostring(it.i or it.n)
+    if not self.synth[key] then
+        local col = (it.c == "food" and "food") or (it.c == "weapon" and "weapon") or "consumes"
+        local kind = (it.c == "weapon" and "weapon") or (BUFF_CATS[it.c] and "buff") or "bags"
+        self.synth[key] = { key = key, name = it.n, col = col, kind = kind, items = { it.i }, icon = it.ic }
+        if it.i and ns.PrepItems then ns.PrepItems[it.i] = ns.PrepItems[it.i] or { n = it.n, ic = it.ic, g = key } end
+    end
+    return key
+end
+
+function M:Group(key) return (ns.PrepGroups and ns.PrepGroups[key]) or self.synth[key] end
+
+local ORDER = {}
+for i, k in ipairs(ns.PrepOrder or {}) do ORDER[k] = i end
+local COL_ORDER = { consumes = 1, food = 2, weapon = 3 }
+
+-- A spec's required preparations: one entry per group (no duplicates), from the must-have
+-- items on its list (officers can change the lists in the Consumables tab).
+function M:Requirements(specKey)
+    local keys, seen = {}, {}
+    if not specKey or not ns.Consumes then return keys end
+    for _, it in ipairs(ns.Consumes:List(specKey)) do
+        if it.m then
+            local k = self:GroupOf(it)
+            if not seen[k] then seen[k] = true keys[#keys + 1] = k end
+        end
+    end
+    table.sort(keys, function(a, b)
+        local ga, gb = self:Group(a), self:Group(b)
+        local ca, cb = COL_ORDER[ga.col] or 9, COL_ORDER[gb.col] or 9
+        if ca ~= cb then return ca < cb end
+        return (ORDER[a] or 999) < (ORDER[b] or 999)
+    end)
+    return keys
+end
+
+-- Every item worth counting in bags: all group items plus my spec's items.
+local function BagCount(id)
+    local f = (C_Item and C_Item.GetItemCount) or GetItemCount
+    if not f then return 0 end
+    local ok, n = pcall(f, id)
+    if ok and type(n) == "number" and not ns.IsSecret(n) then return n end
+    return 0
 end
 
 ---------------------------------------------------------------------------
@@ -162,41 +222,40 @@ function M:MySpecKey()
     if roles and roles[1] then return ns.Consumes.ListKey(class, roles[1]), false end
 end
 
+-- My record: spec, what is in my bags (bags only: the bank doesn't come to the raid),
+-- weapon enhancement on or not, durability.
 function M:BuildMine()
-    local C = ns.Consumes
     local key, picked = self:MySpecKey()
-    local rec = { id = ns.Me(), spec = key, picked = picked or nil, have = {}, mand = 0, mandT = 0 }
-    local needsWeapon = false
-    if key then
-        for _, it in ipairs(C:List(key)) do
-            if it.m and it.c == "weapon" then needsWeapon = true end
-            local n = C.HaveTotal(it)
-            local k = C.ItemKey(it)
-            if n and n > 0 then rec.have[k] = n end
-            if it.m then
-                rec.mandT = rec.mandT + 1
-                if n and n > 0 then rec.mand = rec.mand + 1 end
-            end
-        end
+    local rec = { id = ns.Me(), spec = key, picked = picked or nil, bags = {} }
+    local ids = {}
+    for id in pairs(ns.PrepItems or {}) do ids[id] = true end
+    if key and ns.Consumes then
+        for _, it in ipairs(ns.Consumes:List(key)) do if it.i then ids[it.i] = true end end
+    end
+    for id in pairs(ids) do
+        local n = BagCount(id)
+        if n > 0 then rec.bags[id] = n end
     end
     rec.dur, rec.durLow = M.Durability()
-    -- Weapon oil / sharpening stone on: 1 = every weapon has one, 0 = not.
-    if needsWeapon then
-        local hasMH, _, hasOH = P:WeaponEnchants()
-        local mh = GetInventoryItemLink("player", 16) ~= nil
-        local oh = P:HasOffhandWeapon()
-        rec.wep = ((not mh or hasMH) and (not oh or hasOH)) and 1 or 0
-    end
+    -- Weapon enhancement: oil, stone, poison or imbue on every weapon that takes one,
+    -- or a spellstone / firestone held in the off-hand.
+    local hasMH, _, hasOH = P:WeaponEnchants()
+    local mh = GetInventoryItemLink("player", 16) ~= nil
+    local oh = P:HasOffhandWeapon()
+    local held = GetInventoryItemID and GetInventoryItemID("player", 17)
+    held = ns.Clean(held)
+    local onWeapons = (not mh or hasMH) and (not oh or hasOH)
+    rec.wep = ((mh and onWeapons) or (held and ns.PrepHeldStones and ns.PrepHeldStones[held])) and 1 or 0
     return rec
 end
 
 local function SameRecord(a, b)
     if not a or not b then return false end
-    if a.spec ~= b.spec or a.mand ~= b.mand or a.mandT ~= b.mandT or a.wep ~= b.wep then return false end
+    if a.spec ~= b.spec or a.wep ~= b.wep then return false end
     -- durability in 5% steps so walking around doesn't resend
     if math.floor((a.dur or -5) / 5) ~= math.floor((b.dur or -5) / 5) then return false end
-    for k, v in pairs(a.have or {}) do if (b.have or {})[k] ~= v then return false end end
-    for k, v in pairs(b.have or {}) do if (a.have or {})[k] ~= v then return false end end
+    for k, v in pairs(a.bags or {}) do if (b.bags or {})[k] ~= v then return false end end
+    for k, v in pairs(b.bags or {}) do if (a.bags or {})[k] ~= v then return false end end
     return true
 end
 
@@ -275,30 +334,72 @@ function M:RowFor(m, comp)
         row.buffs[#row.buffs + 1] = { def = b, has = has, icon = icon, count = count, which = which, counts = self:Counts(b, comp) }
         if not has and self:Counts(b, comp) then row.missing[#row.missing + 1] = b end
     end
-    -- consumable buffs
-    local cn = self:ConsumeBuffNames()
-    row.flask, row.food, row.elixirs = false, false, 0
-    for n in pairs(names) do
-        if cn.flask[n] then row.flask = true row.flaskIcon = icons[n] row.flaskName = n end
-        if cn.food[n] then row.food = true row.foodIcon = icons[n] row.foodName = n end
-        if cn.elixir[n] then
-            row.elixirs = row.elixirs + 1
-            row.elixirIcon = row.elixirIcon or icons[n]
-            row.elixirNames = (row.elixirNames and (row.elixirNames .. ", ") or "") .. n
+    -- consumables that are active as buffs, by group
+    row.active = {}
+    for key, set in pairs(self:GroupBuffNames()) do
+        for n, id in pairs(set) do
+            if names[n] then
+                row.active[key] = { name = n, icon = icons[n], item = type(id) == "number" and id or nil }
+                break
+            end
         end
     end
     for id in pairs(ids) do
-        if U.Contains(D.FOOD_BUFF_SPELLS or {}, id) then row.food = true end
+        if U.Contains(D.FOOD_BUFF_SPELLS or {}, id) and not row.active.food then row.active.food = { name = "Well Fed" } end
     end
-    -- bags / durability from their AGGRESSION
+    row.flask = row.active.flask ~= nil
+    row.food = row.active.food ~= nil
+    row.elixirs = 0
+    for key in pairs(row.active) do
+        local g = self:Group(key)
+        if g and g.col == "consumes" and key ~= "flask" then row.elixirs = row.elixirs + 1 end
+    end
+    -- bags / weapon / durability from their AGGRESSION
     local rec = self:RecordFor(m.name)
     if ns.IsMe(m.name) then rec = self:BuildMine() rec.t = U.Now() end
     row.rec = rec
     row.wep = rec and rec.wep
+    -- their spec's required preparations: active, in bags (ready), or missing
+    row.reqs, row.prepMissing = {}, {}
+    if rec and rec.spec then
+        for _, key in ipairs(self:Requirements(rec.spec)) do
+            local g = self:Group(key)
+            local a = row.active[key]
+            local best, bestN, total = nil, 0, 0
+            for _, id in ipairs(g.items) do
+                local n = (rec.bags or {})[id] or 0
+                if n > 0 then
+                    total = total + n
+                    if n > bestN then best, bestN = id, n end
+                end
+            end
+            local st
+            if g.kind == "weapon" then
+                st = (rec.wep == 1 and "active") or (total > 0 and "ready") or "missing"
+            elseif a then st = "active"
+            elseif total > 0 then st = "ready"
+            else st = "missing" end
+            local pi = best and ns.PrepItems[best]
+            local first = ns.PrepItems[g.items[1]]
+            local req = {
+                key = key, group = g, state = st, count = total,
+                icon = (a and a.icon) or (pi and pi.ic) or (first and first.ic) or g.icon,
+                item = (a and a.name) or (pi and pi.n),
+            }
+            row.reqs[#row.reqs + 1] = req
+            if st == "missing" then row.prepMissing[#row.prepMissing + 1] = req end
+        end
+    end
     row.bshout, row.trueshot = false, false
     for n in pairs(M.BuffNames("shout", M.SHOUT_IDS, M.SHOUT_NAMES)) do if names[n] then row.bshout = true end end
     for n in pairs(M.BuffNames("trueshot", M.TRUESHOT_IDS, M.TRUESHOT_NAMES)) do if names[n] then row.trueshot = true end end
-    row.miss = #row.missing + (row.flask and 0 or 1) + (row.food and 0 or 1) + (row.wep == 0 and 1 or 0)
+    -- Missing: raid buffs someone can give, plus their spec's preparations (members with
+    -- AGGRESSION) or just flask and food (everyone else: only their buffs can be seen).
+    if rec and rec.spec then
+        row.miss = #row.missing + #row.prepMissing
+    else
+        row.miss = #row.missing + (row.flask and 0 or 1) + (row.food and 0 or 1)
+    end
     return row
 end
 
@@ -332,9 +433,9 @@ function M:Summary(rows)
         if #r.missing == 0 then s.buffs = s.buffs + 1 end
         if r.flask then s.flask = s.flask + 1 end
         if r.food then s.food = s.food + 1 end
-        if r.rec and (r.rec.mandT or 0) > 0 then
+        if r.rec and r.rec.spec then
             s.consN = s.consN + 1
-            if r.rec.mand >= r.rec.mandT then s.cons = s.cons + 1 end
+            if #r.prepMissing == 0 then s.cons = s.cons + 1 end
         end
     end
     return s
@@ -346,20 +447,41 @@ end
 function M:MissingText(rows)
     local groups = {}
     local order = {}
-    local function add(label, name)
+    local function add(label, name, raw)
         if not groups[label] then groups[label] = {} order[#order + 1] = label end
-        table.insert(groups[label], ns.Short(name))
+        table.insert(groups[label], raw and name or ns.Short(name))
     end
     for _, r in ipairs(rows) do
         if r.online and r.readable then
             if r.ready == "notready" then add("Not ready", r.name) end
             for _, b in ipairs(r.missing) do add(b.name, r.name) end
-            if not r.flask then add("Flask", r.name) end
-            if not r.food then add("Food", r.name) end
-            if r.wep == 0 then add("Weapon oil/stone", r.name) end
+            if r.rec and r.rec.spec then
+                -- Flask, food and weapon by name; the rest of their spec's list as one
+                -- "Consumes" entry with how many are missing (details in the tooltip),
+                -- so the message fits in one chat line.
+                local other = 0
+                for _, q in ipairs(r.prepMissing) do
+                    local k = q.key
+                    if k == "flask" or k == "food" or k == "weapon" then add(q.group.name, r.name)
+                    else other = other + 1 end
+                end
+                if other > 0 then add("Consumes", ns.Short(r.name) .. " (" .. other .. ")", true) end
+            else
+                if not r.flask then add("Flask", r.name) end
+                if not r.food then add("Food buff", r.name) end
+            end
         end
     end
     if #order == 0 then return nil end
+    -- most important first
+    local PRI = { ["Not ready"] = 1, Flask = 20, ["Food buff"] = 21, ["Weapon oil / stone"] = 22, Consumes = 30 }
+    local pos = {}
+    for i, l in ipairs(order) do pos[l] = i end
+    table.sort(order, function(x, y)
+        local px, py = PRI[x] or 10, PRI[y] or 10
+        if px ~= py then return px < py end
+        return pos[x] < pos[y]
+    end)
     local parts = {}
     for _, label in ipairs(order) do parts[#parts + 1] = label .. ": " .. table.concat(groups[label], ", ") end
     local text = "Missing - " .. table.concat(parts, " | ")
@@ -384,16 +506,13 @@ end
 -- has it, dark red icon = missing, grey = can't tell (no AGGRESSION / out of range).
 ---------------------------------------------------------------------------
 local ROW_H, ICON, CELL = 26, 20, 24
-local MAX_ROWS, MAX_BUFFS, MAX_CONS, MAX_FOOD, MAX_WEP = 20, 6, 5, 2, 2   -- MAX_BUFFS = #M.BUFFS
+local MAX_ROWS, MAX_BUFFS, MAX_CONS, MAX_FOOD, MAX_WEP = 20, 6, 8, 2, 1   -- MAX_BUFFS = #M.BUFFS
 local X_READY, X_NAME, NAME_W = 8, 34, 140
 -- Player > Raid buffs > Consumes (flask, elixirs, other must-haves in bags) > Food > Weapon > Durability > Missing
 local X_BUFFS = 180
-local X_FLASK = X_BUFFS + MAX_BUFFS * CELL + 14
-local X_ELIX = X_FLASK + CELL
-local X_CONS = X_ELIX + CELL + 4
+local X_CONS = X_BUFFS + MAX_BUFFS * CELL + 14
 local X_FOOD = X_CONS + MAX_CONS * CELL + 14
-local X_FOODB = X_FOOD + CELL + 4
-local X_WEP = X_FOODB + MAX_FOOD * CELL + 14
+local X_WEP = X_FOOD + MAX_FOOD * CELL + 14
 local X_DUR = X_WEP + MAX_WEP * CELL + 14
 local DUR_W, MISS_W = 80, 64
 local X_MISS = X_DUR + DUR_W + 4
@@ -475,17 +594,15 @@ local function MakeRow(grid, i)
         rf.buffs[j] = tex(X_BUFFS + (j - 1) * CELL)
         rf.buffN[j] = count(rf.buffs[j])
     end
-    rf.flask = tex(X_FLASK)
-    rf.elix = tex(X_ELIX)
-    rf.elixN = count(rf.elix)
     local function cells(x, n)
         local t, c = {}, {}
         for j = 1, n do t[j] = tex(x + (j - 1) * CELL) c[j] = count(t[j]) end
         return t, c
     end
     rf.cons, rf.consN = cells(X_CONS, MAX_CONS)
-    rf.food = tex(X_FOOD)
-    rf.foodB, rf.foodBN = cells(X_FOODB, MAX_FOOD)
+    rf.consMore = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rf.consMore:SetPoint("LEFT", X_CONS + MAX_CONS * CELL, 0)
+    rf.food, rf.foodN = cells(X_FOOD, MAX_FOOD)
     rf.wep, rf.wepN = cells(X_WEP, MAX_WEP)
     rf.noAddon = rf:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     rf.noAddon:SetPoint("LEFT", X_CONS, 0)
@@ -563,8 +680,8 @@ function M:BuildView(f, embedded)
     end
     label("Player", X_NAME)
     label("Raid buffs", X_BUFFS, nil, nil, "Raid buffs", { "Bright: they have it.", "Red: missing, and someone in your group can give it.", "Grey: not on them, but nobody in your group can give it (or can't be read right now)." })
-    label("Consumes", X_FLASK, nil, nil, "Consumes", { "Flask and elixirs they have on,", "then their spec's other must-have consumables in their bags (with counts)." })
-    label("Food", X_FOOD, nil, nil, "Food", { "Food buff they have on, then their spec's food in their bags." })
+    label("Consumes", X_CONS, nil, nil, "Consumes", { "Their spec's must-haves: flask, elixirs, potions and more.", "Any item that does the same job counts (e.g. Mongoose or Greater Agility).", "Bright with a green number: active now. Number: how many in bags. Red: missing.", "Players without AGGRESSION: the flask and elixirs they have on." })
+    label("Food", X_FOOD, nil, nil, "Food", { "Any food buff counts (Well Fed from any raid food).", "Bright: buff on. Number: food in bags." })
     label("Weapon", X_WEP, nil, nil, "Weapon oil / stone", { "Their spec's oils or stones in their bags.", "Bright: applied to their weapon. Red: not applied.", "Only for members with AGGRESSION (WoW doesn't show other players' weapon oils)." })
     label("Durability", X_DUR, DUR_W, "CENTER", "Durability", { "Average durability of their equipped armor and weapons.", "Only for members with AGGRESSION." })
     label("Missing", X_MISS, MISS_W, "CENTER", "Missing", { "How many things they're missing: raid buffs someone in the group can give, a flask and a food buff.", "Report Missing lists them in chat." })
@@ -739,41 +856,60 @@ function M:RenderRows(f)
                     elseif known and b.counts then SetIcon(t, def.icon, false)
                     else SetIcon(t, def.icon, nil) end
                 end
-                local function state(v) if known then return v and true or false end return nil end
-                SetIcon(rf.flask, r.flaskIcon or FLASK_ICON, state(r.flask))
-                SetIcon(rf.elix, r.elixirIcon or ELIXIR_ICON, state(r.elixirs > 0))
-                rf.elixN:SetText((known and r.elixirs > 1) and r.elixirs or "")
-                SetIcon(rf.food, r.foodIcon or FOOD_ICON, state(r.food))
-                -- their spec's must-haves in bags, split into consumes / food / weapon
+                -- Consumes / Food / Weapon cells
                 local rec = r.rec
-                local cons, food, wep = {}, {}, {}
-                if rec and rec.spec and ns.Consumes then
-                    for _, it in ipairs(ns.Consumes:List(rec.spec)) do
-                        if it.m then
-                            local list = (it.c == "food" and food) or (it.c == "weapon" and wep) or cons
-                            list[#list + 1] = it
-                        end
+                local function cell(t, n, icon, st, count)
+                    if st == "active" then
+                        SetIcon(t, icon, true)
+                        n:SetText(count and count > 0 and ("|cff40ff40" .. count .. "|r") or "")
+                    elseif st == "ready" then
+                        SetIcon(t, icon, true)
+                        t:SetAlpha(0.75)
+                        n:SetText(count and count > 0 and count or "")
+                    elseif st == "missing" then
+                        SetIcon(t, icon, false)
+                        n:SetText("")
+                    else
+                        SetIcon(t, icon, nil)
+                        n:SetText("")
                     end
                 end
-                local function fill(texs, nums, items, max, applied)
+                local function clear(texs, nums, from)
+                    for j = from, #texs do texs[j]:Hide() nums[j]:SetText("") end
+                end
+                local byCol = { consumes = {}, food = {}, weapon = {} }
+                if rec and rec.spec then
+                    for _, q in ipairs(r.reqs) do table.insert(byCol[q.group.col] or byCol.consumes, q) end
+                elseif known then
+                    -- no AGGRESSION: only what their buffs show
+                    local fl = r.active.flask
+                    table.insert(byCol.consumes, { state = fl and "active" or "missing", icon = (fl and fl.icon) or FLASK_ICON })
+                    for _, key in ipairs(ns.PrepOrder or {}) do
+                        local a, g = r.active[key], M:Group(key)
+                        if a and key ~= "flask" and g.col == "consumes" then
+                            table.insert(byCol.consumes, { state = "active", icon = a.icon or ELIXIR_ICON })
+                        end
+                    end
+                    local fd = r.active.food
+                    table.insert(byCol.food, { state = fd and "active" or "missing", icon = (fd and fd.icon) or FOOD_ICON })
+                end
+                local function fill(texs, nums, list, max, more)
                     for j = 1, max do
-                        local it = items[j]
-                        if it then
-                            local n = (rec.have or {})[ns.Consumes.ItemKey(it)] or 0
-                            local st = n > 0
-                            if applied ~= nil then st = applied end
-                            SetIcon(texs[j], it.ic, st)
-                            nums[j]:SetText(n > 0 and n or "")
-                        else
-                            texs[j]:Hide()
-                            nums[j]:SetText("")
-                        end
+                        local q = list[j]
+                        if q then cell(texs[j], nums[j], q.icon, q.state, q.count) end
+                    end
+                    clear(texs, nums, math.min(#list, max) + 1)
+                    if more then
+                        -- more than fit: show how many, and whether any of those are missing
+                        local extra, bad = #list - max, 0
+                        for j = max + 1, #list do if list[j].state == "missing" then bad = bad + 1 end end
+                        more:SetText(extra > 0 and ((bad > 0 and "|cffff5050" or "|cffbfbfbf") .. "+" .. extra .. "|r") or "")
                     end
                 end
+                fill(rf.cons, rf.consN, byCol.consumes, MAX_CONS, rf.consMore)
+                fill(rf.food, rf.foodN, byCol.food, MAX_FOOD)
+                fill(rf.wep, rf.wepN, byCol.weapon, MAX_WEP)
                 rf.noAddon:Hide()
-                fill(rf.cons, rf.consN, cons, MAX_CONS)
-                fill(rf.foodB, rf.foodBN, food, MAX_FOOD)
-                fill(rf.wep, rf.wepN, wep, MAX_WEP, rec and rec.wep ~= nil and (rec.wep == 1) or nil)
                 rf.wepUnknown:Hide()
                 -- durability, missing count
                 local dur = rec and rec.dur
@@ -888,27 +1024,44 @@ function M:RowTooltip(r)
         else v = "|cff808080-|r" end
         lines[#lines + 1] = { b.def.name, v }
     end
-    lines[#lines + 1] = { "Flask", r.flask and "|cff40ff40yes|r" or "|cffff5050no|r" }
-    lines[#lines + 1] = { "Food buff", r.food and "|cff40ff40yes|r" or "|cffff5050no|r" }
-    lines[#lines + 1] = { "Elixirs", tostring(r.elixirs or 0) }
     local rec = r.rec
     if rec and rec.spec then
         local C = ns.Consumes
         lines[#lines + 1] = " "
-        lines[#lines + 1] = "|cffffd100In bags (" .. (C.ListTitle and C.ListTitle(rec.spec) or rec.spec) .. ")|r"
-        local shown = 0
-        for _, it in ipairs(C:List(rec.spec)) do
-            if it.m and shown < 14 then
-                local n = (rec.have or {})[C.ItemKey(it)] or 0
-                lines[#lines + 1] = { it.n, n > 0 and ("|cff40ff40" .. n .. "|r") or "|cffff50500|r" }
-                shown = shown + 1
+        lines[#lines + 1] = "|cffffd100Preparation (" .. (C.ListTitle and C.ListTitle(rec.spec) or rec.spec) .. ")|r"
+        for _, q in ipairs(r.reqs or {}) do
+            local v
+            if q.state == "active" then
+                v = "|cff40ff40" .. (q.group.kind == "weapon" and "applied" or ((q.item or "yes") .. " (on)")) .. "|r"
+                if q.count > 0 then v = v .. "  |cffbfbfbf" .. q.count .. " in bags|r" end
+            elseif q.state == "ready" then
+                v = "|cffffffff" .. (q.item or "") .. " x" .. q.count .. "|r" ..
+                    (q.group.kind == "weapon" and " |cffffd100(not applied)|r" or (q.group.kind == "buff" and " |cffbfbfbf(in bags)|r" or ""))
+            else
+                v = "|cffff5050missing|r"
             end
+            lines[#lines + 1] = { q.group.name, v }
         end
+        -- extra buffs they have on that their list doesn't ask for
+        local extra = {}
+        local req = {}
+        for _, q in ipairs(r.reqs or {}) do req[q.key] = true end
+        for key, a in pairs(r.active or {}) do if not req[key] then extra[#extra + 1] = a.name end end
+        table.sort(extra)
+        if #extra > 0 then lines[#lines + 1] = { "Also on", "|cff40ff40" .. table.concat(extra, ", ") .. "|r" } end
         if rec.durLow then lines[#lines + 1] = { "Lowest item durability", rec.durLow .. "%" } end
         if not ns.IsMe(r.name) and rec.t then lines[#lines + 1] = "|cff808080Updated " .. U.FormatAgo(rec.t) .. "|r" end
-    elseif not ns.IsMe(r.name) then
-        lines[#lines + 1] = " "
-        lines[#lines + 1] = "|cff808080Bags and durability show for members with AGGRESSION.|r"
+    else
+        lines[#lines + 1] = { "Flask", r.flask and ("|cff40ff40" .. r.active.flask.name .. "|r") or "|cffff5050no|r" }
+        lines[#lines + 1] = { "Food buff", r.food and "|cff40ff40yes|r" or "|cffff5050no|r" }
+        local on = {}
+        for key, a in pairs(r.active or {}) do if key ~= "flask" and key ~= "food" then on[#on + 1] = a.name end end
+        table.sort(on)
+        if #on > 0 then lines[#lines + 1] = { "Also on", "|cff40ff40" .. table.concat(on, ", ") .. "|r" } end
+        if not ns.IsMe(r.name) then
+            lines[#lines + 1] = " "
+            lines[#lines + 1] = "|cff808080Bags, weapon and durability show for members with AGGRESSION.|r"
+        end
     end
     return ns.Short(r.name), lines
 end
@@ -1047,7 +1200,7 @@ function M:OnEnable()
         if unit == "player" then ns.Debounce("rc-publish", 20, function() M:Publish() end) end
     end)
     self:RegisterEvent("GET_ITEM_INFO_RECEIVED", function()
-        if pendingItems > 0 then ns.Debounce("rc-items", 1, function() consumeNames = nil M:Refresh() end) end
+        if pendingItems > 0 then ns.Debounce("rc-items", 1, function() groupBuffNames = nil M:Refresh() end) end
     end)
     ns.On(self, "GROUP_UPDATED", function() M:Refresh() end)
     ns.On(self, "STORE_CHANGED", function(_, store) if store == "rcheck" or store == "*" then M:Refresh() end end)

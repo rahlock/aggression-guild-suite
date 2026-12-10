@@ -2,7 +2,7 @@
 ## Title: AGGRESSION
 ## Notes: Guild summons, raid attunements, professions, crafting requests, member directory and raid consumables.
 ## Author: AGGRESSION Development
-## Version: 2.3.0
+## Version: 2.4.0
 ## Category: Guild
 ## IconTexture: Interface\AddOns\AGGRESSION\Media\Icon
 ## SavedVariables: AggressionDB
@@ -34,6 +34,7 @@ Modules\Marketplace.lua
 Modules\Members.lua
 Modules\ConsumesData.lua
 Modules\Consumes.lua
+Modules\RaidCheckData.lua
 Modules\RaidCheck.lua
 
 Core\Commands.lua

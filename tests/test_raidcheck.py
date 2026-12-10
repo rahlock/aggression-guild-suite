@@ -23,7 +23,8 @@ W = RC + ".win"
 # Game data the test needs: what each consumable item casts, and buffs per raid unit.
 for c in (a, b):
     c.run("""
-__itemSpells = { [13512] = "Supreme Power", [13510] = "Flask of the Titans", [13452] = "Elixir of the Mongoose", [20452] = "Well Fed" }
+__itemSpells = { [13512] = "Supreme Power", [13510] = "Flask of the Titans", [13452] = "Elixir of the Mongoose", [20452] = "Well Fed",
+  [9187] = "Greater Agility", [250351] = "Elixir of the Grizzly", [12451] = "Juju Power" }
 function GetItemSpell(id) return __itemSpells[id] end
 __auras = {}
 C_UnitAuras.GetAuraDataByIndex = function(unit, i)
@@ -70,7 +71,7 @@ net.pump(20)
 rec = "AGGRESSION_API.Sync:Get('rcheck', 'Bravo Smith')"
 check(a.eval(rec + " ~= nil"), "Alpha received Bravo's record")
 check(a.eval(rec + ".spec") == "WARRIOR:FURY" and a.eval(rec + ".dur") == 70, "spec and durability (%s, %s)" % (a.eval(rec + ".spec"), a.eval(rec + ".dur")))
-check(a.eval(rec + ".mand") == 2 and a.eval(rec + ".mandT") > 2, "2 of the mandatory items in bags (%s/%s)" % (a.eval(rec + ".mand"), a.eval(rec + ".mandT")))
+check(a.eval(rec + ".bags[13452]") == 6 and a.eval(rec + ".bags[20452]") == 10, "bag counts by item (Mongoose 6, Dumplings 10)")
 n0 = len([m for m in b.drain_outbox()])
 b.run(RC + ":Publish()")
 check(len(b.drain_outbox()) == 0, "nothing re-sent when nothing changed")
@@ -84,6 +85,53 @@ b.run(RC + ":Publish()"); net.pump(20)
 check(a.eval(rec + ".wep") == 1, "stone applied: reported")
 b.run("function GetWeaponEnchantInfo() return false, 0, 0, 0, false, 0 end")
 b.run(RC + ":Publish()"); net.pump(20)
+
+print("== alternatives count, nothing listed twice")
+reqs = "AGGRESSION_API.RaidCheck:Requirements('WARRIOR:FURY')"
+keys = [a.eval("(%s)[%d]" % (reqs, i)) for i in range(1, a.eval("#" + reqs) + 1)]
+check(keys.count("weapon") == 1, "stone and weightstone on the Fury list are one requirement: weapon (%s)" % keys)
+check(len(keys) == len(set(keys)), "no requirement listed twice")
+check("el_agility" in keys and "food" in keys, "agility elixir and food are requirements")
+# Bravo swaps Mongoose for Greater Agility: still prepared
+b.run("C_Item.GetItemCount = function(id) if id == 9187 then return 4 end if id == 20452 then return 10 end return 0 end")
+b.run(RC + ":Publish()"); net.pump(20)
+a.run("__auras.raid2 = { 'Prayer of Fortitude', 'Flask of the Titans' }")
+a.fire("READY_CHECK", "Alpha-Smith", 30)
+def row(name):
+    return "(function() for _, r in ipairs(%s.rows) do if r.name == '%s' then return r end end end)()" % (RC, name)
+agi = "(function() for _, q in ipairs(%s.reqs) do if q.key == 'el_agility' then return q end end end)()" % row("Bravo Smith")
+check(a.eval(agi + ".state") == "ready" and a.eval(agi + ".item") == "Elixir of Greater Agility", "Greater Agility in bags counts for the agility elixir (%s, %s)" % (a.eval(agi + ".state"), a.eval(agi + ".item")))
+a.run("__auras.raid2 = { 'Prayer of Fortitude', 'Flask of the Titans', 'Greater Agility' }")
+a.run(RC + ":Refresh()")
+a.fire("READY_CHECK", "Alpha-Smith", 30)
+check(a.eval(agi + ".state") == "active", "Greater Agility active counts too")
+strn = agi.replace("el_agility", "el_strength")
+a.run("__auras.raid2 = { 'Prayer of Fortitude', 'Flask of the Titans', 'Greater Agility', 'Elixir of the Grizzly' }")
+a.fire("READY_CHECK", "Alpha-Smith", 30)
+check(a.eval(strn + ".state") == "active", "Elixir of the Grizzly counts for the strength requirement (Juju Power on the list)")
+# back to the original setup
+b.run("C_Item.GetItemCount = function(id) if id == 13452 then return 6 end if id == 20452 then return 10 end return 0 end")
+b.run(RC + ":Publish()"); net.pump(20)
+a.run("__auras.raid2 = { 'Prayer of Fortitude', 'Flask of the Titans', 'Elixir of the Mongoose' }")
+a.fire("READY_CHECK_FINISHED")
+for k in list(range(0)): pass
+
+print("== eating is not the food buff")
+a.run("__itemSpells[13935] = 'Food'")
+a.run("__auras.raid4 = { 'Food' }")
+a.run("AGGRESSION_API.RaidCheck.GroupBuffNames = AGGRESSION_API.RaidCheck.GroupBuffNames")
+a.advance(3)
+a.fire("READY_CHECK", "Alpha-Smith", 30)
+check(not a.eval(row("Delta Smith") + ".food"), "a player still eating (aura 'Food') doesn't count as fed yet")
+a.run("__auras.raid4 = {} __itemSpells[13935] = nil")
+a.fire("READY_CHECK_FINISHED")
+
+print("== spellstone held in the off-hand counts as the weapon enhancement")
+a.run("function GetInventoryItemID(u, slot) if slot == 17 then return 13603 end end")
+check(a.eval(RC + ":BuildMine().wep") == 1, "Major Spellstone held: weapon done")
+a.run("function GetInventoryItemID(u, slot) return nil end function GetInventoryItemLink(u, slot) if slot == 16 then return 'x' end end")
+check(a.eval(RC + ":BuildMine().wep") == 0, "nothing on the weapon: not done")
+a.run("function GetInventoryItemLink() return nil end")
 
 print("== ready check opens the window")
 a.fire("READY_CHECK", "Alpha-Smith", 30)
@@ -157,8 +205,11 @@ print("== report missing")
 a.run("__chatOpen = nil " + RC + ":ReportMissing()")
 txt = a.eval("__chatOpen") or ""
 check(txt.startswith("/ra Missing - "), "goes in the chat box for the raid: %s" % txt)
-check("Weapon oil/stone: Bravo Smith" in txt, "weapon listed in the report")
-check("Not ready: Charlie Smith" in txt and "Fortitude: Delta Smith" in txt and "Flask: Charlie Smith, Delta Smith" in txt and "Food: Bravo Smith, Delta Smith" in txt, "lists who is missing what")
+check("Bravo Smith" in txt.split("Weapon oil / stone:")[1].split("|")[0], "weapon listed in the report: %s" % txt)
+check(txt.startswith("/ra Missing - Not ready:"), "most important first: Not ready")
+check("Consumes: Alpha Smith (" in txt, "other consumables as one entry per player with how many are missing")
+check("Not ready: Charlie Smith" in txt and "Fortitude: Delta Smith" in txt and "Flask: Charlie Smith, Delta Smith" in txt and "Food buff: Delta Smith" in txt, "lists who is missing what")
+check("Food buff: Bravo" not in txt and "Bravo Smith, Delta" not in txt.split("Food buff:")[1].split("|")[0], "Bravo has food in his bags, so he isn't listed for food")
 check(len(txt) <= 255, "fits in one chat message")
 
 print("== answering a ready check started by someone else")
@@ -192,14 +243,16 @@ check(a.eval(W + ".hbuff[1]") is None, "no icon row under the column names")
 alpha = "(function() for _, f in ipairs(%s) do if f.data and f.data.name == 'Alpha Smith' then return f end end end)()" % (W + ".rowFrames")
 check(a.eval(alpha + ".buffs[3]:IsShown()"), "Intellect column always shown in the rows")
 bravo = "(function() for _, f in ipairs(%s) do if f.data and f.data.name == 'Bravo Smith' then return f end end end)()" % rf
-check(a.eval(bravo + ".cons[1]:IsShown()") and a.eval(bravo + ".consN[1]:GetText()") == "6", "Bravo's must-have consumables as icons with counts")
+agi = "(function() for _, q in ipairs(%s.reqs) do if q.key == 'el_agility' then return q end end end)()" % row("Bravo Smith")
+check(a.eval(agi + ".state") == "active" and a.eval(agi + ".count") == 6, "Bravo's agility elixir: on, 6 more in bags")
+check(any((a.eval(bravo + ".consN[%d]:GetText()" % j) or "").endswith("6|r") for j in range(1, 9)), "shown as an icon with a green count")
 check(not a.eval(bravo + ".noAddon:IsShown()"), "Bravo has AGGRESSION")
 delta = bravo.replace("Bravo", "Delta")
 check(not a.eval(delta + ".noAddon:IsShown()") and not a.eval(delta + ".wepUnknown:IsShown()"), "no 'no addon' or '?' text for Delta")
-check(a.eval(delta + ".dur:GetText()") == "" and not a.eval(delta + ".cons[1]:IsShown()"), "Delta's bag and durability cells are just empty")
+check(a.eval(delta + ".dur:GetText()") == "" and a.eval(delta + ".cons[1]:IsShown()") and not a.eval(delta + ".cons[2]:IsShown()"), "Delta (no AGGRESSION): only the flask cell from his buffs; durability empty")
 check(a.eval(bravo + ".dur:GetText()") == "70%", "durability shown")
-check(a.eval(bravo + ".foodBN[1]:GetText()") == "10", "food column: Bravo's dumplings in bags")
-check(a.eval(bravo + ".wep[1]:IsShown()"), "weapon column: Bravo's stones")
+check(a.eval(bravo + ".foodN[1]:GetText()") == "10", "food column: Bravo's dumplings in bags")
+check(a.eval(bravo + ".wep[1]:IsShown()") and not a.eval(bravo + ".wep[2]"), "weapon column: one cell for oil / stone")
 check(a.eval(delta + ".miss:GetText()") == "3", "Delta misses 3 (Fortitude, flask, food)")
 
 a.run("""__auras.raid1 = { "Power Word: Fortitude", "Blessing of Kings", "Greater Blessing of Might" }""")

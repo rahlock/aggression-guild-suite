@@ -31,20 +31,20 @@ Sync:DefineStore("rcheck", { scope = "guild", maxAge = 14 * 86400,
 M.BUFFS = {
     { key = "fort", name = "Fortitude", class = "PRIEST", icon = "Spell_Holy_WordFortitude",
       names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
-    { key = "int", name = "Arcane Intellect", class = "MAGE", icon = "Spell_Holy_MagicalSentry",
-      names = { "Arcane Intellect", "Arcane Brilliance" } },
     { key = "motw", name = "Mark of the Wild", class = "DRUID", icon = "Spell_Nature_Regeneration",
       names = { "Mark of the Wild", "Gift of the Wild" } },
-    { key = "kings", name = "Blessing of Kings", class = "PALADIN", icon = "Spell_Magic_MageArmor",
-      names = { "Blessing of Kings", "Greater Blessing of Kings" } },
-    { key = "might", name = "Blessing of Might", class = "PALADIN", icon = "Spell_Holy_FistOfJustice", physical = true,
-      names = { "Blessing of Might", "Greater Blessing of Might" } },
-    { key = "wisdom", name = "Blessing of Wisdom", class = "PALADIN", icon = "Spell_Holy_SealOfWisdom", mana = true,
-      names = { "Blessing of Wisdom", "Greater Blessing of Wisdom" } },
+    { key = "int", name = "Arcane Intellect", class = "MAGE", icon = "Spell_Holy_MagicalSentry",
+      names = { "Arcane Intellect", "Arcane Brilliance" } },
+    { key = "spirit", name = "Divine Spirit", class = "PRIEST", icon = "Spell_Holy_DivineSpirit", optional = true,
+      names = { "Divine Spirit", "Prayer of Spirit" } },
+    { key = "shadow", name = "Shadow Protection", class = "PRIEST", icon = "Spell_Shadow_AntiShadow", optional = true,
+      names = { "Shadow Protection", "Prayer of Shadow Protection" } },
+    { key = "bless", name = "Paladin blessings", class = "PALADIN", icon = "Spell_Magic_MageArmor", multi = true,
+      names = { "Blessing of Kings", "Greater Blessing of Kings", "Blessing of Might", "Greater Blessing of Might",
+                "Blessing of Wisdom", "Greater Blessing of Wisdom", "Blessing of Salvation", "Greater Blessing of Salvation",
+                "Blessing of Light", "Greater Blessing of Light", "Blessing of Sanctuary", "Greater Blessing of Sanctuary" } },
 }
--- Who uses Might / Wisdom (by class).
-local PHYSICAL = { WARRIOR = true, ROGUE = true, HUNTER = true, PALADIN = false, SHAMAN = false, DRUID = false }
-local MANA = { PRIEST = true, MAGE = true, WARLOCK = true, PALADIN = true, SHAMAN = true, DRUID = true, HUNTER = true }
+-- Divine Spirit (a talent) and Shadow Protection are shown but never counted as missing.
 
 local READY_TEX = {
     ready = "Interface\\RaidFrame\\ReadyCheck-Ready",
@@ -207,17 +207,9 @@ function M:Composition(members)
 end
 
 -- Which buffs apply to this player given the group's classes.
-function M:BuffsFor(class, comp)
-    local out = {}
-    for _, b in ipairs(self.BUFFS) do
-        if (comp[b.class] or 0) > 0 then
-            local applies = true
-            if b.physical then applies = PHYSICAL[class] == true end
-            if b.mana then applies = MANA[class] == true end
-            if applies then out[#out + 1] = b end
-        end
-    end
-    return out
+-- Buffs that count as missing for this player: someone in the group can give them.
+function M:Counts(b, comp)
+    return not b.optional and (comp[b.class] or 0) > 0
 end
 
 -- Buffs on a unit: spell ids, names, and the icon of each name.
@@ -242,12 +234,14 @@ function M:RowFor(m, comp)
     row.ready = self.ready[m.name]
     -- raid buffs
     row.buffs, row.missing = {}, {}
-    for _, b in ipairs(self:BuffsFor(m.class, comp)) do
-        local has = false
-        local icon
-        for _, n in ipairs(b.names) do if names[n] then has = true icon = icons[n] break end end
-        row.buffs[#row.buffs + 1] = { def = b, has = has, icon = icon }
-        if not has then row.missing[#row.missing + 1] = b end
+    for _, b in ipairs(self.BUFFS) do
+        local count, icon, which = 0, nil, nil
+        for _, n in ipairs(b.names) do
+            if names[n] then count = count + 1 icon = icon or icons[n] which = which and (which .. ", " .. n) or n end
+        end
+        local has = count > 0
+        row.buffs[#row.buffs + 1] = { def = b, has = has, icon = icon, count = count, which = which, counts = self:Counts(b, comp) }
+        if not has and self:Counts(b, comp) then row.missing[#row.missing + 1] = b end
     end
     -- consumable buffs
     local cn = self:ConsumeBuffNames()
@@ -338,16 +332,17 @@ end
 -- has it, dark red icon = missing, grey = can't tell (no AGGRESSION / out of range).
 ---------------------------------------------------------------------------
 local ROW_H, ICON, CELL = 20, 16, 19
-local MAX_ROWS, MAX_BUFFS, MAX_CONS = 20, 6, 8
+local MAX_ROWS, MAX_BUFFS, MAX_CONS = 20, 6, 8   -- MAX_BUFFS = #M.BUFFS
 local X_READY, X_NAME, NAME_W = 8, 28, 118
 local X_BUFFS = 152
 local X_FLASK = X_BUFFS + MAX_BUFFS * CELL + 10
 local X_FOOD = X_FLASK + CELL
 local X_ELIX = X_FOOD + CELL
 local X_CONS = X_ELIX + CELL + 12
-local X_DUR = X_CONS + MAX_CONS * CELL + 10
-local X_MISS = X_DUR + 46
-local GRID_W = X_MISS + 34
+local X_DUR = X_CONS + MAX_CONS * CELL + 12
+local DUR_W, MISS_W = 64, 52
+local X_MISS = X_DUR + DUR_W + 4
+local GRID_W = X_MISS + MISS_W + 4
 local WIDTH = GRID_W + 40
 local TOP, HEAD, FOOT = 104, 40, 50
 
@@ -419,8 +414,11 @@ local function MakeRow(grid, i)
     rf.name:SetWidth(NAME_W)
     rf.name:SetJustifyH("LEFT")
     rf.name:SetWordWrap(false)
-    rf.buffs = {}
-    for j = 1, MAX_BUFFS do rf.buffs[j] = tex(X_BUFFS + (j - 1) * CELL) end
+    rf.buffs, rf.buffN = {}, {}
+    for j = 1, MAX_BUFFS do
+        rf.buffs[j] = tex(X_BUFFS + (j - 1) * CELL)
+        rf.buffN[j] = count(rf.buffs[j])
+    end
     rf.flask = tex(X_FLASK)
     rf.food = tex(X_FOOD)
     rf.elix = tex(X_ELIX)
@@ -434,9 +432,9 @@ local function MakeRow(grid, i)
     rf.noAddon:SetPoint("LEFT", X_CONS, 0)
     rf.noAddon:SetText("no AGGRESSION")
     rf.dur = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    rf.dur:SetPoint("CENTER", rf, "LEFT", X_DUR + 18, 0)
+    rf.dur:SetPoint("CENTER", rf, "LEFT", X_DUR + DUR_W / 2, 0)
     rf.miss = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    rf.miss:SetPoint("CENTER", rf, "LEFT", X_MISS + 14, 0)
+    rf.miss:SetPoint("CENTER", rf, "LEFT", X_MISS + MISS_W / 2, 0)
     UI:Tooltip(rf, function() if rf.data then return M:RowTooltip(rf.data) end end)
     rf:SetScript("OnClick", function(self, btn)
         if btn == "RightButton" and self.data and not ns.IsMe(self.data.name) then ns.Whisper(self.data.name) end
@@ -475,18 +473,26 @@ function M:Window()
     box:SetPoint("TOPLEFT", 16, -TOP)
     box:SetPoint("BOTTOMRIGHT", -16, FOOT)
     f.box = box
-    local function label(text, x, w, justify)
-        local fs = UI:Text(box, text, "disable", nil, justify or "LEFT")
+    local function label(text, x, w, justify, title, lines)
+        local fs = UI:Text(box, text, "normal", nil, justify or "LEFT")
         fs:SetPoint("TOPLEFT", x + 4, -5)
         if w then fs:SetWidth(w) end
+        if title then
+            local hit = CreateFrame("Frame", nil, box)
+            hit:SetPoint("TOPLEFT", fs, "TOPLEFT", -2, 2)
+            hit:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT", 2, -2)
+            hit:EnableMouse(true)
+            UI:Tooltip(hit, title, lines)
+        end
         return fs
     end
     label("Player", X_NAME)
-    label("Raid buffs", X_BUFFS)
-    label("Flask Food Elix", X_FLASK, 3 * CELL + 30)
-    label("In bags (must-haves)", X_CONS)
-    label("Dur", X_DUR, 40, "CENTER")
-    label("Miss", X_MISS, 32, "CENTER")
+    label("Raid buffs", X_BUFFS, nil, nil, "Raid buffs", { "Bright: they have it.", "Red: missing, and someone in your group can give it.", "Grey: not on them, but nobody in your group can give it (or can't be read right now)." })
+    label("Consumes", X_FLASK, nil, nil, "Consumes", { "Flask, food buff and elixirs they have on,", "then their spec's must-have consumables in their bags (with counts)." })
+    label("Durability", X_DUR, DUR_W, "CENTER", "Durability", { "Average durability of their equipped armor and weapons.", "Only for members with AGGRESSION." })
+    label("Missing", X_MISS, MISS_W, "CENTER", "Missing", { "How many things they're missing: raid buffs someone in the group can give, a flask and a food buff.", "Report Missing lists them in chat." })
+    local inBags = UI:Text(box, "in bags", "disable")
+    inBags:SetPoint("TOPLEFT", X_CONS + 4, -22)
     f.hbuff = {}
     for j = 1, MAX_BUFFS do f.hbuff[j] = HeaderIcon(box, X_BUFFS + 4 + (j - 1) * CELL, -20, "INV_Misc_QuestionMark", "") end
     HeaderIcon(box, X_FLASK + 4, -20, FLASK_ICON, "Flask", { "A flask buff is on." })
@@ -567,14 +573,18 @@ function M:RenderRows()
                 -- raid buffs, lined up under the header icons
                 local byKey = {}
                 for _, b in ipairs(r.buffs) do byKey[b.def.key] = b end
+                local known = r.readable and r.online
                 for j = 1, MAX_BUFFS do
                     local t, def = rf.buffs[j], hb[j]
                     local b = def and byKey[def.key]
+                    rf.buffN[j]:SetText("")
                     if not def or not b then t:Hide()
-                    elseif not r.readable or not r.online then SetIcon(t, def.icon, nil)
-                    else SetIcon(t, b.icon or def.icon, b.has) end
+                    elseif b.has then
+                        SetIcon(t, b.icon or def.icon, true)
+                        if def.multi and b.count > 1 then rf.buffN[j]:SetText(b.count) end
+                    elseif known and b.counts then SetIcon(t, def.icon, false)
+                    else SetIcon(t, def.icon, nil) end
                 end
-                local known = r.readable and r.online
                 SetIcon(rf.flask, r.flaskIcon or FLASK_ICON, known and r.flask or (known and false or nil))
                 SetIcon(rf.food, r.foodIcon or FOOD_ICON, known and r.food or (known and false or nil))
                 SetIcon(rf.elix, r.elixirIcon or ELIXIR_ICON, known and (r.elixirs > 0) or (known and false or nil))
@@ -619,16 +629,17 @@ function M:Refresh()
     self.rows = rows
     local s = self:Summary(rows)
     -- header buffs: those someone in the group can give
-    local hb = {}
-    for _, b in ipairs(self.BUFFS) do
-        if (comp[b.class] or 0) > 0 and #hb < MAX_BUFFS then hb[#hb + 1] = b end
-    end
+    local hb = self.BUFFS
     self.headerBuffs = hb
     for j = 1, MAX_BUFFS do
         local h, b = f.hbuff[j], hb[j]
         if b then
-            SetIcon(h.tex, b.icon, true)
-            h.title, h.lines = b.name, { "Given by " .. ns.Members.ClassName(b.class):lower() .. "s." }
+            local n = comp[b.class] or 0
+            SetIcon(h.tex, b.icon, n > 0 or nil)
+            local lines = { "Given by " .. ns.Members.ClassName(b.class):lower() .. "s." }
+            if b.optional then lines[#lines + 1] = "Shown, but not counted as missing."
+            elseif n == 0 then lines[#lines + 1] = "Nobody in your group can give this, so it isn't counted." end
+            h.title, h.lines = b.name, lines
             h:Show()
         else
             h:Hide()
@@ -683,7 +694,11 @@ function M:RowTooltip(r)
     local lines = {}
     if not r.readable then lines[#lines + 1] = "Buffs can't be read right now (out of range or in combat)." end
     for _, b in ipairs(r.buffs or {}) do
-        lines[#lines + 1] = { b.def.name, b.has and "|cff40ff40yes|r" or "|cffff5050missing|r" }
+        local v
+        if b.has then v = "|cff40ff40" .. (b.def.multi and b.which or "yes") .. "|r"
+        elseif b.counts then v = "|cffff5050missing|r"
+        else v = "|cff808080-|r" end
+        lines[#lines + 1] = { b.def.name, v }
     end
     lines[#lines + 1] = { "Flask", r.flask and "|cff40ff40yes|r" or "|cffff5050no|r" }
     lines[#lines + 1] = { "Food buff", r.food and "|cff40ff40yes|r" or "|cffff5050no|r" }

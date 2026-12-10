@@ -128,7 +128,9 @@ a.run("AGGRESSION_API.RaidCheck:Open()")
 rf = W + ".rowFrames"
 check(a.eval("#" + rf) == 4, "4 row frames drawn")
 check(a.eval(W + ".hbuff[1]:IsShown()") and a.eval(W + ".hbuff[1].title") == "Fortitude", "header shows the Fortitude icon (a priest is in the raid)")
-check(not a.eval(W + ".hbuff[2]:IsShown()"), "no Intellect column without a mage")
+check(a.eval(W + ".hbuff[3]:IsShown()") and a.eval(W + ".hbuff[3].title") == "Arcane Intellect", "Intellect column always shown")
+check("isn't counted" in a.eval(W + ".hbuff[3].lines[2]"), "...but not counted without a mage")
+alpha = "(function() for _, f in ipairs(%s) do if f.data and f.data.name == 'Alpha Smith' then return f end end end)()" % (W + ".rowFrames")
 bravo = "(function() for _, f in ipairs(%s) do if f.data and f.data.name == 'Bravo Smith' then return f end end end)()" % rf
 check(a.eval(bravo + ".cons[1]:IsShown()") and a.eval(bravo + ".consN[1]:GetText()") == "6", "Bravo's must-have consumables as icons with counts")
 check(not a.eval(bravo + ".noAddon:IsShown()"), "Bravo has AGGRESSION")
@@ -136,6 +138,10 @@ delta = bravo.replace("Bravo", "Delta")
 check(a.eval(delta + ".noAddon:IsShown()"), "Delta shows 'no AGGRESSION'")
 check(a.eval(bravo + ".dur:GetText()") == "70%", "durability shown")
 check(a.eval(delta + ".miss:GetText()") == "3", "Delta misses 3 (Fortitude, flask, food)")
+
+a.run("""__auras.raid1 = { "Power Word: Fortitude", "Blessing of Kings", "Greater Blessing of Might" }""")
+a.run("AGGRESSION_API.RaidCheck:Refresh()")
+check(a.eval("(" + bravo.replace("Bravo", "Alpha") + ").buffN[6]:GetText()") == "2", "two blessings counted on the blessing icon")
 
 check(not errs(a) and not errs(b), "no errors (%s)" % (errs(a) + errs(b))[:3])
 print("%d failure(s)" % len(FAILS))

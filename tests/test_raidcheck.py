@@ -134,6 +134,27 @@ alphaF = "(function() for _, f in ipairs(%s.rowFrames) do if f.data and f.data.n
 shown = [a.eval(alphaF + ".wep[%d]:IsShown()" % j) for j in (1, 2, 3)]
 counts = [a.eval(alphaF + ".wepN[%d]:GetText()" % j) for j in (1, 2, 3)]
 check(all(shown) and counts == ["4", "1", "1"], "Wizard Oil, Spellstone and Firestone each shown with their count (%s %s)" % (shown, counts))
+wl = "(%s.rowFrames)" % W
+lockKeys = [a.eval("(%s:Requirements(AGGRESSION_API.RaidCheck:MySpecKey()))[%d]" % (RC, i)) for i in range(1, a.eval("#%s:Requirements(%s:MySpecKey())" % (RC, RC)) + 1)]
+check("weapon" in lockKeys and "imbue" in lockKeys, "oil and spellstone are separate requirements (they stack): %s" % lockKeys)
+def wstate():
+    a.run(RC + ":Refresh()")
+    r = "(function() for _, r in ipairs(%s.rows) do if r.name == 'Alpha Smith' then return r end end end)()" % RC
+    out = {}
+    for i in range(1, a.eval("#" + r + ".reqs") + 1):
+        q = "%s.reqs[%d]" % (r, i)
+        if a.eval(q + ".group.kind") == "weapon":
+            out[a.eval(q + ".key")] = a.eval(q + ".state")
+    return out
+check(wstate() == {"weapon": "ready", "imbue": "ready"}, "nothing applied: oil and spellstone both shaded (in bags) %s" % wstate())
+# Wizard Oil on the weapon (read from the weapon tooltip)
+a.run("""C_TooltipInfo = { GetInventoryItem = function(u, slot) if slot == 16 then return { lines = { { leftText = "Staff" }, { leftText = "Wizard Oil (29 min)" } } } end end }
+function GetWeaponEnchantInfo() return true, 1000, 1, 0, false, 0 end""")
+check(wstate() == {"weapon": "active", "imbue": "ready"}, "oil applied: oil bright, spellstone still shaded %s" % wstate())
+check(a.eval(alphaF + ".wep[1]:GetAlpha()") == 1 and a.eval(alphaF + ".wep[2]:GetAlpha()") < 1, "bright oil icon, shaded spellstone icon")
+a.run("function GetInventoryItemID(u, slot) if slot == 17 then return 13603 end end")
+check(wstate() == {"weapon": "active", "imbue": "active"}, "spellstone held too: both bright %s" % wstate())
+a.run("C_TooltipInfo = nil function GetWeaponEnchantInfo() return false, 0, 0, 0, false, 0 end function GetInventoryItemID() return nil end")
 a.run("C_Item.GetItemCount = function() return 0 end")
 
 print("== spellstone held in the off-hand counts as the weapon enhancement")

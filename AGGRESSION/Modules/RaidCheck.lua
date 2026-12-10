@@ -222,6 +222,64 @@ function M:MySpecKey()
     if roles and roles[1] then return ns.Consumes.ListKey(class, roles[1]), false end
 end
 
+local scanTip
+local function WeaponTooltipLines()
+    local lines = {}
+    for _, slot in ipairs({ 16, 17 }) do
+        if C_TooltipInfo and C_TooltipInfo.GetInventoryItem then
+            local ok, data = pcall(C_TooltipInfo.GetInventoryItem, "player", slot)
+            if ok and data and data.lines then
+                for _, l in ipairs(data.lines) do
+                    local t = l.leftText
+                    if type(t) == "string" and not ns.IsSecret(t) then lines[#lines + 1] = t end
+                end
+            end
+        else
+            if not scanTip then
+                scanTip = CreateFrame("GameTooltip", ns.G .. "ScanTip", nil, "GameTooltipTemplate")
+            end
+            scanTip:SetOwner(WorldFrame, "ANCHOR_NONE")
+            scanTip:ClearLines()
+            local ok = pcall(scanTip.SetInventoryItem, scanTip, "player", slot)
+            if ok then
+                for i = 1, 30 do
+                    local fs = _G[ns.G .. "ScanTipTextLeft" .. i]
+                    local t = fs and fs:GetText()
+                    if type(t) == "string" and not ns.IsSecret(t) then lines[#lines + 1] = t end
+                end
+            end
+            scanTip:Hide()
+        end
+    end
+    return lines
+end
+
+-- { [itemID] = true } for each weapon oil / stone / imbue item that is in use right now.
+function M.AppliedWeaponItems()
+    local applied = {}
+    local lines = WeaponTooltipLines()
+    local held = ns.Clean(GetInventoryItemID and GetInventoryItemID("player", 17))
+    local _, auraNames = P:Auras("player")
+    for _, key in ipairs({ "weapon", "imbue" }) do
+        local g = ns.PrepGroups and ns.PrepGroups[key]
+        for _, id in ipairs(g and g.items or {}) do
+            local pi = ns.PrepItems[id]
+            local names = { pi and pi.n }
+            local spell = GetItemSpell and GetItemSpell(id)
+            if type(spell) == "string" and not ns.IsSecret(spell) then names[#names + 1] = spell end
+            if held == id then applied[id] = true end
+            for _, n in ipairs(names) do
+                if n and auraNames[n] then applied[id] = true end
+                for _, l in ipairs(lines) do
+                    -- temporary enhancement lines end with the time left, e.g. "(29 min)"
+                    if n and l:find(n, 1, true) and l:find("%(") then applied[id] = true end
+                end
+            end
+        end
+    end
+    return applied
+end
+
 -- My record: spec, what is in my bags (bags only: the bank doesn't come to the raid),
 -- weapon enhancement on or not, durability.
 function M:BuildMine()
@@ -237,21 +295,22 @@ function M:BuildMine()
         if n > 0 then rec.bags[id] = n end
     end
     rec.dur, rec.durLow = M.Durability()
-    -- Weapon enhancement: oil, stone, poison or imbue on every weapon that takes one,
-    -- or a spellstone / firestone held in the off-hand.
+    -- Which weapon enhancements are applied right now, item by item: read from the
+    -- weapon tooltips (a temporary enhancement shows as e.g. "Brilliant Wizard Oil (29 min)"),
+    -- a spellstone / firestone held in the off-hand, or a buff with the item's spell name.
+    rec.applied = M.AppliedWeaponItems()
     local hasMH, _, hasOH = P:WeaponEnchants()
-    local mh = GetInventoryItemLink("player", 16) ~= nil
-    local oh = P:HasOffhandWeapon()
-    local held = GetInventoryItemID and GetInventoryItemID("player", 17)
-    held = ns.Clean(held)
-    local onWeapons = (not mh or hasMH) and (not oh or hasOH)
-    rec.wep = ((mh and onWeapons) or (held and ns.PrepHeldStones and ns.PrepHeldStones[held])) and 1 or 0
+    local any = hasMH or hasOH or next(rec.applied) ~= nil
+    rec.wep = any and 1 or 0
+    if (hasMH or hasOH) and next(rec.applied) == nil then rec.wepUnknown = 1 end
     return rec
 end
 
 local function SameRecord(a, b)
     if not a or not b then return false end
     if a.spec ~= b.spec or a.wep ~= b.wep then return false end
+    for k in pairs(a.applied or {}) do if not (b.applied or {})[k] then return false end end
+    for k in pairs(b.applied or {}) do if not (a.applied or {})[k] then return false end end
     -- durability in 5% steps so walking around doesn't resend
     if math.floor((a.dur or -5) / 5) ~= math.floor((b.dur or -5) / 5) then return false end
     for k, v in pairs(a.bags or {}) do if (b.bags or {})[k] ~= v then return false end end
@@ -375,7 +434,11 @@ function M:RowFor(m, comp)
             end
             local st
             if g.kind == "weapon" then
-                st = (rec.wep == 1 and "active") or (total > 0 and "ready") or "missing"
+                local on = false
+                for _, id in ipairs(g.items) do if (rec.applied or {})[id] then on = true end end
+                -- an enhancement is on but its name couldn't be read: count it as the oil / stone
+                if not on and key == "weapon" and rec.wepUnknown == 1 then on = true end
+                st = (on and "active") or (total > 0 and "ready") or "missing"
             elseif a then st = "active"
             elseif total > 0 then st = "ready"
             else st = "missing" end
@@ -682,7 +745,7 @@ function M:BuildView(f, embedded)
     label("Raid buffs", X_BUFFS, nil, nil, "Raid buffs", { "Bright: they have it.", "Red: missing, and someone in your group can give it.", "Grey: not on them, but nobody in your group can give it (or can't be read right now)." })
     label("Consumes", X_CONS, nil, nil, "Consumes", { "Their spec's must-haves: flask, elixirs, potions and more.", "Any item that does the same job counts (e.g. Mongoose or Greater Agility).", "Bright with a green number: active now. Number: how many in bags. Red: missing.", "Players without AGGRESSION: the flask and elixirs they have on." })
     label("Food", X_FOOD, nil, nil, "Food", { "Any food buff counts (Well Fed from any raid food).", "Bright: buff on. Number: food in bags." })
-    label("Weapon", X_WEP, nil, nil, "Weapon oil / stone", { "Their spec's oils or stones in their bags.", "Bright: applied to their weapon. Red: not applied.", "Only for members with AGGRESSION (WoW doesn't show other players' weapon oils)." })
+    label("Weapon", X_WEP, nil, nil, "Weapon", { "Oil or stone, and an imbue (spellstone, firestone or poison): the two stack.", "Each item they carry is shown: bright when it's on the weapon (or held), shaded when it's only in bags.", "Only for members with AGGRESSION (WoW doesn't show other players' weapon enhancements)." })
     label("Durability", X_DUR, DUR_W, "CENTER", "Durability", { "Average durability of their equipped armor and weapons.", "Only for members with AGGRESSION." })
     label("Missing", X_MISS, MISS_W, "CENTER", "Missing", { "How many things they're missing: raid buffs someone in the group can give, a flask and a food buff.", "Report Missing lists them in chat." })
     f.hbuff = {}   -- no icon row under the column names
@@ -863,8 +926,10 @@ function M:RenderRows(f)
                         SetIcon(t, icon, true)
                         n:SetText(count and count > 0 and ("|cff40ff40" .. count .. "|r") or "")
                     elseif st == "ready" then
+                        -- in bags but not used yet: shaded
                         SetIcon(t, icon, true)
-                        t:SetAlpha(0.75)
+                        t:SetDesaturated(true)
+                        t:SetAlpha(0.6)
                         n:SetText(count and count > 0 and count or "")
                     elseif st == "missing" then
                         SetIcon(t, icon, false)
@@ -880,17 +945,23 @@ function M:RenderRows(f)
                 local byCol = { consumes = {}, food = {}, weapon = {} }
                 if rec and rec.spec then
                     for _, q in ipairs(r.reqs) do
-                        if q.group.kind == "weapon" and q.count > 0 then
-                            -- one icon per weapon item they carry (e.g. Spellstone, Firestone, Wizard Oil)
+                        if q.group.kind == "weapon" and q.state ~= "missing" then
+                            -- one icon per weapon item they carry or have applied (e.g. Wizard Oil,
+                            -- Spellstone, Firestone): bright when in use, shaded when only in bags
                             local items = {}
                             for _, id in ipairs(q.group.items) do
                                 local n = (rec.bags or {})[id] or 0
-                                if n > 0 then items[#items + 1] = { id = id, n = n } end
+                                local on = (rec.applied or {})[id]
+                                if n > 0 or on then items[#items + 1] = { id = id, n = n, on = on } end
                             end
-                            table.sort(items, function(x, y) return x.n > y.n end)
+                            table.sort(items, function(x, y)
+                                if (x.on and 1 or 0) ~= (y.on and 1 or 0) then return x.on and true or false end
+                                return x.n > y.n
+                            end)
+                            if #items == 0 then table.insert(byCol.weapon, q) end
                             for _, it in ipairs(items) do
                                 local pi = ns.PrepItems[it.id]
-                                table.insert(byCol.weapon, { state = q.state, icon = pi and pi.ic, count = it.n })
+                                table.insert(byCol.weapon, { state = it.on and "active" or "ready", icon = pi and pi.ic, count = it.n })
                             end
                         else
                             table.insert(byCol[q.group.col] or byCol.consumes, q)

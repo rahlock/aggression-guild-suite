@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.1
+- **Ready Check, Weapon column:** an oil or stone and an imbue (spellstone, firestone or poison) stack, so they are now two separate requirements. Each item a player carries is shown: bright when it is on the weapon (or held), shaded when it is only in bags. AGGRESSION reads which enhancement is on from the weapon itself.
+- Everything that is in bags but not used yet is shaded (grey) in the Ready Check; things in use are bright.
+
 ## 2.4.0
 - **Ready Check understands every kind of raid preparation** and accepts any valid alternative:
   - 58 preparation groups covering 190+ WoW Forever items (ids checked against Wowhead's WoW Forever database): flasks (including the Natural flasks), elixirs by stat, Blasted Lands buffs, jujus, every raid food, alcohol, Dragonbreath Chili, weapon oils, stones, poisons, spellstones and firestones, healing / mana / rage / spellblasting / frenzy / mender's / protection / utility potions, runes, healthstones, mana gems, explosives and more.

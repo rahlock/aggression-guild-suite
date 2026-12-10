@@ -220,10 +220,12 @@ G("weapon", "Weapon oil / stone", "weapon", "weapon", {
     { 20749, "Brilliant Wizard Oil", "inv_potion_105" }, { 20750, "Wizard Oil", "inv_potion_104" }, { 23123, "Blessed Wizard Oil", "inv_potion_26" },
     { 20746, "Lesser Wizard Oil", "inv_potion_103" }, { 287979, "Lesser Wizard Oil", "inv_potion_103" }, { 20748, "Brilliant Mana Oil", "inv_potion_100" },
     { 20747, "Lesser Mana Oil", "inv_potion_99" }, { 3824, "Shadow Oil", "inv_potion_23" }, { 3829, "Frost Oil", "inv_potion_20" },
-    { 8928, "Instant Poison VI", "ability_poisons" }, { 20844, "Deadly Poison V", "ability_rogue_dualweild" }, { 8985, "Deadly Poison IV", "ability_rogue_dualweild" },
-    { 3776, "Crippling Poison II", "ability_poisonsting" }, { 9186, "Mind-numbing Poison III", "spell_nature_nullifydisease" }, { 10922, "Wound Poison IV", "inv_misc_herb_16" },
+})
+G("imbue", "Spellstone / firestone / poison", "weapon", "weapon", {
     { 13603, "Major Spellstone", "inv_misc_gem_sapphire_01" }, { 13602, "Greater Spellstone", "inv_misc_gem_sapphire_01" }, { 5522, "Spellstone", "inv_misc_gem_sapphire_01" },
     { 13701, "Major Firestone", "inv_misc_gem_bloodstone_02" }, { 13700, "Greater Firestone", "inv_misc_gem_bloodstone_02" }, { 13699, "Firestone", "inv_misc_gem_bloodstone_02" },
+    { 8928, "Instant Poison VI", "ability_poisons" }, { 20844, "Deadly Poison V", "ability_rogue_dualweild" }, { 8985, "Deadly Poison IV", "ability_rogue_dualweild" },
+    { 3776, "Crippling Poison II", "ability_poisonsting" }, { 9186, "Mind-numbing Poison III", "spell_nature_nullifydisease" }, { 10922, "Wound Poison IV", "inv_misc_herb_16" },
     { 277500, "Scroll of Imbue Greater Flame", "inv_10_inscription2_repcontracts_scroll_02_uprez_color2" }, { 277501, "Scroll of Imbue Greater Frost", "inv_10_inscription2_repcontracts_scroll_02_uprez" }, { 277502, "Scroll of Imbue Precision", "inv_10_inscription2_repcontracts_scroll_02_uprez_color4" },
 })
 

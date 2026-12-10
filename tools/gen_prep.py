@@ -11,7 +11,8 @@ A group is a set of items that do the same job, so any one of them counts:
                   spellstone/firestone held) = prepared; in bags = ready to apply.
 Stacking (WoW Forever, see wowforever.be/kovarel.com raid consumables guides): one flask;
 elixirs stack unless they give the same stat (only the strongest counts), so each stat is
-one group; one Well Fed food; one Blasted Lands buff; one weapon enhancement per weapon.
+one group; one Well Fed food; one Blasted Lands buff; per weapon one oil or stone plus one imbue
+(spellstone, firestone, poison), which stack with each other.
 """
 import json, os
 
@@ -77,7 +78,9 @@ GROUPS = [
     ("food", "Food buff", "food", "buff", ["Smoked Desert Dumplings", "Baked Salmon", "Lobster Stew", "Clam Linguine", "Savory Turtle Stew", "Bear Bruscitti", "Steaming Stag Steak", "Sage's Tea", "Wicked Smoothie", "Soaring Pamplona", "Bat Hachee", "Flank au Poivre", "Swiftstrike Steak", "Prehistoric Pulled Raptor", "Poached Sunscale Salmon", "Grilled Squid", "Nightfin Soup", "Runn Tum Tuber Surprise", "Monster Omelet", "Tender Wolf Steak", "Dirge's Kickin' Chimaerok Chops", "Sagefish Delight", "Spiced Chili Crab", "Heavy Kodo Stew", "Cooked Glossy Mightfish", "Alterac Manna Biscuit", "Sweetpaw Jam", "Blessed Sunfruit", "Blessed Sunfruit Juice"]),
     ("chili", "Dragonbreath Chili", "food", "buff", ["Dragonbreath Chili"]),
     ("alcohol", "Alcohol", "food", "buff", ["Rumsey Rum Black Label", "Rumsey Rum", "Kreeg's Stout Beatdown", "Gordok Green Grog"]),
-    ("weapon", "Weapon oil / stone", "weapon", "weapon", ["Elemental Sharpening Stone", "Dense Sharpening Stone", "Consecrated Sharpening Stone", "Dense Weightstone", "Heavy Weightstone", "Brilliant Wizard Oil", "Wizard Oil", "Blessed Wizard Oil", "Lesser Wizard Oil", "Brilliant Mana Oil", "Lesser Mana Oil", "Shadow Oil", "Frost Oil", "Instant Poison VI", "Deadly Poison V", "Deadly Poison IV", "Crippling Poison II", "Mind-numbing Poison III", "Wound Poison IV", "Major Spellstone", "Greater Spellstone", "Spellstone", "Major Firestone", "Greater Firestone", "Firestone", "Scroll of Imbue Greater Flame", "Scroll of Imbue Greater Frost", "Scroll of Imbue Precision"]),
+    ("weapon", "Weapon oil / stone", "weapon", "weapon", ["Elemental Sharpening Stone", "Dense Sharpening Stone", "Consecrated Sharpening Stone", "Dense Weightstone", "Heavy Weightstone", "Brilliant Wizard Oil", "Wizard Oil", "Blessed Wizard Oil", "Lesser Wizard Oil", "Brilliant Mana Oil", "Lesser Mana Oil", "Shadow Oil", "Frost Oil"]),
+    # Imbues stack with oils and stones (one of each per weapon).
+    ("imbue", "Spellstone / firestone / poison", "weapon", "weapon", ["Major Spellstone", "Greater Spellstone", "Spellstone", "Major Firestone", "Greater Firestone", "Firestone", "Instant Poison VI", "Deadly Poison V", "Deadly Poison IV", "Crippling Poison II", "Mind-numbing Poison III", "Wound Poison IV", "Scroll of Imbue Greater Flame", "Scroll of Imbue Greater Frost", "Scroll of Imbue Precision"]),
 ]
 
 # Spellstones and firestones are held in the off-hand in WoW Forever's item data ("Armor").

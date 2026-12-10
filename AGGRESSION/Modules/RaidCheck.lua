@@ -894,8 +894,8 @@ function M:RowTooltip(r)
     return ns.Short(r.name), lines
 end
 
-local CLASS_WORD = { WARRIOR = "warrior", HUNTER = "hunter", SHAMAN = "shaman", PALADIN = "paladin" }
--- "Battle Shout: 2 warriors (8/40)   Trueshot Aura: 1 hunter (5/40)   Totems: 1 shaman"
+local CLASS_WORD = { WARRIOR = "Warrior", HUNTER = "Hunter", SHAMAN = "Shaman", PALADIN = "Paladin" }
+-- "Battle Shout: 2 Warriors   Trueshot Aura: 1 Hunter   Totems: 1 Shaman"
 function M:CompositionText(comp, s)
     local parts = {}
     local function add(label, class, have)
@@ -903,7 +903,6 @@ function M:CompositionText(comp, s)
         -- class colour (dimmed when nobody of that class is in the group)
         local c = n > 0 and ("|c" .. ns.ClassHex(class)) or "|cff808080"
         local t = T:Wrap("gold", label .. ":") .. " " .. c .. n .. " " .. CLASS_WORD[class] .. (n == 1 and "" or "s") .. "|r"
-        if have and n > 0 and s then t = t .. "  |cffbfbfbf" .. have .. "/" .. s.n .. " have it|r" end
         parts[#parts + 1] = t
     end
     add("Battle Shout", "WARRIOR", s and s.bshout)

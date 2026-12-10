@@ -3,6 +3,7 @@
 ## 2.4.1
 - **Ready Check, Weapon column:** an oil or stone and an imbue (spellstone, firestone or poison) stack, so they are now two separate requirements. Spellstones and firestones are applied to the weapon like oils. Each item a player carries is shown: bright when it is applied, shaded when it is only in bags. AGGRESSION reads which enhancements are on from the weapon itself.
 - Everything that is in bags but not used yet is shaded (grey) in the Ready Check; things in use are bright.
+- The Ready Check pop-up is a smaller box near the top of the screen (drag it anywhere; it remembers where). No more repeated "Ready Check" titles: the top line just shows the time left, with Ready / Not Ready in the middle.
 - Shorter player tooltip: only buffs they have or are missing, one line per requirement coloured green (on), grey (in bags) or red (missing).
 
 ## 2.4.0

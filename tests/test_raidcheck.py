@@ -202,7 +202,9 @@ a.run("function GetInstanceInfo() return 'Molten Core', 'raid', 9, '40 Player', 
 plain40 = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", a.eval(W + ".summary:GetText()"))
 check("Ready 2/40" in plain40 and "Flasks 2/40" in plain40, "totals out of the raid size in a 40-man raid: %s" % plain40)
 a.run("function GetInstanceInfo() return 'Orgrimmar', 'none', 0, '', 0 end AGGRESSION_API.RaidCheck:Refresh()")
-check(a.eval(W + ".status:GetText()").endswith("s|r") and "READY CHECK" in a.eval(W + ".status:GetText()"), "title says READY CHECK with the time left")
+st = a.eval(W + ".status:GetText()")
+check("s left" in st and "READY CHECK" not in st, "only the time left, no repeated 'Ready Check' (%s)" % st)
+check(a.eval(W + ":GetScale()") == 0.8, "pop-up is a smaller box")
 
 print("== countdown logo")
 a.fire("START_PLAYER_COUNTDOWN", "Alpha-Smith", 15, 15)

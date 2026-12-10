@@ -587,7 +587,7 @@ local DUR_W, MISS_W = 80, 64
 local X_MISS = X_DUR + DUR_W + 4
 local GRID_W = X_MISS + MISS_W + 4
 local WIDTH = GRID_W + 40
-local TOP, HEAD, FOOT = 112, 26, 52
+local TOP, HEAD, FOOT = 80, 26, 52
 
 local FLASK_ICON = "INV_Potion_97"
 local FOOD_ICON = "INV_Misc_Food_64"
@@ -699,7 +699,16 @@ function M:Window()
     local f = UI.DialogFrame(UIParent, (ns.TEST and "Ready Check |cffff5050TEST|r" or "Ready Check"), WIDTH, 400, name)
     f:SetFrameStrata("HIGH")
     f:SetToplevel(true)
-    f:SetPoint("CENTER", 0, 80)
+    -- the pop-up is a smaller copy of the tab, near the top of the screen; drag to move
+    f:SetScale(0.8)
+    local pos = self:Settings().readyPos
+    if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("TOP", UIParent, "TOP", 0, -120) end
+    f:SetScript("OnDragStop", function(w)
+        w:StopMovingOrSizing()
+        local p1, _, p2, x, y = w:GetPoint()
+        M:Settings().readyPos = { p1, p2, x, y }
+        M:PlaceSecure()
+    end)
     tinsert(UISpecialFrames, name)
     f:Hide()
     self:BuildView(f, false)
@@ -722,12 +731,13 @@ function M:BuildView(f, embedded)
     f.comp:SetPoint("TOPLEFT", mx + 4, -54 + dy)
     f.comp:SetPoint("RIGHT", -22, 0)
 
+    -- Ready / Not Ready in the middle of the top row, only while I still have to answer
     f.readyBtn = UI:Button(f, "|cff40ff40READY|r", 120, 24, function() M:Answer(true) end)
-    f.readyBtn:SetPoint("TOPLEFT", mx + 2, -72 + dy)
+    f.readyBtn:SetPoint("TOPRIGHT", f, "TOP", -3, -28 + dy)
     f.notReadyBtn = UI:Button(f, "|cffff5050NOT READY|r", 120, 24, function() M:Answer(false) end)
     f.notReadyBtn:SetPoint("LEFT", f.readyBtn, "RIGHT", 6, 0)
     f.answered = UI:Text(f, "", "normal")
-    f.answered:SetPoint("LEFT", f.readyBtn, "LEFT", 2, 0)
+    f.answered:SetPoint("TOP", f, "TOP", 0, -34 + dy)
 
     -- Grid: header band with labels + icons, then rows.
     local box = UI:Inset(f)
@@ -860,6 +870,9 @@ function M:PlaceSecure()
     end
     self.startBtn:ClearAllPoints()
     self.startBtn:SetPoint("RIGHT", self.countBtn, "LEFT", -6, 0)
+    local sc = (f:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    self.startBtn:SetScale(sc)
+    self.countBtn:SetScale(sc)
     self.startBtn:Show()
     self.countBtn:Show()
 end
@@ -1060,9 +1073,9 @@ function M:RefreshView(f, rows, comp, s)
     local left = self.checkEnds and (self.checkEnds - GetTime()) or nil
     local active = left and left > 0
     if active then
-        f.status:SetText(T:Wrap("gold", "READY CHECK") .. "  |cffffffff" .. math.ceil(left) .. "s|r")
+        f.status:SetText(T:Wrap("gold", math.ceil(left) .. "s left"))
     else
-        f.status:SetText(T:Wrap("gold", "READY CHECK"))
+        f.status:SetText("")
     end
     local function frac(a, b, label)
         local c = (a >= b) and "|cff40ff40" or "|cffffd100"
@@ -1093,7 +1106,7 @@ function M:RefreshView(f, rows, comp, s)
             if everyone then self.countBtn:LockHighlight() else self.countBtn:UnlockHighlight() end
         end
     end
-    f.note:SetText(s.consN > 0 and (s.consN .. " with AGGRESSION share bags and durability") or "Bags and durability show for members with AGGRESSION")
+    f.note:SetText("")
 end
 
 function M:Open()

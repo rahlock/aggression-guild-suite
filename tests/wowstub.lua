@@ -387,3 +387,5 @@ function Frame:Hide(...)
 end
 function Frame:SetAlpha(a) self.__alpha = a end
 function Frame:GetAlpha() return self.__alpha or 1 end
+function Frame:SetScale(s) self.__scale = s end
+function Frame:GetScale() return self.__scale or 1 end

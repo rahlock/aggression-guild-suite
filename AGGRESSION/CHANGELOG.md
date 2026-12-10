@@ -5,6 +5,7 @@
   - 58 preparation groups covering 190+ WoW Forever items (ids checked against Wowhead's WoW Forever database): flasks (including the Natural flasks), elixirs by stat, Blasted Lands buffs, jujus, every raid food, alcohol, Dragonbreath Chili, weapon oils, stones, poisons, spellstones and firestones, healing / mana / rage / spellblasting / frenzy / mender's / protection / utility potions, runes, healthstones, mana gems, explosives and more.
   - Elixirs follow WoW Forever's rules: no Battle / Guardian split, one per stat. Elixir of the Mongoose, Elixir of Cunning or Elixir of Greater Agility all count for "Agility elixir"; Juju Power or Elixir of the Grizzly for "Strength elixir"; any raid food for "Food buff"; any oil, stone, poison or held spellstone for "Weapon oil / stone".
   - Each player's requirements come from the must-haves on their spec's Consumables list, merged into groups so nothing is asked for twice.
+  - The Weapon column shows each oil, stone, spellstone or firestone a player carries, with counts (bright when applied).
   - Every requirement shows as active (green count), in bags (count) or missing (red). The tooltip lists each one by name, what they use, and any extra buffs they have on.
   - Bags are counted from bags only (the bank doesn't come to the raid). A player still eating isn't counted as fed until the buff is on.
   - **Report Missing** puts the most important first (not ready, raid buffs, flask, food, weapon) and sums the rest up per player, so it fits in one chat line.

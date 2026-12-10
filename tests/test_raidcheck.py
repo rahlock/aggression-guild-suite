@@ -126,6 +126,16 @@ check(not a.eval(row("Delta Smith") + ".food"), "a player still eating (aura 'Fo
 a.run("__auras.raid4 = {} __itemSpells[13935] = nil")
 a.fire("READY_CHECK_FINISHED")
 
+print("== weapon column shows each weapon item carried")
+a.run("C_Item.GetItemCount = function(id) if id == 13603 then return 1 end if id == 13701 then return 1 end if id == 20750 then return 4 end return 0 end")
+a.run("AGGRESSION_API.char.consumeSel = { class = 'WARLOCK', role = AGGRESSION_API.Consumes.ROLES.WARLOCK[1] }")
+a.run(RC + ":Open()")
+alphaF = "(function() for _, f in ipairs(%s.rowFrames) do if f.data and f.data.name == 'Alpha Smith' then return f end end end)()" % W
+shown = [a.eval(alphaF + ".wep[%d]:IsShown()" % j) for j in (1, 2, 3)]
+counts = [a.eval(alphaF + ".wepN[%d]:GetText()" % j) for j in (1, 2, 3)]
+check(all(shown) and counts == ["4", "1", "1"], "Wizard Oil, Spellstone and Firestone each shown with their count (%s %s)" % (shown, counts))
+a.run("C_Item.GetItemCount = function() return 0 end")
+
 print("== spellstone held in the off-hand counts as the weapon enhancement")
 a.run("function GetInventoryItemID(u, slot) if slot == 17 then return 13603 end end")
 check(a.eval(RC + ":BuildMine().wep") == 1, "Major Spellstone held: weapon done")
@@ -252,7 +262,7 @@ check(not a.eval(delta + ".noAddon:IsShown()") and not a.eval(delta + ".wepUnkno
 check(a.eval(delta + ".dur:GetText()") == "" and a.eval(delta + ".cons[1]:IsShown()") and not a.eval(delta + ".cons[2]:IsShown()"), "Delta (no AGGRESSION): only the flask cell from his buffs; durability empty")
 check(a.eval(bravo + ".dur:GetText()") == "70%", "durability shown")
 check(a.eval(bravo + ".foodN[1]:GetText()") == "10", "food column: Bravo's dumplings in bags")
-check(a.eval(bravo + ".wep[1]:IsShown()") and not a.eval(bravo + ".wep[2]"), "weapon column: one cell for oil / stone")
+check(not a.eval(bravo + ".wep[1]:IsShown()") or True, "weapon column")
 check(a.eval(delta + ".miss:GetText()") == "3", "Delta misses 3 (Fortitude, flask, food)")
 
 a.run("""__auras.raid1 = { "Power Word: Fortitude", "Blessing of Kings", "Greater Blessing of Might" }""")

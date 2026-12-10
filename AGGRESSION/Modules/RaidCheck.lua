@@ -506,7 +506,7 @@ end
 -- has it, dark red icon = missing, grey = can't tell (no AGGRESSION / out of range).
 ---------------------------------------------------------------------------
 local ROW_H, ICON, CELL = 26, 20, 24
-local MAX_ROWS, MAX_BUFFS, MAX_CONS, MAX_FOOD, MAX_WEP = 20, 6, 8, 2, 1   -- MAX_BUFFS = #M.BUFFS
+local MAX_ROWS, MAX_BUFFS, MAX_CONS, MAX_FOOD, MAX_WEP = 20, 6, 8, 2, 3   -- MAX_BUFFS = #M.BUFFS
 local X_READY, X_NAME, NAME_W = 8, 34, 140
 -- Player > Raid buffs > Consumes (flask, elixirs, other must-haves in bags) > Food > Weapon > Durability > Missing
 local X_BUFFS = 180
@@ -879,7 +879,23 @@ function M:RenderRows(f)
                 end
                 local byCol = { consumes = {}, food = {}, weapon = {} }
                 if rec and rec.spec then
-                    for _, q in ipairs(r.reqs) do table.insert(byCol[q.group.col] or byCol.consumes, q) end
+                    for _, q in ipairs(r.reqs) do
+                        if q.group.kind == "weapon" and q.count > 0 then
+                            -- one icon per weapon item they carry (e.g. Spellstone, Firestone, Wizard Oil)
+                            local items = {}
+                            for _, id in ipairs(q.group.items) do
+                                local n = (rec.bags or {})[id] or 0
+                                if n > 0 then items[#items + 1] = { id = id, n = n } end
+                            end
+                            table.sort(items, function(x, y) return x.n > y.n end)
+                            for _, it in ipairs(items) do
+                                local pi = ns.PrepItems[it.id]
+                                table.insert(byCol.weapon, { state = q.state, icon = pi and pi.ic, count = it.n })
+                            end
+                        else
+                            table.insert(byCol[q.group.col] or byCol.consumes, q)
+                        end
+                    end
                 elseif known then
                     -- no AGGRESSION: only what their buffs show
                     local fl = r.active.flask

@@ -143,8 +143,10 @@ function M:BuildMine()
     local C = ns.Consumes
     local key, picked = self:MySpecKey()
     local rec = { id = ns.Me(), spec = key, picked = picked or nil, have = {}, mand = 0, mandT = 0 }
+    local needsWeapon = false
     if key then
         for _, it in ipairs(C:List(key)) do
+            if it.m and it.c == "weapon" then needsWeapon = true end
             local n = C.HaveTotal(it)
             local k = C.ItemKey(it)
             if n and n > 0 then rec.have[k] = n end
@@ -155,12 +157,19 @@ function M:BuildMine()
         end
     end
     rec.dur, rec.durLow = M.Durability()
+    -- Weapon oil / sharpening stone on: 1 = every weapon has one, 0 = not.
+    if needsWeapon then
+        local hasMH, _, hasOH = P:WeaponEnchants()
+        local mh = GetInventoryItemLink("player", 16) ~= nil
+        local oh = P:HasOffhandWeapon()
+        rec.wep = ((not mh or hasMH) and (not oh or hasOH)) and 1 or 0
+    end
     return rec
 end
 
 local function SameRecord(a, b)
     if not a or not b then return false end
-    if a.spec ~= b.spec or a.mand ~= b.mand or a.mandT ~= b.mandT then return false end
+    if a.spec ~= b.spec or a.mand ~= b.mand or a.mandT ~= b.mandT or a.wep ~= b.wep then return false end
     -- durability in 5% steps so walking around doesn't resend
     if math.floor((a.dur or -5) / 5) ~= math.floor((b.dur or -5) / 5) then return false end
     for k, v in pairs(a.have or {}) do if (b.have or {})[k] ~= v then return false end end
@@ -262,7 +271,8 @@ function M:RowFor(m, comp)
     local rec = self:RecordFor(m.name)
     if ns.IsMe(m.name) then rec = self:BuildMine() rec.t = U.Now() end
     row.rec = rec
-    row.miss = #row.missing + (row.flask and 0 or 1) + (row.food and 0 or 1)
+    row.wep = rec and rec.wep
+    row.miss = #row.missing + (row.flask and 0 or 1) + (row.food and 0 or 1) + (row.wep == 0 and 1 or 0)
     return row
 end
 
@@ -305,6 +315,7 @@ function M:MissingText(rows)
             for _, b in ipairs(r.missing) do add(b.name, r.name) end
             if not r.flask then add("Flask", r.name) end
             if not r.food then add("Food", r.name) end
+            if r.wep == 0 then add("Weapon oil/stone", r.name) end
         end
     end
     if #order == 0 then return nil end
@@ -332,14 +343,17 @@ end
 -- has it, dark red icon = missing, grey = can't tell (no AGGRESSION / out of range).
 ---------------------------------------------------------------------------
 local ROW_H, ICON, CELL = 20, 16, 19
-local MAX_ROWS, MAX_BUFFS, MAX_CONS = 20, 6, 8   -- MAX_BUFFS = #M.BUFFS
+local MAX_ROWS, MAX_BUFFS, MAX_CONS, MAX_FOOD, MAX_WEP = 20, 6, 5, 2, 2   -- MAX_BUFFS = #M.BUFFS
 local X_READY, X_NAME, NAME_W = 8, 28, 118
+-- Player > Raid buffs > Consumes (flask, elixirs, other must-haves in bags) > Food > Weapon > Durability > Missing
 local X_BUFFS = 152
-local X_FLASK = X_BUFFS + MAX_BUFFS * CELL + 10
-local X_FOOD = X_FLASK + CELL
-local X_ELIX = X_FOOD + CELL
-local X_CONS = X_ELIX + CELL + 12
-local X_DUR = X_CONS + MAX_CONS * CELL + 12
+local X_FLASK = X_BUFFS + MAX_BUFFS * CELL + 14
+local X_ELIX = X_FLASK + CELL
+local X_CONS = X_ELIX + CELL + 4
+local X_FOOD = X_CONS + MAX_CONS * CELL + 14
+local X_FOODB = X_FOOD + CELL + 4
+local X_WEP = X_FOODB + MAX_FOOD * CELL + 14
+local X_DUR = X_WEP + MAX_WEP * CELL + 14
 local DUR_W, MISS_W = 64, 52
 local X_MISS = X_DUR + DUR_W + 4
 local GRID_W = X_MISS + MISS_W + 4
@@ -349,6 +363,7 @@ local TOP, HEAD, FOOT = 104, 40, 50
 local FLASK_ICON = "INV_Potion_97"
 local FOOD_ICON = "INV_Misc_Food_64"
 local ELIXIR_ICON = "INV_Potion_32"
+local WEAPON_ICON = "INV_Stone_SharpeningStone_05"
 
 local function IconPath(icon)
     if type(icon) == "number" then return icon end
@@ -420,17 +435,23 @@ local function MakeRow(grid, i)
         rf.buffN[j] = count(rf.buffs[j])
     end
     rf.flask = tex(X_FLASK)
-    rf.food = tex(X_FOOD)
     rf.elix = tex(X_ELIX)
     rf.elixN = count(rf.elix)
-    rf.cons, rf.consN = {}, {}
-    for j = 1, MAX_CONS do
-        rf.cons[j] = tex(X_CONS + (j - 1) * CELL)
-        rf.consN[j] = count(rf.cons[j])
+    local function cells(x, n)
+        local t, c = {}, {}
+        for j = 1, n do t[j] = tex(x + (j - 1) * CELL) c[j] = count(t[j]) end
+        return t, c
     end
+    rf.cons, rf.consN = cells(X_CONS, MAX_CONS)
+    rf.food = tex(X_FOOD)
+    rf.foodB, rf.foodBN = cells(X_FOODB, MAX_FOOD)
+    rf.wep, rf.wepN = cells(X_WEP, MAX_WEP)
     rf.noAddon = rf:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     rf.noAddon:SetPoint("LEFT", X_CONS, 0)
-    rf.noAddon:SetText("no AGGRESSION")
+    rf.noAddon:SetText("no addon")
+    rf.wepUnknown = rf:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    rf.wepUnknown:SetPoint("LEFT", X_WEP + 4, 0)
+    rf.wepUnknown:SetText("?")
     rf.dur = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     rf.dur:SetPoint("CENTER", rf, "LEFT", X_DUR + DUR_W / 2, 0)
     rf.miss = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -488,16 +509,21 @@ function M:Window()
     end
     label("Player", X_NAME)
     label("Raid buffs", X_BUFFS, nil, nil, "Raid buffs", { "Bright: they have it.", "Red: missing, and someone in your group can give it.", "Grey: not on them, but nobody in your group can give it (or can't be read right now)." })
-    label("Consumes", X_FLASK, nil, nil, "Consumes", { "Flask, food buff and elixirs they have on,", "then their spec's must-have consumables in their bags (with counts)." })
+    label("Consumes", X_FLASK, nil, nil, "Consumes", { "Flask and elixirs they have on,", "then their spec's other must-have consumables in their bags (with counts)." })
+    label("Food", X_FOOD, nil, nil, "Food", { "Food buff they have on, then their spec's food in their bags." })
+    label("Weapon", X_WEP, nil, nil, "Weapon oil / stone", { "Their spec's oils or stones in their bags.", "Bright: applied to their weapon. Red: not applied.", "Only for members with AGGRESSION (WoW doesn't show other players' weapon oils)." })
     label("Durability", X_DUR, DUR_W, "CENTER", "Durability", { "Average durability of their equipped armor and weapons.", "Only for members with AGGRESSION." })
     label("Missing", X_MISS, MISS_W, "CENTER", "Missing", { "How many things they're missing: raid buffs someone in the group can give, a flask and a food buff.", "Report Missing lists them in chat." })
     local inBags = UI:Text(box, "in bags", "disable")
     inBags:SetPoint("TOPLEFT", X_CONS + 4, -22)
+    local inBags2 = UI:Text(box, "in bags", "disable")
+    inBags2:SetPoint("TOPLEFT", X_FOODB + 4, -22)
     f.hbuff = {}
     for j = 1, MAX_BUFFS do f.hbuff[j] = HeaderIcon(box, X_BUFFS + 4 + (j - 1) * CELL, -20, "INV_Misc_QuestionMark", "") end
     HeaderIcon(box, X_FLASK + 4, -20, FLASK_ICON, "Flask", { "A flask buff is on." })
-    HeaderIcon(box, X_FOOD + 4, -20, FOOD_ICON, "Food buff", { "Well Fed or another food buff is on." })
     HeaderIcon(box, X_ELIX + 4, -20, ELIXIR_ICON, "Elixirs", { "Number of elixir buffs on." })
+    HeaderIcon(box, X_FOOD + 4, -20, FOOD_ICON, "Food buff", { "Well Fed or another food buff is on." })
+    HeaderIcon(box, X_WEP + 4, -20, WEAPON_ICON, "Weapon oil / stone", { "Applied to their weapon (members with AGGRESSION)." })
     local readyH = HeaderIcon(box, X_READY + 4, -20, "Interface\\RaidFrame\\ReadyCheck-Ready", "Ready", { "Their answer to the ready check." })
     readyH.tex:SetTexCoord(0, 1, 0, 1)
     local line = box:CreateTexture(nil, "ARTWORK")
@@ -585,30 +611,42 @@ function M:RenderRows()
                     elseif known and b.counts then SetIcon(t, def.icon, false)
                     else SetIcon(t, def.icon, nil) end
                 end
-                SetIcon(rf.flask, r.flaskIcon or FLASK_ICON, known and r.flask or (known and false or nil))
-                SetIcon(rf.food, r.foodIcon or FOOD_ICON, known and r.food or (known and false or nil))
-                SetIcon(rf.elix, r.elixirIcon or ELIXIR_ICON, known and (r.elixirs > 0) or (known and false or nil))
+                local function state(v) if known then return v and true or false end return nil end
+                SetIcon(rf.flask, r.flaskIcon or FLASK_ICON, state(r.flask))
+                SetIcon(rf.elix, r.elixirIcon or ELIXIR_ICON, state(r.elixirs > 0))
                 rf.elixN:SetText((known and r.elixirs > 1) and r.elixirs or "")
-                -- consumables in bags (their spec's must-haves)
+                SetIcon(rf.food, r.foodIcon or FOOD_ICON, state(r.food))
+                -- their spec's must-haves in bags, split into consumes / food / weapon
                 local rec = r.rec
-                local items = {}
+                local cons, food, wep = {}, {}, {}
                 if rec and rec.spec and ns.Consumes then
                     for _, it in ipairs(ns.Consumes:List(rec.spec)) do
-                        if it.m and #items < MAX_CONS then items[#items + 1] = it end
+                        if it.m then
+                            local list = (it.c == "food" and food) or (it.c == "weapon" and wep) or cons
+                            list[#list + 1] = it
+                        end
+                    end
+                end
+                local function fill(texs, nums, items, max, applied)
+                    for j = 1, max do
+                        local it = items[j]
+                        if it then
+                            local n = (rec.have or {})[ns.Consumes.ItemKey(it)] or 0
+                            local st = n > 0
+                            if applied ~= nil then st = applied end
+                            SetIcon(texs[j], it.ic, st)
+                            nums[j]:SetText(n > 0 and n or "")
+                        else
+                            texs[j]:Hide()
+                            nums[j]:SetText("")
+                        end
                     end
                 end
                 rf.noAddon:SetShown(not rec)
-                for j = 1, MAX_CONS do
-                    local it = items[j]
-                    if it then
-                        local n = (rec.have or {})[ns.Consumes.ItemKey(it)] or 0
-                        SetIcon(rf.cons[j], it.ic, n > 0)
-                        rf.consN[j]:SetText(n > 0 and n or "")
-                    else
-                        rf.cons[j]:Hide()
-                        rf.consN[j]:SetText("")
-                    end
-                end
+                fill(rf.cons, rf.consN, cons, MAX_CONS)
+                fill(rf.foodB, rf.foodBN, food, MAX_FOOD)
+                fill(rf.wep, rf.wepN, wep, MAX_WEP, rec and rec.wep ~= nil and (rec.wep == 1) or nil)
+                rf.wepUnknown:SetShown(not rec)
                 -- durability, missing count
                 local dur = rec and rec.dur
                 rf.dur:SetText(dur and (dur .. "%") or "-")
@@ -794,6 +832,9 @@ function M:OnEnable()
     self:RegisterEvent("UNIT_AURA", function() ns.Debounce("rc-aura", 0.5, function() M:Refresh() end) end)
     self:RegisterEvent("UPDATE_INVENTORY_DURABILITY", function() ns.Debounce("rc-publish", 20, function() M:Publish() end) end)
     self:RegisterEvent("BAG_UPDATE_DELAYED", function() ns.Debounce("rc-publish", 20, function() M:Publish() end) end)
+    self:RegisterEvent("UNIT_INVENTORY_CHANGED", function(_, _, unit)
+        if unit == "player" then ns.Debounce("rc-publish", 20, function() M:Publish() end) end
+    end)
     self:RegisterEvent("GET_ITEM_INFO_RECEIVED", function()
         if pendingItems > 0 then ns.Debounce("rc-items", 1, function() consumeNames = nil M:Refresh() end) end
     end)

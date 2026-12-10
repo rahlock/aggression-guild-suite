@@ -920,28 +920,33 @@ function M:Answer(ready)
 end
 
 ---------------------------------------------------------------------------
--- Countdown logo: WoW's own countdown number stays as it is; the AGGRESSION logo is shown
--- just above it for as long as the countdown runs, then fades out. It follows the game's
--- countdown event, so it is in sync with WoW's numbers and also works inside raids.
--- Options can turn it off.
+-- Countdown logo: WoW's own countdown stays as it is. From 10 seconds, when WoW shows its
+-- big numbers in the middle of the screen, a see-through AGGRESSION logo sits behind them,
+-- then fades out at the end. It follows the game's countdown event, so it is in sync with
+-- WoW's numbers and also works inside raids. Options can turn it off.
 ---------------------------------------------------------------------------
+M.LOGO_ALPHA = 0.35
+M.LOGO_FROM = 10
 function M:CountdownFrame()
     if self.cd then return self.cd end
     local f = CreateFrame("Frame", nil, UIParent)
-    f:SetSize(160, 160)
-    -- WoW's countdown numbers sit in the middle of the screen; the logo goes right above them.
-    f:SetPoint("BOTTOM", UIParent, "CENTER", 0, 70)
-    f:SetFrameStrata("HIGH")
+    f:SetSize(260, 260)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    -- low strata so WoW's numbers draw on top of the logo
+    f:SetFrameStrata("BACKGROUND")
     f.logo = f:CreateTexture(nil, "ARTWORK")
     f.logo:SetTexture(UI.MEDIA .. "Logo")
     f.logo:SetAllPoints()
     f:Hide()
     f:SetScript("OnUpdate", function(self)
         local left = (self.endAt or 0) - GetTime()
-        if left > 0 then
-            self:SetAlpha(1)
+        if left > M.LOGO_FROM then
+            self:SetAlpha(0)
+        elseif left > 0 then
+            -- fade in over the first half second
+            self:SetAlpha(M.LOGO_ALPHA * math.min(1, (M.LOGO_FROM - left) * 2))
         elseif left > -1 then
-            self:SetAlpha(left + 1)
+            self:SetAlpha(M.LOGO_ALPHA * (left + 1))
         else
             self:Hide()
         end
@@ -956,7 +961,7 @@ function M:StartCountdown(seconds)
     if type(seconds) ~= "number" or seconds <= 0 then return end
     local f = self:CountdownFrame()
     f.endAt = GetTime() + seconds
-    f:SetAlpha(1)
+    f:SetAlpha(0)
     f:Show()
 end
 

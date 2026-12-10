@@ -385,3 +385,5 @@ function Frame:Hide(...)
     if __hide then return __hide(self, ...) end
     self.__shown = false
 end
+function Frame:SetAlpha(a) self.__alpha = a end
+function Frame:GetAlpha() return self.__alpha or 1 end

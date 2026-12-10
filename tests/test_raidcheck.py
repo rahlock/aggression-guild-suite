@@ -179,10 +179,9 @@ print("== icon grid")
 a.run("AGGRESSION_API.RaidCheck:Open()")
 rf = W + ".rowFrames"
 check(a.eval("#" + rf) == 4, "4 row frames drawn")
-check(a.eval(W + ".hbuff[1]:IsShown()") and a.eval(W + ".hbuff[1].title") == "Fortitude", "header shows the Fortitude icon (a priest is in the raid)")
-check(a.eval(W + ".hbuff[3]:IsShown()") and a.eval(W + ".hbuff[3].title") == "Arcane Intellect", "Intellect column always shown")
-check("isn't counted" in a.eval(W + ".hbuff[3].lines[2]"), "...but not counted without a mage")
+check(a.eval(W + ".hbuff[1]") is None, "no icon row under the column names")
 alpha = "(function() for _, f in ipairs(%s) do if f.data and f.data.name == 'Alpha Smith' then return f end end end)()" % (W + ".rowFrames")
+check(a.eval(alpha + ".buffs[3]:IsShown()"), "Intellect column always shown in the rows")
 bravo = "(function() for _, f in ipairs(%s) do if f.data and f.data.name == 'Bravo Smith' then return f end end end)()" % rf
 check(a.eval(bravo + ".cons[1]:IsShown()") and a.eval(bravo + ".consN[1]:GetText()") == "6", "Bravo's must-have consumables as icons with counts")
 check(not a.eval(bravo + ".noAddon:IsShown()"), "Bravo has AGGRESSION")

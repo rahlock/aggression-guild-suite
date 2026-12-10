@@ -375,7 +375,7 @@ local DUR_W, MISS_W = 80, 64
 local X_MISS = X_DUR + DUR_W + 4
 local GRID_W = X_MISS + MISS_W + 4
 local WIDTH = GRID_W + 40
-local TOP, HEAD, FOOT = 112, 48, 52
+local TOP, HEAD, FOOT = 112, 26, 52
 
 local FLASK_ICON = "INV_Potion_97"
 local FOOD_ICON = "INV_Misc_Food_64"
@@ -544,14 +544,7 @@ function M:BuildView(f, embedded)
     label("Weapon", X_WEP, nil, nil, "Weapon oil / stone", { "Their spec's oils or stones in their bags.", "Bright: applied to their weapon. Red: not applied.", "Only for members with AGGRESSION (WoW doesn't show other players' weapon oils)." })
     label("Durability", X_DUR, DUR_W, "CENTER", "Durability", { "Average durability of their equipped armor and weapons.", "Only for members with AGGRESSION." })
     label("Missing", X_MISS, MISS_W, "CENTER", "Missing", { "How many things they're missing: raid buffs someone in the group can give, a flask and a food buff.", "Report Missing lists them in chat." })
-    f.hbuff = {}
-    for j = 1, MAX_BUFFS do f.hbuff[j] = HeaderIcon(box, X_BUFFS + 4 + (j - 1) * CELL, -22, "INV_Misc_QuestionMark", "") end
-    HeaderIcon(box, X_FLASK + 4, -22, FLASK_ICON, "Flask", { "A flask buff is on." })
-    HeaderIcon(box, X_ELIX + 4, -22, ELIXIR_ICON, "Elixirs", { "Number of elixir buffs on." })
-    HeaderIcon(box, X_FOOD + 4, -22, FOOD_ICON, "Food buff", { "Well Fed or another food buff is on." })
-    HeaderIcon(box, X_WEP + 4, -22, WEAPON_ICON, "Weapon oil / stone", { "Applied to their weapon (members with AGGRESSION)." })
-    local readyH = HeaderIcon(box, X_READY + 4, -22, "Interface\\RaidFrame\\ReadyCheck-Ready", "Ready", { "Their answer to the ready check." })
-    readyH.tex:SetTexCoord(0, 1, 0, 1)
+    f.hbuff = {}   -- no icon row under the column names
     local line = box:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(1, 0.82, 0, 0.25)
     line:SetHeight(1)
@@ -790,7 +783,9 @@ function M:RefreshView(f, rows, comp, s)
     self.headerBuffs = hb
     for j = 1, MAX_BUFFS do
         local h, b = f.hbuff[j], hb[j]
-        if b then
+        if not h then
+            -- (no header icons)
+        elseif b then
             local n = comp[b.class] or 0
             SetIcon(h.tex, b.icon, n > 0 or nil)
             local lines = { "Given by " .. ns.Members.ClassName(b.class):lower() .. "s." }

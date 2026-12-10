@@ -1,7 +1,7 @@
 # Changelog
 
 ## 2.3.0
-- New **Ready Check** window. It opens by itself when a ready check starts (Options can turn that off), or from the **Ready Check** button on the Consumables tab. One row per player, with icons:
+- New **Ready Check** tab, and a Ready Check window that pops up by itself the moment a ready check starts (Options can turn that off). One row per player, with icons:
   - **Player** with their ready answer, and big Ready / Not Ready buttons for your own answer
   - **Raid buffs**: Fortitude, Mark of the Wild, Arcane Intellect, Divine Spirit, Shadow Protection and paladin blessings (shaded when not on)
   - **Consumes**: flask and elixirs on, plus their spec's must-haves in their bags with counts
@@ -10,7 +10,7 @@
   - **Durability** and **Missing** (how many things they're missing)
   - Totals (Ready, Buffs, Flasks, Food, Consumes) count out of the raid size (10, 20 or 40) in a raid, and a line shows Battle Shout, Trueshot Aura and Totems with how many classes can give them
   - The Battle Shout / Trueshot Aura / Totems line uses class colours
-  - Countdowns show the AGGRESSION logo with a big number and "PULL!" at zero (Options can turn it off)
+  - Countdowns show the AGGRESSION logo above WoW's own countdown numbers (Options can turn it off)
   - **Start Ready Check** and **Countdown 15** buttons (raid leader or assistant), and **Report Missing**, which puts a short "who is missing what" list in your chat box
   - Bags, weapon and durability come from members with AGGRESSION; WoW Forever blocks addon messages inside instances, so these are sent before zoning in.
 - **Summons:** clicking **I'll Summon** now invites the player to your group if they aren't in it, and a **Summon** button appears on your screen once they join. Click it to cast Ritual of Summoning on them, then click **Done** in AGGRESSION when they arrive.

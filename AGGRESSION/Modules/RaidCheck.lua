@@ -11,8 +11,8 @@
 --   * Bags and durability: each AGGRESSION member publishes their own counts for the spec
 --     they picked on the Consumables tab ("rcheck" store). WoW Forever blocks addon
 --     messages inside instances, so these are sent outside and shown with their age.
--- Opens by itself when a ready check starts (Options can turn that off), or from the
--- Raid Check button on the Consumables tab.
+-- Pops up by itself when a ready check starts (Options can turn that off), and has its own
+-- Ready Check tab in the main window.
 local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 local Sync, D, P = ns.Sync, ns.Data, ns.Player
@@ -481,6 +481,8 @@ local function MakeRow(grid, i)
     return rf
 end
 
+-- The pop-up window. The same view is also built into the Ready Check tab.
+M.views = {}
 function M:Window()
     if self.win then return self.win end
     local name = ns.G .. "RaidCheck"
@@ -490,17 +492,28 @@ function M:Window()
     f:SetPoint("CENTER", 0, 80)
     tinsert(UISpecialFrames, name)
     f:Hide()
+    self:BuildView(f, false)
+    self.win = f
+    return f
+end
 
+-- Builds the ready check view on `f`: a dialog window (embedded = false) or a frame
+-- inside the main window's tab (embedded = true, no dialog header or margins).
+function M:BuildView(f, embedded)
+    local dy = embedded and 28 or 0      -- the tab has no dialog title bar
+    local mx = embedded and 2 or 18      -- side / bottom margins
+    f.embedded = embedded
+    f.offset = 0
     f.status = UI:Text(f, "", "large")
-    f.status:SetPoint("TOPLEFT", 22, -32)
+    f.status:SetPoint("TOPLEFT", mx + 4, -32 + dy)
     f.summary = UI:Text(f, "", "smallHighlight", nil, "RIGHT")
-    f.summary:SetPoint("TOPRIGHT", -38, -36)
+    f.summary:SetPoint("TOPRIGHT", embedded and -4 or -38, -36 + dy)
     f.comp = UI:Text(f, "", "disable")
-    f.comp:SetPoint("TOPLEFT", 22, -54)
+    f.comp:SetPoint("TOPLEFT", mx + 4, -54 + dy)
     f.comp:SetPoint("RIGHT", -22, 0)
 
     f.readyBtn = UI:Button(f, "|cff40ff40READY|r", 120, 24, function() M:Answer(true) end)
-    f.readyBtn:SetPoint("TOPLEFT", 20, -72)
+    f.readyBtn:SetPoint("TOPLEFT", mx + 2, -72 + dy)
     f.notReadyBtn = UI:Button(f, "|cffff5050NOT READY|r", 120, 24, function() M:Answer(false) end)
     f.notReadyBtn:SetPoint("LEFT", f.readyBtn, "RIGHT", 6, 0)
     f.answered = UI:Text(f, "", "normal")
@@ -508,8 +521,8 @@ function M:Window()
 
     -- Grid: header band with labels + icons, then rows.
     local box = UI:Inset(f)
-    box:SetPoint("TOPLEFT", 16, -TOP)
-    box:SetPoint("BOTTOMRIGHT", -16, FOOT)
+    box:SetPoint("TOPLEFT", embedded and 0 or 16, -TOP + dy)
+    box:SetPoint("BOTTOMRIGHT", embedded and 0 or -16, embedded and 30 or FOOT)
     f.box = box
     local function label(text, x, w, justify, title, lines)
         local fs = UI:Text(box, text, "normal", nil, justify or "LEFT")
@@ -550,27 +563,51 @@ function M:Window()
     f.grid:SetPoint("BOTTOMRIGHT", -4, 4)
     f.grid:EnableMouseWheel(true)
     f.grid:SetScript("OnMouseWheel", function(_, delta)
-        local max = math.max(0, #(M.rows or {}) - MAX_ROWS)
-        M.offset = U.Clamp((M.offset or 0) - delta * 3, 0, max)
-        M:RenderRows()
+        local max = math.max(0, #(M.rows or {}) - M:MaxRows(f))
+        f.offset = U.Clamp((f.offset or 0) - delta * 3, 0, max)
+        M:RenderRows(f)
     end)
     f.rowFrames = {}
     f.empty = UI:Text(f.grid, "Nobody in your group.", "disable")
     f.empty:SetPoint("TOP", 0, -10)
 
     f.report = UI:Button(f, "Report Missing", 120, 22, function() M:ReportMissing() end)
-    f.report:SetPoint("BOTTOMLEFT", 18, 18)
+    f.report:SetPoint("BOTTOMLEFT", mx, embedded and 2 or 18)
     UI:Tooltip(f.report, "Report Missing", { "Puts a short list of who is missing what in your chat box (raid or party). Press Enter to send it." })
     f.refresh = UI:Button(f, "Refresh", 80, 22, function() M:Publish() M:Refresh() end)
     f.refresh:SetPoint("LEFT", f.report, "RIGHT", 6, 0)
     f.note = UI:Text(f, "", "disable", nil, "RIGHT")
-    f.note:SetPoint("TOPRIGHT", -38, -56)
+    f.note:SetPoint("TOPRIGHT", embedded and -4 or -38, -56 + dy)
 
     f:SetScript("OnShow", function() M:PlaceSecure() M:Refresh() end)
-    f:HookScript("OnHide", function() if not InCombatLockdown() then M:HideSecure() end end)
-    self.win = f
+    f:HookScript("OnHide", function()
+        if not InCombatLockdown() then M:HideSecure() M:PlaceSecure() end
+    end)
+    table.insert(self.views, f)
     return f
 end
+
+-- Rows that fit: the window grows up to MAX_ROWS; the tab shows what fits its height.
+function M:MaxRows(f)
+    if not f.embedded then return MAX_ROWS end
+    local h = (f.grid and f.grid:GetHeight()) or 0
+    return math.max(1, math.min(MAX_ROWS, math.floor(h / ROW_H)))
+end
+
+-- Ready Check tab in the main window. The view is a little smaller to fit the window.
+function M:BuildPage(page)
+    local c = CreateFrame("Frame", nil, page)
+    local scale = 0.92
+    c:SetScale(scale)
+    c:SetPoint("TOPLEFT", 0, 0)
+    local function size() c:SetSize((page:GetWidth() or 800) / scale, (page:GetHeight() or 450) / scale) end
+    size()
+    page:HookScript("OnSizeChanged", size)
+    self:BuildView(c, true)
+    page.view = c
+end
+
+function M:RefreshPage(page) self:PlaceSecure() self:Refresh() end
 
 ---------------------------------------------------------------------------
 -- Start Ready Check / Countdown buttons. WoW Forever only lets these run from untainted
@@ -599,9 +636,13 @@ local function SecureMacroButton(text, macro, width, tipTitle, tipLines)
     return b
 end
 
+-- The buttons go on the pop-up window when it is open, otherwise on the tab.
 function M:PlaceSecure()
-    local f = self.win
-    if not f or InCombatLockdown() then return end
+    if InCombatLockdown() then return end
+    local f
+    if self.win and self.win:IsVisible() then f = self.win
+    elseif self.page and self.page.view and self.page.view:IsVisible() then f = self.page.view end
+    if not f then self:HideSecure() return end
     if not self.startBtn then
         self.startBtn = SecureMacroButton("Start Ready Check", "/readycheck", 140, "Start Ready Check",
             { "Asks everyone in the group if they are ready.", "Raid leader or assistant only." })
@@ -609,7 +650,11 @@ function M:PlaceSecure()
             { "Starts a " .. M.COUNTDOWN .. " second countdown on everyone's screen.", "Raid leader or assistant only." })
     end
     self.countBtn:ClearAllPoints()
-    self.countBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -20, 18)
+    if f.embedded then
+        self.countBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 2)
+    else
+        self.countBtn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -20, 18)
+    end
     self.startBtn:ClearAllPoints()
     self.startBtn:SetPoint("RIGHT", self.countBtn, "LEFT", -6, 0)
     self.startBtn:Show()
@@ -623,16 +668,17 @@ function M:HideSecure()
     end
 end
 
-function M:RenderRows()
-    local f = self.win
+function M:RenderRows(f)
+    f = f or self.win
     if not f then return end
     local rows = self.rows or {}
     local hb = self.headerBuffs or {}
-    local off = self.offset or 0
+    local off = f.offset or 0
+    local maxRows = self:MaxRows(f)
     f.empty:SetShown(#rows == 0)
     local lastGroup
     for i = 1, MAX_ROWS do
-        local r = rows[i + off]
+        local r = i <= maxRows and rows[i + off] or nil
         local rf = f.rowFrames[i]
         if r and not rf then rf = MakeRow(f.grid, i) f.rowFrames[i] = rf end
         if rf then
@@ -726,11 +772,18 @@ function M:RenderRows()
 end
 
 function M:Refresh()
-    local f = self.win
-    if not f or not f:IsShown() then return end
+    local any
+    for _, v in ipairs(self.views) do if v:IsVisible() then any = true end end
+    if not any then return end
     local rows, comp = self:Rows()
     self.rows = rows
     local s = self:Summary(rows)
+    for _, v in ipairs(self.views) do
+        if v:IsVisible() then self:RefreshView(v, rows, comp, s) end
+    end
+end
+
+function M:RefreshView(f, rows, comp, s)
     -- header buffs: those someone in the group can give
     local hb = self.BUFFS
     self.headerBuffs = hb
@@ -748,10 +801,12 @@ function M:Refresh()
             h:Hide()
         end
     end
-    local n = math.max(1, math.min(#rows, MAX_ROWS))
-    f:SetHeight(TOP + HEAD + n * ROW_H + 8 + FOOT)
-    self.offset = U.Clamp(self.offset or 0, 0, math.max(0, #rows - MAX_ROWS))
-    self:RenderRows()
+    if not f.embedded then
+        local n = math.max(1, math.min(#rows, MAX_ROWS))
+        f:SetHeight(TOP + HEAD + n * ROW_H + 8 + FOOT)
+    end
+    f.offset = U.Clamp(f.offset or 0, 0, math.max(0, #rows - self:MaxRows(f)))
+    self:RenderRows(f)
 
     local left = self.checkEnds and (self.checkEnds - GetTime()) or nil
     local active = left and left > 0
@@ -865,38 +920,28 @@ function M:Answer(ready)
 end
 
 ---------------------------------------------------------------------------
--- Countdown with the guild logo. WoW's own countdown still runs; this adds the AGGRESSION
--- logo and a big number above it for everyone with AGGRESSION. It uses the game's
--- countdown event, so it also works inside raids. Options can turn it off.
+-- Countdown logo: WoW's own countdown number stays as it is; the AGGRESSION logo is shown
+-- just above it for as long as the countdown runs, then fades out. It follows the game's
+-- countdown event, so it is in sync with WoW's numbers and also works inside raids.
+-- Options can turn it off.
 ---------------------------------------------------------------------------
 function M:CountdownFrame()
     if self.cd then return self.cd end
     local f = CreateFrame("Frame", nil, UIParent)
-    f:SetSize(200, 220)
-    f:SetPoint("TOP", UIParent, "TOP", 0, -110)
+    f:SetSize(160, 160)
+    -- WoW's countdown numbers sit in the middle of the screen; the logo goes right above them.
+    f:SetPoint("BOTTOM", UIParent, "CENTER", 0, 70)
     f:SetFrameStrata("HIGH")
     f.logo = f:CreateTexture(nil, "ARTWORK")
     f.logo:SetTexture(UI.MEDIA .. "Logo")
-    f.logo:SetSize(128, 128)
-    f.logo:SetPoint("TOP", 0, 0)
-    f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    f.label:SetPoint("TOP", f.logo, "BOTTOM", 0, 4)
-    f.num = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-    pcall(f.num.SetFont, f.num, "Fonts\\FRIZQT__.TTF", 56, "THICKOUTLINE")
-    f.num:SetPoint("TOP", f.label, "BOTTOM", 0, -2)
+    f.logo:SetAllPoints()
     f:Hide()
     f:SetScript("OnUpdate", function(self)
         local left = (self.endAt or 0) - GetTime()
         if left > 0 then
-            local n = math.ceil(left)
-            self.num:SetText(n)
-            if n <= 3 then self.num:SetTextColor(1, 0.3, 0.3) else self.num:SetTextColor(1, 0.82, 0) end
             self:SetAlpha(1)
-        elseif left > -2 then
-            self.label:SetText("")
-            self.num:SetText("PULL!")
-            self.num:SetTextColor(0.25, 1, 0.25)
-            self:SetAlpha(math.min(1, (left + 2)))
+        elseif left > -1 then
+            self:SetAlpha(left + 1)
         else
             self:Hide()
         end
@@ -905,14 +950,12 @@ function M:CountdownFrame()
     return f
 end
 
-function M:StartCountdown(seconds, by)
+function M:StartCountdown(seconds)
     if self:Settings().countdownLogo == false then return end
     seconds = ns.Clean(seconds)
     if type(seconds) ~= "number" or seconds <= 0 then return end
     local f = self:CountdownFrame()
     f.endAt = GetTime() + seconds
-    local who = by and ns.Clean(by)
-    f.label:SetText(who and ("Pull - " .. ns.Short(ns.FullName(who) or who)) or "Pull")
     f:SetAlpha(1)
     f:Show()
 end
@@ -946,7 +989,9 @@ function M:OnReadyCheck(initiator, timeLeft)
         end
     end)
     self:Publish()
-    if self:Settings().raidCheckAuto then self:Open() else self:Refresh() end
+    -- Pops up right away, unless the Ready Check tab is already open.
+    local tabOpen = self.page and self.page.view and self.page.view:IsVisible()
+    if self:Settings().raidCheckAuto and not tabOpen then self:Open() else self:Refresh() end
 end
 
 function M:OnEnable()
@@ -967,10 +1012,10 @@ function M:OnEnable()
     end)
     self:RegisterEvent("PLAYER_REGEN_DISABLED", function() M:HideSecure() end)
     self:RegisterEvent("START_PLAYER_COUNTDOWN", function(_, _, initiatedBy, timeRemaining)
-        ns.Try("rc-countdown", M.StartCountdown, M, timeRemaining, initiatedBy)
+        ns.Try("rc-countdown", M.StartCountdown, M, timeRemaining)
     end)
     self:RegisterEvent("CANCEL_PLAYER_COUNTDOWN", function() M:CancelCountdown() end)
-    self:RegisterEvent("PLAYER_REGEN_ENABLED", function() if M.win and M.win:IsShown() then M:PlaceSecure() end end)
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", function() M:PlaceSecure() end)
     self:RegisterEvent("UNIT_AURA", function() ns.Debounce("rc-aura", 0.5, function() M:Refresh() end) end)
     self:RegisterEvent("UPDATE_INVENTORY_DURABILITY", function() ns.Debounce("rc-publish", 20, function() M:Publish() end) end)
     self:RegisterEvent("BAG_UPDATE_DELAYED", function() ns.Debounce("rc-publish", 20, function() M:Publish() end) end)

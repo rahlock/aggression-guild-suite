@@ -7,10 +7,10 @@ Type **/agg** (or click the minimap button) to open it. There are no other comma
 The window has four tabs along the bottom:
 
 ## Ready Check
-- Opens by itself when a ready check starts, or from **Ready Check** on the Consumables tab.
+- Has its own **Ready Check** tab, and pops up by itself the moment a ready check starts.
 - One row per player: ready answer, raid buffs, consumes (flask, elixirs and must-haves in bags), food, weapon oil/stone, durability and how many things they're missing.
 - Totals count out of the raid size (10, 20 or 40), plus Battle Shout, Trueshot Aura and Totems.
-- **Start Ready Check**, **Countdown 15** and **Report Missing** buttons.
+- **Start Ready Check**, **Countdown 15** and **Report Missing** buttons. Countdowns show the AGGRESSION logo above WoW's countdown numbers.
 - Bags, weapon and durability show for members with AGGRESSION.
 
 ## Summons

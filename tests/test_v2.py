@@ -58,16 +58,16 @@ net.pump(30)
 check(not errs(a) and not errs(b), "boot without errors %s" % (errs(a) + errs(b))[:2])
 
 print("== navigation")
-check(a.eval("(function() local n = 0 for _, m in ipairs(AGGRESSION_API.moduleList) do if m.BuildPage then n = n + 1 end end return n end)()") == 6, "exactly six sections (tabs) are loaded")
+check(a.eval("(function() local n = 0 for _, m in ipairs(AGGRESSION_API.moduleList) do if m.BuildPage then n = n + 1 end end return n end)()") == 7, "exactly seven sections (tabs) are loaded")
 check(a.eval("AGGRESSION_API.modules.dashboard") is None and a.eval("AGGRESSION_API.modules.settings") is None, "no Command Center / Settings page")
 a.run('SlashCmdList.AGGRESSION("")')
 check(a.eval("AGGRESSION_API.UI.main:IsShown()") is True, "/agg opens the window")
 check(a.eval("AGGRESSION_API.UI.current") == "members", "opens straight into Members")
-check(a.eval("#AGGRESSION_API.UI.main.tabs") == 6, "six bottom tabs")
-names = [a.eval("AGGRESSION_API.UI.main.tabs[%d]:GetText()" % i) for i in range(1, 7)]
-check(names == ["Members", "Professions", "Crafting Market", "Attuned", "Consumables", "Summons"], "tab labels %s" % names)
-for i, key in enumerate(["professions", "market", "attunements", "consumes", "summons", "members"], 1):
-    idx = [2, 3, 4, 5, 6, 1][i - 1]
+check(a.eval("#AGGRESSION_API.UI.main.tabs") == 7, "seven bottom tabs")
+names = [a.eval("AGGRESSION_API.UI.main.tabs[%d]:GetText()" % i) for i in range(1, 8)]
+check(names == ["Members", "Professions", "Crafting Market", "Attuned", "Consumables", "Ready Check", "Summons"], "tab labels %s" % names)
+for i, key in enumerate(["professions", "market", "attunements", "consumes", "raidcheck", "summons", "members"], 1):
+    idx = [2, 3, 4, 5, 6, 7, 1][i - 1]
     a.run("local t = AGGRESSION_API.UI.main.tabs[%d] t:GetScript('OnClick')(t)" % idx)
     check(a.eval("AGGRESSION_API.UI.current") == key and a.eval("AGGRESSION_API.modules['%s'].page:IsShown()" % key) is True,
           "tab %d shows %s" % (idx, key))

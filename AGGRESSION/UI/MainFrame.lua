@@ -11,6 +11,7 @@ UI.TABS = {
     { key = "market", text = "Crafting Market" },
     { key = "attunements", text = "Attuned" },
     { key = "consumes", text = "Consumables" },
+    { key = "raidcheck", text = "Ready Check" },
     { key = "summons", text = "Summons" },
 }
 

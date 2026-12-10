@@ -1,7 +1,7 @@
 # Changelog
 
 ## 2.4.1
-- **Ready Check, Weapon column:** an oil or stone and an imbue (spellstone, firestone or poison) stack, so they are now two separate requirements. Each item a player carries is shown: bright when it is on the weapon (or held), shaded when it is only in bags. AGGRESSION reads which enhancement is on from the weapon itself.
+- **Ready Check, Weapon column:** an oil or stone and an imbue (spellstone, firestone or poison) stack, so they are now two separate requirements. Spellstones and firestones are applied to the weapon like oils. Each item a player carries is shown: bright when it is applied, shaded when it is only in bags. AGGRESSION reads which enhancements are on from the weapon itself.
 - Everything that is in bags but not used yet is shaded (grey) in the Ready Check; things in use are bright.
 
 ## 2.4.0

@@ -83,7 +83,8 @@ GROUPS = [
     ("imbue", "Spellstone / firestone / poison", "weapon", "weapon", ["Major Spellstone", "Greater Spellstone", "Spellstone", "Major Firestone", "Greater Firestone", "Firestone", "Instant Poison VI", "Deadly Poison V", "Deadly Poison IV", "Crippling Poison II", "Mind-numbing Poison III", "Wound Poison IV", "Scroll of Imbue Greater Flame", "Scroll of Imbue Greater Frost", "Scroll of Imbue Precision"]),
 ]
 
-# Spellstones and firestones are held in the off-hand in WoW Forever's item data ("Armor").
+# Spellstones and firestones: applied to the weapon in WoW Forever; listed as off-hand "Armor"
+# in its item data, so holding one is also accepted.
 HELD_STONES = ["Major Spellstone", "Greater Spellstone", "Spellstone", "Major Firestone", "Greater Firestone", "Firestone"]
 
 

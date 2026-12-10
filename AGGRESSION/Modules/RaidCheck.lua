@@ -296,8 +296,9 @@ function M:BuildMine()
     end
     rec.dur, rec.durLow = M.Durability()
     -- Which weapon enhancements are applied right now, item by item: read from the
-    -- weapon tooltips (a temporary enhancement shows as e.g. "Brilliant Wizard Oil (29 min)"),
-    -- a spellstone / firestone held in the off-hand, or a buff with the item's spell name.
+    -- weapon tooltips (a temporary enhancement shows as e.g. "Brilliant Wizard Oil (29 min)";
+    -- in WoW Forever spellstones and firestones are applied to the weapon the same way),
+    -- or a buff with the item's spell name. A stone held in the off-hand (older rules) also counts.
     rec.applied = M.AppliedWeaponItems()
     local hasMH, _, hasOH = P:WeaponEnchants()
     local any = hasMH or hasOH or next(rec.applied) ~= nil
@@ -745,7 +746,7 @@ function M:BuildView(f, embedded)
     label("Raid buffs", X_BUFFS, nil, nil, "Raid buffs", { "Bright: they have it.", "Red: missing, and someone in your group can give it.", "Grey: not on them, but nobody in your group can give it (or can't be read right now)." })
     label("Consumes", X_CONS, nil, nil, "Consumes", { "Their spec's must-haves: flask, elixirs, potions and more.", "Any item that does the same job counts (e.g. Mongoose or Greater Agility).", "Bright with a green number: active now. Number: how many in bags. Red: missing.", "Players without AGGRESSION: the flask and elixirs they have on." })
     label("Food", X_FOOD, nil, nil, "Food", { "Any food buff counts (Well Fed from any raid food).", "Bright: buff on. Number: food in bags." })
-    label("Weapon", X_WEP, nil, nil, "Weapon", { "Oil or stone, and an imbue (spellstone, firestone or poison): the two stack.", "Each item they carry is shown: bright when it's on the weapon (or held), shaded when it's only in bags.", "Only for members with AGGRESSION (WoW doesn't show other players' weapon enhancements)." })
+    label("Weapon", X_WEP, nil, nil, "Weapon", { "Oil or stone, and an imbue (spellstone, firestone or poison): the two stack.", "Each item they carry is shown: bright when it's applied to the weapon, shaded when it's only in bags.", "Only for members with AGGRESSION (WoW doesn't show other players' weapon enhancements)." })
     label("Durability", X_DUR, DUR_W, "CENTER", "Durability", { "Average durability of their equipped armor and weapons.", "Only for members with AGGRESSION." })
     label("Missing", X_MISS, MISS_W, "CENTER", "Missing", { "How many things they're missing: raid buffs someone in the group can give, a flask and a food buff.", "Report Missing lists them in chat." })
     f.hbuff = {}   -- no icon row under the column names

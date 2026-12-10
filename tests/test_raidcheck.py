@@ -152,8 +152,8 @@ a.run("""C_TooltipInfo = { GetInventoryItem = function(u, slot) if slot == 16 th
 function GetWeaponEnchantInfo() return true, 1000, 1, 0, false, 0 end""")
 check(wstate() == {"weapon": "active", "imbue": "ready"}, "oil applied: oil bright, spellstone still shaded %s" % wstate())
 check(a.eval(alphaF + ".wep[1]:GetAlpha()") == 1 and a.eval(alphaF + ".wep[2]:GetAlpha()") < 1, "bright oil icon, shaded spellstone icon")
-a.run("function GetInventoryItemID(u, slot) if slot == 17 then return 13603 end end")
-check(wstate() == {"weapon": "active", "imbue": "active"}, "spellstone held too: both bright %s" % wstate())
+a.run("""C_TooltipInfo = { GetInventoryItem = function(u, slot) if slot == 16 then return { lines = { { leftText = "Staff" }, { leftText = "Wizard Oil (29 min)" }, { leftText = "Major Spellstone (60 min)" } } } end end }""")
+check(wstate() == {"weapon": "active", "imbue": "active"}, "spellstone applied to the weapon too: both bright %s" % wstate())
 a.run("C_TooltipInfo = nil function GetWeaponEnchantInfo() return false, 0, 0, 0, false, 0 end function GetInventoryItemID() return nil end")
 a.run("C_Item.GetItemCount = function() return 0 end")
 

@@ -253,13 +253,8 @@ function M:ScanTradeSkill()
     end
     if not profKey or #recipes == 0 then return nil end
     table.sort(recipes)
-    local rec, changed = self:Publish(profKey, { skill = skill, max = max, recipes = recipes, scanned = U.Now(), auto = true })
-    -- Say it once per profession per session, not on every skill point or craft.
-    M.announced = M.announced or {}
-    if changed and not M.announced[profKey] then
-        M.announced[profKey] = true
-        ns.Print(string.format("Updated your %s: skill %s, %d recipes shared with the guild.", D.PROF_BY_KEY[profKey].name, tostring(skill or "?"), #recipes))
-    end
+    -- Shared quietly: no chat message.
+    local rec = self:Publish(profKey, { skill = skill, max = max, recipes = recipes, scanned = U.Now(), auto = true })
     return rec
 end
 

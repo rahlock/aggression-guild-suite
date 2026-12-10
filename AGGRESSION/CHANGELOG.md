@@ -1,7 +1,7 @@
 # Changelog
 
 ## 2.4.2
-- Fixed: "Updated your <profession>... shared with the guild" was printed, and your recipes re-sent to the guild, every time a profession window updated (every craft). Now it only happens when your skill or recipes really change, and the message shows once per profession per session.
+- Fixed: "Updated your <profession>... shared with the guild" was printed, and your recipes re-sent to the guild, every time a profession window updated (every craft). Now it only happens when your skill or recipes really change, and the "Updated your…" chat message is gone entirely.
 
 ## 2.4.1
 - **Ready Check, Weapon column:** an oil or stone and an imbue (spellstone, firestone or poison) stack, so they are now two separate requirements. Spellstones and firestones are applied to the weapon like oils. Each item a player carries is shown: bright when it is applied, shaded when it is only in bags. AGGRESSION reads which enhancements are on from the weapon itself.

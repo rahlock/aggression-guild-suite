@@ -202,7 +202,8 @@ for c in (a, b):
     c.advance(20)
 net.pump(20)
 # crafting / reopening the window again and again: no more chat lines or guild updates
-said = len([l for l in a.chat() if "Updated your" in l])
+check(not [l for l in a.chat() if "Updated your" in l], "scanning a profession prints nothing in chat")
+said = 0
 a.drain_outbox()
 for _ in range(5):
     a.fire("TRADE_SKILL_LIST_UPDATE"); a.advance(5)

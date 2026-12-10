@@ -155,7 +155,7 @@ check(b.eval("%s.avail:IsShown()" % SP) is False, "non-warlocks do not get the '
 b.run(SP + '.dest:SetValue("")')
 b.run("AGGRESSION_API.modules.summons:DoRequest(%s)" % SP)
 check(b.eval("AGGRESSION_API.modules.summons:MyRequest()") is None, "empty destination is refused")
-check("type 123 in guild chat" in b.eval(SP + ".mine:GetText()"), "one-line hint for members")
+check("type 123 in guild, party or raid chat" in b.eval(SP + ".mine:GetText()"), "one-line hint for members")
 check(b.eval("#AGGRESSION_API.modules.summons:Places()") >= 7, "quick-pick list of places")
 
 print("== summons from guild chat (123 / agg)")
@@ -183,6 +183,13 @@ gsay("123!", "Charlie-Smith"); net.pump(4)
 check(b.eval("AGGRESSION_API.modules.summons:ActiveFor('Charlie Smith') ~= nil"), "'123' does")
 gsay("123", "Delta-Smith"); net.pump(4)
 check(b.eval("AGGRESSION_API.modules.summons:ActiveFor('Delta Smith') ~= nil"), "a new 123 after a finished summon asks again")
+# party chat from someone in my group who isn't in the guild
+a.run("""AGGRESSION_API.Guild.group = { ["Krb Shot"] = { name = "Krb Shot", unit = "party1", class = "HUNTER" } }""")
+a.fire("CHAT_MSG_PARTY", "123", "Krb-Shot"); a.advance(1)
+check(a.eval("AGGRESSION_API.modules.summons:ActiveFor('Krb Shot') ~= nil"), "123 in party chat works, even for someone outside the guild")
+a.fire("CHAT_MSG_RAID", "123", "Alpha-Smith"); a.advance(1)
+check(a.eval("AGGRESSION_API.modules.summons:ActiveFor('Alpha Smith') ~= nil"), "123 in raid chat works")
+a.run("AGGRESSION_API.Guild.group = {}")
 for txt in ("1234", "agg", "agg is the best", "who needs 123", "aggro"):
     check(not a.eval("AGGRESSION_API.modules.summons.IsChatRequest(%r)" % txt), "'%s' is not a request" % txt)
 for x in (a, b):

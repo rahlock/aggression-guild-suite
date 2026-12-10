@@ -1,7 +1,7 @@
 -- AGGRESSION :: Modules/Summons.lua
 -- Simple summon board: members ask for a summon, warlocks accept and complete it.
 -- Requests sync to every guild member running AGGRESSION.
--- Anyone in the guild can also ask by typing "123" in guild chat, with or
+-- Anyone can also ask by typing "123" in guild, party or raid chat, with or
 -- without AGGRESSION: every AGGRESSION member who sees the message adds the request to
 -- their own board (all with the same id, so it appears once).
 local _, ns = ...
@@ -204,7 +204,7 @@ function M:SummonClick(id)
 end
 
 ---------------------------------------------------------------------------
--- Guild chat: "123" on its own asks for a summon.
+-- Chat: "123" on its own in guild, party or raid chat asks for a summon.
 ---------------------------------------------------------------------------
 function M.IsChatRequest(text)
     if type(text) ~= "string" or ns.IsSecret(text) then return false end
@@ -219,8 +219,9 @@ end
 function M:FromChat(sender)
     local name = ns.FullName(sender)
     if not name or name == "" or self:ActiveFor(name) then return end
-    local m = ns.Guild:Get(name)
-    if not m then return end   -- only guild members
+    -- guild members, or anyone in my party / raid
+    local m = ns.Guild:Get(name) or (ns.Guild.group and ns.Guild.group[name])
+    if not m then return end
     local now = U.Now()
     local rec = {
         id = "chat" .. U.Base36(U.Hash(name)), chat = true,
@@ -230,7 +231,7 @@ function M:FromChat(sender)
     -- so it is stored without broadcasting it.
     if not Sync:Put("summon", rec, true) then return end
     if M:IsWarlock() and not ns.IsMe(name) and UnitLevel("player") >= 20 then
-        ns.Notify("summon", "Summon request", ns.Short(name) .. " asked for a summon in guild chat",
+        ns.Notify("summon", "Summon request", ns.Short(name) .. " typed 123 for a summon",
             { icon = "Interface\\Icons\\Spell_Shadow_Twilight", onClick = function() UI:Open("summons") end })
     end
 end
@@ -252,9 +253,12 @@ function M:OnEnable()
     self:RegisterEvent("PLAYER_REGEN_DISABLED", function() M:HideOverlays() end)
     self:RegisterEvent("PLAYER_REGEN_ENABLED", function() M:PlaceOverlays() end)
     ns.On(self, "GROUP_UPDATED", function() M:Refresh() end)
-    self:RegisterEvent("CHAT_MSG_GUILD", function(_, _, text, sender)
-        if M.IsChatRequest(text) then ns.Try("summon-chat", M.FromChat, M, sender) end
-    end)
+    -- "123" in guild, party or raid chat
+    for _, ev in ipairs({ "CHAT_MSG_GUILD", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER" }) do
+        self:RegisterEvent(ev, function(_, _, text, sender)
+            if M.IsChatRequest(text) then ns.Try("summon-chat", M.FromChat, M, sender) end
+        end)
+    end
     self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, _, unit, _, spellID)
         if unit ~= "player" or ns.IsSecret(spellID) then return end
         if spellID == ns.Data.SPELL_RITUAL_OF_SUMMONING then
@@ -402,7 +406,7 @@ function M:BuildPage(page)
             local lines = { { "Where they are", M:LocationOf(r) or "Unknown" },
                 { "Going to", (r.dest and r.dest ~= "") and r.dest or "Not said" }, { "Asked", U.FormatAgo(r.t) } }
             if r.claimer then lines[#lines + 1] = { "Warlock", ns.Short(r.claimer) } end
-            if r.chat then lines[#lines + 1] = "Asked by typing 123 in guild chat." end
+            if r.chat then lines[#lines + 1] = "Asked by typing 123 in chat." end
             lines[#lines + 1] = "Right-click to whisper or invite."
             return ns.Short(r.ow), lines
         end,
@@ -497,7 +501,7 @@ function M:RefreshPage(page)
             page.mine:SetText(T:Wrap("gold", waiting .. (waiting == 1 and " player needs" or " players need") .. " a summon.")
                 .. " |cffbfbfbfClick Summon to target them, cast Ritual of Summoning, then click Done.|r")
         else
-            page.mine:SetText("|cffbfbfbfNeed a summon? Pick a place and click Request Summon, or type 123 in guild chat.|r")
+            page.mine:SetText("|cffbfbfbfNeed a summon? Pick a place and click Request Summon, or type 123 in guild, party or raid chat.|r")
         end
         if not page.dest:HasFocus() and page.dest:GetValue() == "" then
             local z = self:GroupLeaderZone()

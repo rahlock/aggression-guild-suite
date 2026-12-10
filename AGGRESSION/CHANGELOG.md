@@ -14,7 +14,7 @@
   - **Start Ready Check** and **Countdown 15** buttons (raid leader or assistant), and **Report Missing**, which puts a short "who is missing what" list in your chat box
   - Bags, weapon and durability come from members with AGGRESSION; WoW Forever blocks addon messages inside instances, so these are sent before zoning in.
 - **Summons:** warlocks click **Summon** next to a player: it takes the request, invites them if they aren't in your group, and targets them so you can cast Ritual of Summoning yourself. Click **Done** when they arrive.
-  - Guild chat summons now only answer to `123` (not `agg`).
+  - Typing `123` in guild, party or raid chat asks for a summon (`agg` no longer does).
 
 ## 2.2.0
 - **Consumables** now count what you have: the Quantity column is now **Have**, counting your bags and your bank (red at 0, green once you have some). How many to bring is up to you.

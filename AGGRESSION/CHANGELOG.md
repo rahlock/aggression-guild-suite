@@ -8,6 +8,7 @@
   - **Food**: food buff on, plus their food in bags
   - **Weapon**: oil / stone applied, plus how many in bags
   - **Durability** and **Missing** (how many things they're missing)
+  - Raid buffs are recognised in any game language (matched through the game's own spell names)
   - Totals (Ready, Buffs, Flasks, Food, Consumes) count out of the raid size (10, 20 or 40) in a raid, and a line shows Battle Shout, Trueshot Aura and Totems with how many classes can give them
   - The Battle Shout / Trueshot Aura / Totems line uses class colours
   - Countdowns show a see-through AGGRESSION logo behind WoW's big countdown numbers from 10 seconds (Options can turn it off)

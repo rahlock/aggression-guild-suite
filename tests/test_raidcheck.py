@@ -53,6 +53,15 @@ __auras = {
 a.fire("GROUP_ROSTER_UPDATE"); a.advance(1)
 check(a.eval("AGGRESSION_API.Guild.group['Delta Smith'] ~= nil"), "raid scanned")
 
+print("== other languages: buffs matched through the game's own spell names")
+a.run("""C_Spell.GetSpellName = function(id) if id == 1243 then return "Machtwort: Seelenstärke" end return "Spell" .. id end""")
+a.run("__auras.raid4 = { 'Machtwort: Seelenstärke' }")
+a.fire("READY_CHECK", "Alpha-Smith", 30)
+deltaRow = "(function() for _, r in ipairs(%s.rows) do if r.name == 'Delta Smith' then return r end end end)()" % RC
+check(a.eval("#" + deltaRow + ".missing") == 0, "German Fortitude counts as Fortitude")
+a.run("__auras.raid4 = {} C_Spell.GetSpellName = function(id) return 'Spell' .. id end")
+a.fire("READY_CHECK_FINISHED")
+
 print("== Bravo publishes bags and durability")
 b.run("""AGGRESSION_API.char.consumeSel = { class = 'WARRIOR', role = 'FURY' }
 C_Item.GetItemCount = function(id) if id == 13452 then return 6 end if id == 20452 then return 10 end return 0 end""")

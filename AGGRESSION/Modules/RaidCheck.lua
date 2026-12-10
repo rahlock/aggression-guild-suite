@@ -30,21 +30,44 @@ Sync:DefineStore("rcheck", { scope = "guild", maxAge = 14 * 86400,
 ---------------------------------------------------------------------------
 M.BUFFS = {
     { key = "fort", name = "Fortitude", class = "PRIEST", icon = "Spell_Holy_WordFortitude",
-      names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
+      ids = { 1243, 21562 }, names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
     { key = "motw", name = "Mark of the Wild", class = "DRUID", icon = "Spell_Nature_Regeneration",
-      names = { "Mark of the Wild", "Gift of the Wild" } },
+      ids = { 1126, 21849 }, names = { "Mark of the Wild", "Gift of the Wild" } },
     { key = "int", name = "Arcane Intellect", class = "MAGE", icon = "Spell_Holy_MagicalSentry",
-      names = { "Arcane Intellect", "Arcane Brilliance" } },
+      ids = { 1459, 23028 }, names = { "Arcane Intellect", "Arcane Brilliance" } },
     { key = "spirit", name = "Divine Spirit", class = "PRIEST", icon = "Spell_Holy_DivineSpirit", optional = true,
-      names = { "Divine Spirit", "Prayer of Spirit" } },
+      ids = { 14752, 27681 }, names = { "Divine Spirit", "Prayer of Spirit" } },
     { key = "shadow", name = "Shadow Protection", class = "PRIEST", icon = "Spell_Shadow_AntiShadow", optional = true,
-      names = { "Shadow Protection", "Prayer of Shadow Protection" } },
+      ids = { 976, 27683 }, names = { "Shadow Protection", "Prayer of Shadow Protection" } },
     { key = "bless", name = "Paladin blessings", class = "PALADIN", icon = "Spell_Magic_MageArmor", multi = true,
+      ids = { 20217, 25898, 19740, 25782, 19742, 25894, 1038, 25895, 19977, 25890, 20911, 25899 },
       names = { "Blessing of Kings", "Greater Blessing of Kings", "Blessing of Might", "Greater Blessing of Might",
                 "Blessing of Wisdom", "Greater Blessing of Wisdom", "Blessing of Salvation", "Greater Blessing of Salvation",
                 "Blessing of Light", "Greater Blessing of Light", "Blessing of Sanctuary", "Greater Blessing of Sanctuary" } },
 }
 -- Divine Spirit (a talent) and Shadow Protection are shown but never counted as missing.
+-- Buffs are matched by name. The names come from the spell ids (checked on Wowhead), so the
+-- game gives them in the player's own language; the English names are kept as a fallback.
+-- Every rank of a buff has the same name, so the first rank's id is enough.
+M.SHOUT_IDS, M.SHOUT_NAMES = { 6673 }, { "Battle Shout" }
+M.TRUESHOT_IDS, M.TRUESHOT_NAMES = { 19506 }, { "Trueshot Aura" }
+local function NameSet(ids, english)
+    local set, complete = {}, true
+    for _, n in ipairs(english or {}) do set[n] = true end
+    for _, id in ipairs(ids or {}) do
+        local n = P.SpellName(id)
+        if n then set[n] = true else complete = false end
+    end
+    return set, complete
+end
+local nameSets = {}
+function M.BuffNames(key, ids, english)
+    local c = nameSets[key]
+    if c and c.complete then return c.set end
+    local set, complete = NameSet(ids, english)
+    nameSets[key] = { set = set, complete = complete }
+    return set
+end
 
 local READY_TEX = {
     ready = "Interface\\RaidFrame\\ReadyCheck-Ready",
@@ -245,7 +268,7 @@ function M:RowFor(m, comp)
     row.buffs, row.missing = {}, {}
     for _, b in ipairs(self.BUFFS) do
         local count, icon, which = 0, nil, nil
-        for _, n in ipairs(b.names) do
+        for n in pairs(M.BuffNames(b.key, b.ids, b.names)) do
             if names[n] then count = count + 1 icon = icon or icons[n] which = which and (which .. ", " .. n) or n end
         end
         local has = count > 0
@@ -272,8 +295,9 @@ function M:RowFor(m, comp)
     if ns.IsMe(m.name) then rec = self:BuildMine() rec.t = U.Now() end
     row.rec = rec
     row.wep = rec and rec.wep
-    row.bshout = names["Battle Shout"] and true or false
-    row.trueshot = names["Trueshot Aura"] and true or false
+    row.bshout, row.trueshot = false, false
+    for n in pairs(M.BuffNames("shout", M.SHOUT_IDS, M.SHOUT_NAMES)) do if names[n] then row.bshout = true end end
+    for n in pairs(M.BuffNames("trueshot", M.TRUESHOT_IDS, M.TRUESHOT_NAMES)) do if names[n] then row.trueshot = true end end
     row.miss = #row.missing + (row.flask and 0 or 1) + (row.food and 0 or 1) + (row.wep == 0 and 1 or 0)
     return row
 end

@@ -844,7 +844,8 @@ function M:CompositionText(comp, s)
     local parts = {}
     local function add(label, class, have)
         local n = comp[class] or 0
-        local c = n > 0 and "|cffffffff" or "|cff808080"
+        -- class colour (dimmed when nobody of that class is in the group)
+        local c = n > 0 and ("|c" .. ns.ClassHex(class)) or "|cff808080"
         local t = T:Wrap("gold", label .. ":") .. " " .. c .. n .. " " .. CLASS_WORD[class] .. (n == 1 and "" or "s") .. "|r"
         if have and n > 0 and s then t = t .. " |cffbfbfbf(" .. have .. "/" .. s.n .. ")|r" end
         parts[#parts + 1] = t
@@ -861,6 +862,63 @@ function M:Answer(ready)
     if ReadyCheckFrame and ReadyCheckFrame.Hide then pcall(ReadyCheckFrame.Hide, ReadyCheckFrame) end
     self.ready[ns.Me()] = ready and "ready" or "notready"
     self:Refresh()
+end
+
+---------------------------------------------------------------------------
+-- Countdown with the guild logo. WoW's own countdown still runs; this adds the AGGRESSION
+-- logo and a big number above it for everyone with AGGRESSION. It uses the game's
+-- countdown event, so it also works inside raids. Options can turn it off.
+---------------------------------------------------------------------------
+function M:CountdownFrame()
+    if self.cd then return self.cd end
+    local f = CreateFrame("Frame", nil, UIParent)
+    f:SetSize(200, 220)
+    f:SetPoint("TOP", UIParent, "TOP", 0, -110)
+    f:SetFrameStrata("HIGH")
+    f.logo = f:CreateTexture(nil, "ARTWORK")
+    f.logo:SetTexture(UI.MEDIA .. "Logo")
+    f.logo:SetSize(128, 128)
+    f.logo:SetPoint("TOP", 0, 0)
+    f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.label:SetPoint("TOP", f.logo, "BOTTOM", 0, 4)
+    f.num = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    pcall(f.num.SetFont, f.num, "Fonts\\FRIZQT__.TTF", 56, "THICKOUTLINE")
+    f.num:SetPoint("TOP", f.label, "BOTTOM", 0, -2)
+    f:Hide()
+    f:SetScript("OnUpdate", function(self)
+        local left = (self.endAt or 0) - GetTime()
+        if left > 0 then
+            local n = math.ceil(left)
+            self.num:SetText(n)
+            if n <= 3 then self.num:SetTextColor(1, 0.3, 0.3) else self.num:SetTextColor(1, 0.82, 0) end
+            self:SetAlpha(1)
+        elseif left > -2 then
+            self.label:SetText("")
+            self.num:SetText("PULL!")
+            self.num:SetTextColor(0.25, 1, 0.25)
+            self:SetAlpha(math.min(1, (left + 2)))
+        else
+            self:Hide()
+        end
+    end)
+    self.cd = f
+    return f
+end
+
+function M:StartCountdown(seconds, by)
+    if self:Settings().countdownLogo == false then return end
+    seconds = ns.Clean(seconds)
+    if type(seconds) ~= "number" or seconds <= 0 then return end
+    local f = self:CountdownFrame()
+    f.endAt = GetTime() + seconds
+    local who = by and ns.Clean(by)
+    f.label:SetText(who and ("Pull - " .. ns.Short(ns.FullName(who) or who)) or "Pull")
+    f:SetAlpha(1)
+    f:Show()
+end
+
+function M:CancelCountdown()
+    if self.cd then self.cd:Hide() end
 end
 
 ---------------------------------------------------------------------------
@@ -908,6 +966,10 @@ function M:OnEnable()
         M:Refresh()
     end)
     self:RegisterEvent("PLAYER_REGEN_DISABLED", function() M:HideSecure() end)
+    self:RegisterEvent("START_PLAYER_COUNTDOWN", function(_, _, initiatedBy, timeRemaining)
+        ns.Try("rc-countdown", M.StartCountdown, M, timeRemaining, initiatedBy)
+    end)
+    self:RegisterEvent("CANCEL_PLAYER_COUNTDOWN", function() M:CancelCountdown() end)
     self:RegisterEvent("PLAYER_REGEN_ENABLED", function() if M.win and M.win:IsShown() then M:PlaceSecure() end end)
     self:RegisterEvent("UNIT_AURA", function() ns.Debounce("rc-aura", 0.5, function() M:Refresh() end) end)
     self:RegisterEvent("UPDATE_INVENTORY_DURABILITY", function() ns.Debounce("rc-publish", 20, function() M:Publish() end) end)

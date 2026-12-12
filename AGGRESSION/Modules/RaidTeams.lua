@@ -53,9 +53,19 @@ function M.Matches(entry, name)
 end
 
 -- Guild members an entry refers to (exact full name first, else every first-name match).
+local resolved, resolvedAt = {}, 0
+ns.On(M, "ROSTER_UPDATED", function() resolved = {} end)
+
 function M:Resolve(entry)
+    local key = Low(entry)
+    if key == "" then return {} end
+    if GetTime() - resolvedAt > 2 then resolved, resolvedAt = {}, GetTime() end
+    if not resolved[key] then resolved[key] = self:ResolveNow(entry) end
+    return resolved[key]
+end
+
+function M:ResolveNow(entry)
     local out = {}
-    if Low(entry) == "" then return out end
     for name, m in pairs(ns.Guild.members) do
         if Low(name) == Low(entry) then return { m } end
         if M.Matches(entry, name) then out[#out + 1] = m end
@@ -398,11 +408,20 @@ ns.On(M, "STORE_CHANGED", function(_, store) if store == "teams" or store == "*"
 -- Roster editing (used by drag and drop)
 ---------------------------------------------------------------------------
 -- Where a player sits in a team: group, slot.
+-- Whether a sheet entry is this player: the same text, or a name that can only mean them.
+-- An entry that fits several members ("Rah" = Rah Lock and Rah Teacup) is nobody's yet.
+function M:EntryIs(e, name)
+    if Low(e) == Low(name) then return true end
+    if not M.Matches(e, name) then return false end
+    local r = self:Resolve(e)
+    return #r == 1 and Low(r[1].name) == Low(ns.FullName(name) or name)
+end
+
 function M:SlotOf(t, name)
     for g, key in ipairs({ "g1", "g2" }) do
         for i = 1, 5 do
             local e = t[key][i]
-            if e ~= "" and (Low(e) == Low(name) or M.Matches(e, name)) then return g, i end
+            if e ~= "" and self:EntryIs(e, name) then return g, i end
         end
     end
 end

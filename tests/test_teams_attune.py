@@ -130,29 +130,57 @@ for c in (a, p):
     c.run("for i, r in ipairs(__roster) do if r.name == 'Marco' then r.online = true end end"); c.fire("GUILD_ROSTER_UPDATE")
 net.pump(20)
 
-print("== editing")
+print("== settings")
 a.run("%s:EditDialog('t2')" % TM)
 F = "AGGRESSION_API.UI.lastForm"
-a.run(F + '.widgets.g1:SetValue("A, B, C, D, E, F")')
+a.run(F + '.widgets.name:SetValue("Team Marco")')
 a.run("%s.submit:GetScript('OnClick')(%s.submit)" % (F, F))
-check(a.eval(F + ":IsShown()") is True and "at most 5" in a.eval(F + ".error:GetText()"), "a group can't hold more than 5")
-a.run(F + '.widgets.g1:SetValue("Xenophon, Sowhatup, Hide Out, Rah, Cart Ridge") ' + F + '.widgets.name:SetValue("Team Rah Night")')
+check(a.eval(F + ":IsShown()") is True and "already uses" in a.eval(F + ".error:GetText()"), "two teams can't share a name")
+a.run(F + '.widgets.name:SetValue("Team Rah Night")')
 a.run("%s.submit:GetScript('OnClick')(%s.submit)" % (F, F))
 net.pump(10)
 check(team(m, 2, "name") == "Team Rah Night", "officer renamed a team; synced")
 check(m.eval("%s:FindByName('team rah night') ~= nil" % TM) is True, "the new name is what players type")
 check(p.eval("(%s:Save(%s:Team('t2')))" % (TM, TM)) is None, "ordinary members can't edit teams")
 
-print("== page")
+print("== page (raid-window style, drag and drop)")
 for c in (a, m, p):
     c.run('AGGRESSION_API.UI:ShowPage("teams")')
 P = TM + ".page"
-check(m.eval(P + ".cards[1].title:GetText()") == "Team Marco" and m.eval(P + ".cards[2].title:GetText()") == "Team Rah Night", "four cards")
-check("ON" in m.eval(P + ".cards[1].toggle.label:GetText()") and "OFF" in m.eval(P + ".cards[2].toggle.label:GetText()"), "ON / OFF shown")
-check("you" in m.eval(P + ".cards[1].leader:GetText()"), "leader line")
-check("Shifty" in m.eval(P + ".cards[1].names[1][1]:GetText()"), "roster names shown")
-check(m.eval(P + ".cards[1].last:GetText()") != "", "last action shown on the card (%s)" % m.eval(P + ".cards[1].last:GetText()"))
-check(p.eval(P + ".cards[1].edit:IsShown()") is False and a.eval(P + ".cards[1].edit:IsShown()") is True, "Edit only for people who may edit")
+check([m.eval(P + ".tabs.buttons[%d]:GetText()" % i) for i in range(1, 5)][1] == "Team Rah Night", "one tab per team")
+check("ON" in m.eval(P + ".tabs.buttons[1]:GetText()"), "tab shows when a team is ON")
+check("ON" in m.eval(P + ".toggle.label:GetText()"), "toggle shows ON")
+check("you" in m.eval(P + ".leader:GetText()"), "leader line")
+check(m.eval("#%s.slots" % P) == 10, "Group 1 and Group 2, five slots each")
+check(m.eval(P + ".slots[1].name:GetText()") == "Shifty Smith" and m.eval(P + ".slots[1].info:GetText()").endswith("Rogue"), "slot shows name, level and class (%s / %s)" % (m.eval(P + ".slots[1].name:GetText()"), m.eval(P + ".slots[1].info:GetText()")))
+check(m.eval(P + ".slots[3].crown:IsShown()") is True and m.eval(P + ".slots[1].crown:IsShown()") is False, "leader has the crown")
+check("not in guild" in m.eval(P + ".slots[2].info:GetText()"), "names not in the guild are flagged (Jaylen)")
+names = [m.eval("%s.list.data[%d].name" % (P, i)) for i in range(1, m.eval("#%s.list.data" % P) + 1)]
+check("Golf Smith" in names and "Rah Smith" not in names, "list = online guild members (%s)" % names)
+check(m.eval("(function() for _, r in ipairs(%s.list.data) do if r.name == 'Shifty Smith' then return r.team end end end)()" % P) == "Marco", "list shows each member's team")
+# drag Golf from the list onto Group 2 slot 5 (BT)
+m.run("%s:StartDrag('Golf Smith') %s.slots[10].IsMouseOver = function() return true end %s:EndDrag() %s.slots[10].IsMouseOver = nil" % (TM, P, TM, P))
+net.pump(6)
+check(m.eval("%s:Team('t1').g2[5]" % TM) == "Golf Smith" and a.eval("%s:Team('t1').g2[5]" % TM) == "Golf Smith", "dragging from the list fills the slot; synced")
+check(m.eval(P + ".ghost") is None and (m.eval(TM + ".ghost") is None or m.eval(TM + ".ghost:IsShown()") is False), "drag image goes away")
+# drag Shifty (G1 slot 1) onto Golf (G2 slot 5): they swap
+m.run("%s:StartDrag('Shifty', 1, 1) %s.slots[10].IsMouseOver = function() return true end %s:EndDrag() %s.slots[10].IsMouseOver = nil" % (TM, P, TM, P))
+check(m.eval("%s:Team('t1').g2[5]" % TM) == "Shifty Smith" and m.eval("%s:Team('t1').g1[1]" % TM) == "Golf Smith", "dragging onto someone swaps them")
+# drag Shifty back to the list: removed
+m.run("%s:StartDrag('Shifty Smith', 2, 5) %s.list.IsMouseOver = function() return true end %s:EndDrag() %s.list.IsMouseOver = nil" % (TM, P, TM, P))
+check(m.eval("%s:Team('t1').g2[5]" % TM) == "", "dragging a player back to the list removes them")
+# click-to-place
+m.run("%s.list.selected = { name = 'Echo Smith' } local s = %s.slots[10] s:GetScript('OnClick')(s, 'LeftButton')" % (P, P))
+check(m.eval("%s:Team('t1').g2[5]" % TM) == "Echo Smith", "click a member, then click a slot")
+m.run("%s:SetLeader('t1', 'Echo Smith')" % TM)
+check(m.eval("%s:Team('t1').leader" % TM) == "Echo Smith", "make leader")
+m.run("%s:SetLeader('t1', 'Marco Smith')" % TM)
+# a member without rights can't drag
+p.run("%s:StartDrag('Golf Smith') %s.slots[9].IsMouseOver = function() return true end %s:EndDrag()" % (TM, P, TM))
+net.pump(6)
+check(p.eval("%s:Team('t1').g2[4]" % TM) == "Greboso", "members without rights can't change the roster")
+check(p.eval(P + ".settings:IsShown()") is False and a.eval(P + ".settings:IsShown()") is True, "Team Settings only for people who may edit")
+check(m.eval(P + ".last:GetText()") != "", "last action shown (%s)" % m.eval(P + ".last:GetText()"))
 
 print("== Attune addon messages (Alpha has no Attune installed)")
 AT = "AGGRESSION_API.modules.attunements"

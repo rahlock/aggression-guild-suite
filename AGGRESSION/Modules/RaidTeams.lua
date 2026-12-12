@@ -90,8 +90,12 @@ function M:Team(id)
     local r = Sync.guildBucket and Sync:Get("teams", id)
     local t = { id = id }
     for _, k in ipairs({ "name", "leader" }) do t[k] = (r and r[k]) or d[k] or "" end
-    t.g1 = U.Copy((r and r.g1) or d.g1 or {})
-    t.g2 = U.Copy((r and r.g2) or d.g2 or {})
+    -- Five fixed slots per group ("" = empty), like the raid window.
+    for _, g in ipairs({ "g1", "g2" }) do
+        local src = (r and r[g]) or d[g] or {}
+        t[g] = {}
+        for i = 1, 5 do t[g][i] = type(src[i]) == "string" and src[i] or "" end
+    end
     t.assists = U.Copy((r and r.assists) or {})
     t.on = (r and r.on) and true or false
     t.rosterOnly = (r and r.rosterOnly) and true or false
@@ -323,116 +327,335 @@ end
 
 ns.On(M, "STORE_CHANGED", function(_, store) if store == "teams" or store == "*" then M:Refresh() end end)
 
----------------------------------------------------------------------------
--- UI: four cards with the rosters and an invite toggle each
----------------------------------------------------------------------------
-local CARD_W, CARD_H, ROW = 392, 200, 16
 
-local function NameText(entry)
-    local found = M:Resolve(entry)
-    if #found == 1 then
-        local m = found[1]
-        local s = ns.ColorName(m.name, m.class)
-        if not m.online and not ns.IsMe(m.name) then s = "|cff808080" .. ns.Short(m.name) .. "|r" end
-        return s, m.online
-    elseif #found > 1 then
-        return entry .. " |cff808080(" .. #found .. " matches)|r"
+---------------------------------------------------------------------------
+-- Roster editing (used by drag and drop)
+---------------------------------------------------------------------------
+-- Where a player sits in a team: group, slot.
+function M:SlotOf(t, name)
+    for g, key in ipairs({ "g1", "g2" }) do
+        for i = 1, 5 do
+            local e = t[key][i]
+            if e ~= "" and (Low(e) == Low(name) or M.Matches(e, name)) then return g, i end
+        end
     end
-    return "|cff808080" .. entry .. "|r"
+end
+
+-- Puts a player in group g, slot i. Moving within the team swaps with whoever was there.
+function M:Place(id, name, g, i)
+    local t = self:Team(id)
+    local og, oi = self:SlotOf(t, name)
+    -- Store the full character name when it is clear who is meant.
+    local found = self:Resolve(name)
+    name = (#found == 1 and found[1].name) or ns.FullName(name) or name
+    local key = g == 2 and "g2" or "g1"
+    if not og then og, oi = self:SlotOf(t, name) end
+    local occupant = t[key][i]
+    if og then t[og == 2 and "g2" or "g1"][oi] = occupant or "" end
+    t[key][i] = name
+    return self:Save(t)
+end
+
+function M:Remove(id, g, i)
+    local t = self:Team(id)
+    t[g == 2 and "g2" or "g1"][i] = ""
+    return self:Save(t)
+end
+
+function M:SetLeader(id, name)
+    local t = self:Team(id)
+    t.leader = ns.FullName(name) or name
+    return self:Save(t)
+end
+
+-- Short team names a member is on ("Marco", "Rah").
+function M:TeamsOf(name)
+    local out = {}
+    for _, t in ipairs(self:Teams()) do
+        if self:SlotOf(t, name) then out[#out + 1] = (t.name:gsub("^[Tt]eam%s+", "")) end
+    end
+    return table.concat(out, ", ")
+end
+
+---------------------------------------------------------------------------
+-- UI, laid out like the raid window: team tabs, Group 1 / Group 2 with five slots each,
+-- and the guild list on the right to drag players from.
+---------------------------------------------------------------------------
+local SLOT_W, SLOT_H = 236, 26
+local LIST_W = 268
+local CROWN = "Interface\\GroupFrame\\UI-Group-LeaderIcon"
+
+local function MemberInfo(entry)
+    if entry == "" then return nil end
+    local found = M:Resolve(entry)
+    if #found == 1 then return found[1], 1 end
+    return nil, #found
+end
+
+local function ClassName(class)
+    local names = LOCALIZED_CLASS_NAMES_MALE
+    return class and ((names and names[class]) or (class:sub(1, 1) .. class:sub(2):lower())) or ""
 end
 
 local function LeaderStatus(t)
     local found = M:Resolve(t.leader)
     if #found == 0 then return "|cffff8040not found in the guild|r" end
-    for _, m in ipairs(found) do
-        if ns.IsMe(m.name) then return "|cff20ff20you|r" end
-    end
+    for _, m in ipairs(found) do if ns.IsMe(m.name) then return "|cff20ff20you|r" end end
     for _, m in ipairs(found) do
         if m.online and ns.Comm:HasAddon(m.name) then return "|cff20ff20online with AGGRESSION|r" end
     end
-    for _, m in ipairs(found) do
-        if m.online then return "|cffffd100online, no AGGRESSION|r" end
-    end
+    for _, m in ipairs(found) do if m.online then return "|cffffd100online, no AGGRESSION|r" end end
     return "|cff808080offline|r"
 end
 
-local function BuildCard(page, i)
-    local c = UI:Inset(page, 0.5)
-    c:SetSize(CARD_W, CARD_H)
-    local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
-    c:SetPoint("TOPLEFT", col * (CARD_W + 8), -row * (CARD_H + 8))
-    c.title = UI:Text(c, "", "normal")
-    c.title:SetPoint("TOPLEFT", 10, -10)
-    c.toggle = UI:Check(c, "Invites OFF", false, function(_, v)
-        local ok, err = M:SetOn(c.id, v)
-        if not ok then ns.Print(err or "Could not change this team.") end
-        M:RefreshPage(page)
+-- Drag ghost following the cursor.
+local function Ghost()
+    if M.ghost then return M.ghost end
+    local g = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    T:ApplyInset(g, 0.9)
+    g:SetSize(150, 22)
+    g:SetFrameStrata("TOOLTIP")
+    g.text = UI:Text(g, "", "smallHighlight")
+    g.text:SetPoint("CENTER")
+    g:SetScript("OnUpdate", function(self)
+        local x, y = GetCursorPosition()
+        local sc = UIParent:GetEffectiveScale()
+        self:ClearAllPoints()
+        self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / sc + 70, y / sc - 4)
     end)
-    c.toggle:SetPoint("TOPRIGHT", -84, -5)
-    UI:Tooltip(c.toggle, function()
-        return "Auto-invite", { "When ON, a guild member who types the team name in guild chat gets a raid invite from the team leader.",
-            "Only the team leader, its assistants, officers and raid leads can change this." }
-    end)
-    c.leader = UI:Text(c, "", "smallHighlight")
-    c.leader:SetPoint("TOPLEFT", 10, -32)
-    c.leader:SetPoint("RIGHT", -10, 0)
-    c.heads, c.names = {}, {}
-    for g = 1, 2 do
-        local x = 12 + (g - 1) * 188
-        local h = UI:Text(c, "Grp " .. g, "small")
-        h:SetPoint("TOPLEFT", x, -54)
-        c.heads[g] = h
-        c.names[g] = {}
-        for r = 1, 5 do
-            local fs = UI:Text(c, "", "smallHighlight")
-            fs:SetPoint("TOPLEFT", x + 4, -54 - r * ROW)
-            fs:SetWidth(176)
-            c.names[g][r] = fs
+    g:Hide()
+    M.ghost = g
+    return g
+end
+
+function M:StartDrag(name, fromG, fromI)
+    local page = self.page
+    if not page or not self:CanManage(self:Team(page.team)) or not name or name == "" then return end
+    self.drag = { name = name, g = fromG, i = fromI }
+    local g = Ghost()
+    local m = MemberInfo(name)
+    g.text:SetText(m and ns.ColorName(m.name, m.class) or name)
+    g:Show()
+end
+
+-- Drop: on a slot = place there; back on the list (from a slot) = remove from the team.
+function M:EndDrag()
+    local d = self.drag
+    self.drag = nil
+    if self.ghost then self.ghost:Hide() end
+    local page = self.page
+    if not d or not page then return end
+    for _, slot in ipairs(page.slots) do
+        if slot:IsMouseOver() then
+            if not (slot.g == d.g and slot.i == d.i) then self:Place(page.team, d.name, slot.g, slot.i) end
+            return self:RefreshPage(page)
         end
     end
-    c.last = UI:Text(c, "", "disable")
-    c.last:SetPoint("BOTTOMLEFT", 10, 10)
-    c.last:SetPoint("RIGHT", -80, 0)
-    c.edit = UI:Button(c, "Edit", 64, 20, function() M:EditDialog(c.id) end)
-    c.edit:SetPoint("BOTTOMRIGHT", -8, 6)
-    return c
+    if d.g and page.list:IsMouseOver() then
+        self:Remove(page.team, d.g, d.i)
+        self:RefreshPage(page)
+    end
+end
+
+local function SlotMenu(page, slot)
+    local t = M:Team(page.team)
+    local e = t[slot.g == 2 and "g2" or "g1"][slot.i]
+    if e == "" then return end
+    local m = MemberInfo(e)
+    local items = { { text = m and ns.Short(m.name) or e, isTitle = true } }
+    if M:CanManage(t) then
+        if not M.Matches(t.leader, e) then
+            items[#items + 1] = { text = "Make raid leader", func = function() M:SetLeader(page.team, m and m.name or e) M:RefreshPage(page) end }
+        end
+        items[#items + 1] = { text = "Remove from team", func = function() M:Remove(page.team, slot.g, slot.i) M:RefreshPage(page) end }
+    end
+    if m and m.online and not ns.IsMe(m.name) then
+        items[#items + 1] = { text = "Invite to group", func = function() ns.Invite(m.name) end }
+        items[#items + 1] = { text = "Whisper", func = function() ns.Whisper(m.name) end }
+    end
+    UI:Menu("cursor", items)
+end
+
+local function BuildSlot(page, box, g, i)
+    local b = CreateFrame("Button", nil, box)
+    b:SetSize(SLOT_W, SLOT_H)
+    b:SetPoint("TOPLEFT", 6, -22 - (i - 1) * (SLOT_H + 2))
+    b.g, b.i = g, i
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    b.bg:SetTexture(T.WHITE)
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    b.crown = b:CreateTexture(nil, "OVERLAY")
+    b.crown:SetTexture(CROWN)
+    b.crown:SetSize(14, 14)
+    b.crown:SetPoint("LEFT", 4, 0)
+    b.name = UI:Text(b, "", "highlight")
+    b.name:SetPoint("LEFT", 22, 0)
+    b.name:SetWidth(130)
+    b.info = UI:Text(b, "", "smallHighlight", nil, "RIGHT")
+    b.info:SetPoint("RIGHT", -6, 0)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function(self) if self.entry ~= "" then M:StartDrag(self.entry, self.g, self.i) end end)
+    b:SetScript("OnDragStop", function() M:EndDrag() end)
+    b:SetScript("OnClick", function(self, btn)
+        if btn == "RightButton" then return SlotMenu(page, self) end
+        -- Click-to-place: pick a member in the list, then click a slot.
+        local sel = page.list.selected
+        if sel and M:CanManage(M:Team(page.team)) then
+            M:Place(page.team, sel.name, self.g, self.i)
+            page.list.selected = nil
+            M:RefreshPage(page)
+        end
+    end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if self.entry == "" then
+            GameTooltip:SetText("Empty slot", 1, 0.82, 0)
+            GameTooltip:AddLine("Drag a member here from the list on the right.", 1, 1, 1, true)
+        else
+            local m, n = MemberInfo(self.entry)
+            GameTooltip:SetText(m and ns.Short(m.name) or self.entry, 1, 0.82, 0)
+            if m then GameTooltip:AddLine((m.online or ns.IsMe(m.name)) and "Online" or "Offline", 1, 1, 1)
+            elseif n and n > 1 then GameTooltip:AddLine(n .. " guild members are called " .. self.entry .. ". Drag the right one in from the list.", 1, 0.5, 0.25, true)
+            else GameTooltip:AddLine("Not found in the guild.", 1, 0.5, 0.25, true) end
+            GameTooltip:AddLine("Drag to move. Right-click for options.", 0.6, 0.6, 0.6, true)
+        end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
+local function GroupBox(page, g, x)
+    local box = UI:Inset(page, 0.55)
+    box:SetSize(SLOT_W + 12, 5 * (SLOT_H + 2) + 26)
+    box:SetPoint("TOPLEFT", x, -66)
+    local h = UI:Text(box, "Group " .. g, "normal")
+    h:SetPoint("TOPLEFT", 8, -6)
+    for i = 1, 5 do page.slots[#page.slots + 1] = BuildSlot(page, box, g, i) end
+    return box
 end
 
 function M:BuildPage(page)
-    page.cards = {}
-    for i = 1, #self.DEFAULTS do page.cards[i] = BuildCard(page, i) end
-    page.hint = UI:Wrap(page, "", "smallHighlight")
-    page.hint:SetPoint("BOTTOMLEFT", 2, 4)
-    page.hint:SetPoint("RIGHT", 0, 0)
+    page.slots = {}
+    page.team = page.team or "t1"
+    local tabs = {}
+    for _, d in ipairs(self.DEFAULTS) do tabs[#tabs + 1] = { key = d.id, text = d.name, width = 120 } end
+    page.tabs = UI:SubTabs(page, tabs, function(key) page.team = key M:RefreshPage(page) end)
+    page.tabs:SetPoint("TOPLEFT", 0, -2)
+
+    page.leader = UI:Text(page, "", "smallHighlight")
+    page.leader:SetPoint("TOPLEFT", 4, -40)
+    page.leader:SetWidth(320)
+    page.toggle = UI:Check(page, "Invites OFF", false, function(_, v)
+        local ok, err = M:SetOn(page.team, v)
+        if not ok then ns.Print(err or "Could not change this team.") end
+        M:RefreshPage(page)
+    end)
+    page.toggle:SetPoint("TOPLEFT", 330, -34)
+    UI:Tooltip(page.toggle, "Auto-invite", { "When ON, a guild member who types this team's name in guild chat gets a raid invite from the team leader.",
+        "The team leader, its assistants, officers and raid leads can change this." })
+
+    GroupBox(page, 1, 0)
+    GroupBox(page, 2, SLOT_W + 20)
+
+    page.last = UI:Text(page, "", "disable")
+    page.last:SetPoint("TOPLEFT", 4, -66 - 5 * (SLOT_H + 2) - 36)
+    page.last:SetWidth(2 * SLOT_W + 20)
+    page.help = UI:Wrap(page, "", "smallHighlight")
+    page.help:SetPoint("TOPLEFT", page.last, "BOTTOMLEFT", 0, -8)
+    page.help:SetWidth(2 * SLOT_W + 20)
+    page.settings = UI:Button(page, "Team Settings", 120, 22, function() M:EditDialog(page.team) end)
+    page.settings:SetPoint("BOTTOMLEFT", 0, 2)
+
+    -- Guild list
+    page.search = UI:SearchBox(page, LIST_W - 96, function() M:RefreshPage(page) end, "Search")
+    page.search:SetPoint("TOPRIGHT", -88, -2)
+    page.online = UI:Check(page, "Online", true, function() M:RefreshPage(page) end)
+    page.online:SetPoint("TOPRIGHT", -54, 0)
+    page.list = UI:Table(page, {
+        { key = "name", title = "Name", flex = 1, render = function(r)
+            return r.online and ns.ColorName(r.name, r.class) or ("|cff808080" .. ns.Short(r.name) .. "|r")
+        end },
+        { key = "level", title = "Lvl", width = 30, align = "CENTER", render = function(r) return r.level and r.level > 0 and r.level or "", "muted" end },
+        { key = "team", title = "Team", width = 70, render = function(r) return r.team, "gold" end },
+    }, { defaultSort = "name", selectable = true, rowHeight = 18,
+        emptyText = "Nobody matches.",
+        tooltip = function(r) return ns.Short(r.name), { r.team ~= "" and ("On team: " .. r.team) or "Not on a team yet.",
+            "|cff808080Drag into a group, or click then click a slot.|r" } end })
+    page.list:SetPoint("TOPRIGHT", 0, -30)
+    page.list:SetPoint("BOTTOMRIGHT", 0, 0)
+    page.list:SetWidth(LIST_W)
+    -- Rows can be dragged into the groups.
+    local layout = page.list.Layout
+    function page.list:Layout()
+        layout(self)
+        for _, r in ipairs(self.rows) do
+            if not r.dragReady then
+                r.dragReady = true
+                r:RegisterForDrag("LeftButton")
+                r:SetScript("OnDragStart", function(row) if row.data then M:StartDrag(row.data.name) end end)
+                r:SetScript("OnDragStop", function() M:EndDrag() end)
+            end
+        end
+    end
+    page.tabs:Select(page.team)
+end
+
+function M:ListRows(page)
+    local rows, q, onlineOnly = {}, U.Lower(page.search:GetValue()), page.online:GetValue()
+    for name, m in pairs(ns.Guild.members) do
+        local online = m.online or ns.IsMe(name)
+        if (not onlineOnly or online) and (q == "" or U.Lower(name):find(q, 1, true)) then
+            rows[#rows + 1] = { id = name, name = name, class = m.class, level = m.level, online = online, team = self:TeamsOf(name) }
+        end
+    end
+    return rows
 end
 
 function M:RefreshPage(page)
-    if not page or not page.cards then return end
-    for i, t in ipairs(self:Teams()) do
-        local c = page.cards[i]
-        c.id = t.id
-        c.title:SetText(t.name)
-        c.toggle:SetValue(t.on)
-        c.toggle:SetLabel(t.on and "|cff20ff20Invites ON|r" or "|cffff2020Invites OFF|r")
-        local can = self:CanManage(t)
-        c.toggle:SetEnabled(can)
-        c.edit:SetShown(can)
-        local lead = "Leader: " .. (t.leader ~= "" and t.leader or "?") .. "  (" .. LeaderStatus(t) .. ")"
-        if #t.assists > 0 then lead = lead .. "   Assist: " .. table.concat(t.assists, ", ") end
-        c.leader:SetText(lead)
-        for g, list in ipairs({ t.g1, t.g2 }) do
-            for r = 1, 5 do
-                local e = list[r]
-                local s = e and NameText(e) or "|cff505050-|r"
-                if e and M.Matches(t.leader, e) then s = s .. " |cffffd100*|r" end
-                c.names[g][r]:SetText(s)
-            end
-        end
-        local l = self.log[t.id]
-        c.last:SetText(l and (l.text .. "  " .. U.FormatAgo(l.t)) or "")
+    if not page or not page.slots then return end
+    local t = self:Team(page.team)
+    local can = self:CanManage(t)
+    for _, b in ipairs(page.tabs.buttons) do
+        local tt = self:Team(b.key)
+        b:SetText(tt.name .. (tt.on and " |cff20ff20ON|r" or ""))
     end
-    page.hint:SetText("Players type a team name (e.g. |cffffd100Team Marco|r) in guild chat. If that team's invites are ON, "
-        .. "its leader's AGGRESSION invites them - they don't need the addon. The leader (or an assistant) must be online with AGGRESSION.")
+    page.toggle:SetValue(t.on)
+    page.toggle:SetLabel(t.on and "|cff20ff20Invites ON|r" or "|cffff2020Invites OFF|r")
+    page.toggle:SetEnabled(can)
+    page.settings:SetShown(can)
+    local lead = "Leader: " .. (t.leader ~= "" and ns.Short(t.leader) or "none") .. "  (" .. LeaderStatus(t) .. ")"
+    if #t.assists > 0 then lead = lead .. "   Assist: " .. table.concat(t.assists, ", ") end
+    page.leader:SetText(lead)
+    for _, b in ipairs(page.slots) do
+        local e = t[b.g == 2 and "g2" or "g1"][b.i]
+        b.entry = e
+        local m, n = MemberInfo(e)
+        b.crown:SetShown(e ~= "" and M.Matches(t.leader, (m and m.name) or e))
+        if e == "" then
+            b.name:SetText("|cff505050Empty|r")
+            b.info:SetText("")
+            b.bg:SetVertexColor(0, 0, 0, 0.35)
+        elseif m then
+            local online = m.online or ns.IsMe(m.name)
+            local r, g, bl = ns.ClassRGB(m.class)
+            b.name:SetText(online and ns.Short(m.name) or ("|cff808080" .. ns.Short(m.name) .. "|r"))
+            b.name:SetTextColor(r or 1, g or 1, bl or 1)
+            b.info:SetText((online and "" or "|cff808080") .. ((m.level and m.level > 0) and (m.level .. " ") or "") .. ClassName(m.class))
+            b.bg:SetVertexColor(r or 0.3, g or 0.3, bl or 0.3, online and 0.22 or 0.08)
+        else
+            b.name:SetText("|cffff8040" .. e .. "|r")
+            b.info:SetText(n and n > 1 and ("|cff808080" .. n .. " matches|r") or "|cff808080not in guild|r")
+            b.bg:SetVertexColor(0.3, 0.2, 0.1, 0.3)
+        end
+    end
+    local l = self.log[t.id]
+    page.last:SetText(l and ("Last: " .. l.text .. "  " .. U.FormatAgo(l.t)) or "")
+    page.help:SetText("Players type |cffffd100" .. t.name .. "|r in guild chat. If invites are ON, the leader's AGGRESSION invites them; "
+        .. "they don't need the addon. " .. (can and "Drag members from the list into a group; drag a player back to the list to remove them. Right-click a player to make them leader." or ""))
+    page.list:SetData(self:ListRows(page))
 end
 
 function M:Refresh()
@@ -441,27 +664,22 @@ end
 
 function M:EditDialog(id)
     local t = self:Team(id)
-    if not self:CanManage(t) then ns.Print("Only officers, raid leads and the team's leader can edit this team.") return end
+    if not self:CanManage(t) then ns.Print("Only officers, raid leads and the team's leader can change this team.") return end
     return UI:Form({
-        title = "Edit " .. t.name, width = 420, submit = SAVE or "Save",
+        title = t.name .. " Settings", width = 400, submit = SAVE or "Save",
         fields = {
             { key = "name", label = "Team name (what players type in guild chat)", required = true },
             { key = "leader", label = "Raid leader (sends the invites)", required = true },
             { key = "assists", label = "Assistants who may also invite (comma separated)" },
-            { key = "g1", label = "Group 1 (up to 5 names, comma separated)" },
-            { key = "g2", label = "Group 2 (up to 5 names, comma separated)" },
             { key = "rosterOnly", label = "Only invite players on this roster", type = "check" },
         },
-        values = { name = t.name, leader = t.leader, assists = table.concat(t.assists, ", "),
-            g1 = table.concat(t.g1, ", "), g2 = table.concat(t.g2, ", "), rosterOnly = t.rosterOnly },
+        values = { name = t.name, leader = t.leader, assists = table.concat(t.assists, ", "), rosterOnly = t.rosterOnly },
         onSubmit = function(v)
             local name = U.Trim(v.name or "")
             for _, other in ipairs(M:Teams()) do
                 if other.id ~= id and Low(other.name) == Low(name) then return "Another team already uses that name." end
             end
-            local g1, g2 = SplitNames(v.g1), SplitNames(v.g2)
-            if #g1 > 5 or #g2 > 5 then return "Each group holds at most 5 players." end
-            t.name, t.leader, t.assists, t.g1, t.g2, t.rosterOnly = name, U.Trim(v.leader or ""), SplitNames(v.assists), g1, g2, v.rosterOnly
+            t.name, t.leader, t.assists, t.rosterOnly = name, U.Trim(v.leader or ""), SplitNames(v.assists), v.rosterOnly
             local ok, err = M:Save(t)
             if not ok then return err or "Could not save." end
             M:Refresh()

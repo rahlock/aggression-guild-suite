@@ -40,8 +40,12 @@ The window has seven tabs along the bottom: Members, Professions, Attuned, Consu
 - No invite when the team is OFF, the player is already in the raid, the raid is full (10/10), or the
   leader isn't the group leader or an assistant. The leader sees why in chat; a requester with
   AGGRESSION does too.
-- Officers, raid-lead ranks and the team's own leader/assistants can toggle and **Edit** a team.
-  Roster names can be a first name (`Marco`) or a full name (`Hide Out`).
+- Laid out like the raid window: team buttons at the top, Group 1 and Group 2 (five slots each),
+  and the guild list on the right (online members by default, with each member's team).
+  Drag a member into a slot, drag between slots to swap, drag back to the list to remove,
+  right-click a player to make them leader. Or click a member, then click a slot.
+- Officers, raid-lead ranks and the team's own leader/assistants can change a team
+  (toggle, rosters, **Team Settings**).
 
 ## Attunements
 - **Raids** view: Member, Level, Molten Core, Onyxia, Blackwing Lair, Naxxramas.

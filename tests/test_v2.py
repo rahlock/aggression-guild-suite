@@ -256,7 +256,6 @@ check(a.eval("AGGRESSION_API.Sync.stores.craftreq") is None, "the old Crafting M
 CR = "AGGRESSION_API.CraftRequests"
 b.run('AGGRESSION_API.UI:ShowPage("professions")')
 check(b.eval("AGGRESSION_API.UI.main.tabs[3]:GetText()") == "Crafting", "Crafting tab, no count while nothing is open")
-check(b.eval(PP + ".requestBtn:IsEnabled()") is False, "Request needs an item search first")
 b.run(PP + '.search:SetValue("Recipe 17187") AGGRESSION_API.modules.professions:RefreshPage(%s)' % PP)
 b.run("local t = %s.list t:Render() t.rows[1]:GetScript('OnClick')(t.rows[1], 'LeftButton')" % PP)
 check(b.eval(PP + ".requestBtn:IsEnabled()") is True, "search + crafter picked: Request is enabled")
@@ -277,8 +276,7 @@ check("you can make" in a.eval(CP + ".hint:GetText()"), "hint says it's for me")
 a.run(CP + ".mine:SetValue(true) AGGRESSION_API.modules.craft:RefreshPage(%s)" % CP)
 check(a.eval("#%s.view.list.view" % CP) == 1, "'Only mine / for me' keeps requests I can make")
 b.run('AGGRESSION_API.UI:ShowPage("craft")')
-b.run("AGGRESSION_API.modules.craft.page.ask:GetScript('OnClick')(AGGRESSION_API.modules.craft.page.ask)")
-check(b.eval("AGGRESSION_API.UI.current") == "professions", "Request an Item opens Professions to search")
+
 check(a.eval("%s:RowActions(%s:Active()[1])[1][1]" % (CR, CR)) == "Accept", "crafter sees Accept")
 check(b.eval("%s:RowActions(%s:Active()[1])[1][1]" % (CR, CR)) == "Cancel", "requester sees Cancel")
 check(a.eval("AGGRESSION_API.Sync:CanWrite('craft', { id = '%s', ow = 'Bravo Smith', status = 'accepted', claimer = 'Delta Smith' }, AGGRESSION_API.Sync:Get('craft', '%s'), 'Delta Smith')" % (rid, rid)) is False,
@@ -296,8 +294,17 @@ b.run(D + ".crafter:SetValue('') %s.submit:GetScript('OnClick')(%s.submit)" % (D
 check(a.eval("#%s:Active()" % CR) == 1 and a.eval("%s:Active()[1].crafter" % CR) is None, "request to anyone who can make it")
 b.run("%s:Cancel(%s:Active()[1].id)" % (CR, CR)); net.pump(10)
 check(a.eval("#%s:Active()" % CR) == 0, "requester cancels")
-b.run("%s:RequestDialog({ choices = {} })" % CR)
-check(any("Search for an item" in l for l in b.chat()), "nothing to request: explains what to do")
+# New Request on the Crafting tab: type and pick the item in the box
+b.run('AGGRESSION_API.UI:ShowPage("craft")')
+b.run("AGGRESSION_API.modules.craft.page.ask:GetScript('OnClick')(AGGRESSION_API.modules.craft.page.ask)")
+check(b.eval(D + ".search ~= nil") is True and b.eval("AGGRESSION_API.UI.current") == "craft", "New Request opens a box with an item search, right on the Crafting tab")
+b.run(D + ".submit:GetScript('OnClick')(%s.submit)" % D)
+check("Pick the item" in b.eval(D + ".err:GetText()"), "can't send without an item")
+b.run(D + '.search:SetValue("17187") ' + D + '.search.onChange(%s.search, "17187")' % D)
+check(b.eval("#%s.results.view" % D) == 1 and "x" in b.eval(D + ".mats:GetText()"), "typing finds the guild recipe and shows its materials")
+b.run(D + ".submit:GetScript('OnClick')(%s.submit)" % D); net.pump(10)
+check(a.eval("#%s:Active()" % CR) == 1, "request sent from the search box")
+b.run("%s:Cancel(%s:Active()[1].id)" % (CR, CR)); net.pump(10)
 
 print("== attunements")
 for c in (a, b):

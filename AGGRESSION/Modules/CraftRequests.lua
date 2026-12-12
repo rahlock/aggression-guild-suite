@@ -1,7 +1,7 @@
 -- AGGRESSION :: Modules/CraftRequests.lua
 -- Crafting requests, kept small: one list (the Crafting tab) and one small dialog.
---   Ask:    Professions > search an item > pick a crafter > Request
---           (or a crafter's recipe list > Request). Item, quantity, crafter (or anyone
+--   Ask:    Crafting > New Request (type the item, pick it), or Professions > search an
+--           item > Request, or a crafter's recipe list > Request. Item, quantity, crafter (or anyone
 --           who can make it), a short note; the materials are shown with what you have.
 --   Answer: the Crafting tab. Crafters press Accept, then Done (or Let Go).
 --           The requester can Cancel. Finished requests drop off the list.
@@ -115,15 +115,13 @@ end
 function M:RequestDialog(opts)
     opts = opts or {}
     local choices = opts.choices or {}
-    if #choices == 0 then
-        ns.Print("Search for an item on the Professions tab first, then pick who should craft it.")
-        return
-    end
+    -- Without a preset item (New Request on the Crafting tab) the box has an item search.
+    local searching = #choices == 0
     if self.dialog and self.dialog:IsShown() then self.dialog:Close() end
-    local f = UI.Modal("Request a Craft", 440, 290)
+    local top = searching and 132 or 0
+    local f = UI.Modal("Request a Craft", 460, 290 + top)
     self.dialog = f
-    local byName = {}
-    for _, c in ipairs(choices) do byName[c.recipe.n] = c end
+    local cur
 
     local function label(text, y)
         local l = UI:Text(f, text, "small")
@@ -131,67 +129,96 @@ function M:RequestDialog(opts)
         return l
     end
     label("Item", -40)
-    local itemOpts = {}
-    for _, c in ipairs(choices) do itemOpts[#itemOpts + 1] = { value = c.recipe.n, text = c.recipe.n } end
-    local item = UI:Dropdown(f, 230, itemOpts, choices[1].recipe.n, function() f.update() end)
-    item:SetPoint("TOPLEFT", 100, -36)
-    label("Quantity", -72)
+    local item, search, results
+    if searching then
+        search = UI:SearchBox(f, 250, nil, "Type an item name")
+        search:SetPoint("TOPLEFT", 104, -36)
+        results = UI:Table(f, {
+            { key = "name", title = "Item", flex = 1.5, render = function(r) return r.recipe.n end, sort = function(r) return r.recipe.n end },
+            { key = "prof", title = "Profession", width = 100, render = function(r) return D.PROF_BY_KEY[r.prof] and D.PROF_BY_KEY[r.prof].name or "?", "muted" end },
+            { key = "n", title = "Crafters", width = 60, align = "CENTER", render = function(r) return #r.crafters end, sort = function(r) return #r.crafters end },
+        }, { selectable = true, defaultSort = "name", rowHeight = 16,
+            emptyText = "Type at least two letters. Only recipes guild members have shared show up.",
+            onClick = function(r) cur = r f.update() end })
+        results:SetPoint("TOPLEFT", 22, -62)
+        results:SetPoint("TOPRIGHT", -22, -62)
+        results:SetHeight(120)
+        search.onChange = function(_, text)
+            local list = #U.Trim(text) >= 2 and ns.Professions:SearchRecipes(text) or {}
+            results:SetData(list)
+            -- One match (or an exact name): pick it straight away.
+            cur = nil
+            for _, r in ipairs(list) do if U.Lower(r.recipe.n) == U.Lower(U.Trim(text)) then cur = r end end
+            if #list == 1 then cur = list[1] end
+            results.selected = cur
+            results:Render()
+            f.update()
+        end
+    else
+        local itemOpts, byName = {}, {}
+        for _, c in ipairs(choices) do itemOpts[#itemOpts + 1] = { value = c.recipe.n, text = c.recipe.n } byName[c.recipe.n] = c end
+        cur = choices[1]
+        item = UI:Dropdown(f, 250, itemOpts, cur.recipe.n, function(_, v) cur = byName[v] f.update() end)
+        item:SetPoint("TOPLEFT", 100, -36)
+    end
+
+    local y = -72 - top
+    label("Quantity", y)
     local qty = UI:Input(f, 40, "1", function() f.update() end)
-    qty:SetPoint("TOPLEFT", 106, -68)
+    qty:SetPoint("TOPLEFT", 106, y + 4)
     qty:SetValue("1")
     if qty.SetNumeric then qty:SetNumeric(true) end
 
-    label("Crafter", -104)
-    local crafter = UI:Dropdown(f, 230, function()
+    label("Crafter", y - 32)
+    local crafter = UI:Dropdown(f, 250, function()
         local o = { { value = "", text = "Anyone who can make it" } }
-        local c = byName[item:GetValue()]
-        for _, e in ipairs(c and c.crafters or {}) do
+        for _, e in ipairs(cur and cur.crafters or {}) do
             if not ns.IsMe(e.name) then
                 o[#o + 1] = { value = e.name, text = ns.Short(e.name) .. (ns.Guild:IsOnline(e.name) and " (online)" or "") }
             end
         end
         return o
     end, opts.crafter and ns.FullName(opts.crafter) or "")
-    crafter:SetPoint("TOPLEFT", 100, -100)
+    crafter:SetPoint("TOPLEFT", 100, y - 28)
 
-    label("Materials", -136)
+    label("Materials", y - 64)
     local mats = UI:Wrap(f, "", "smallHighlight")
-    mats:SetPoint("TOPLEFT", 106, -136)
-    mats:SetWidth(310)
-    label("Note", -190)
-    local note = UI:Input(f, 300, "Optional, e.g. have mats, online after 8")
-    note:SetPoint("TOPLEFT", 106, -186)
+    mats:SetPoint("TOPLEFT", 106, y - 64)
+    mats:SetWidth(330)
+    label("Note", y - 118)
+    local note = UI:Input(f, 320, "Optional, e.g. have mats, online after 8")
+    note:SetPoint("TOPLEFT", 106, y - 114)
     note:SetMaxLetters(80)
     local err = UI:Text(f, "", "smallHighlight")
     err:SetTextColor(T:C("bad"))
     err:SetPoint("BOTTOMLEFT", 26, 46)
 
     function f.update()
-        local c = byName[item:GetValue()]
         local n = U.Clamp(tonumber(qty:GetValue()) or 1, 1, 200)
-        mats:SetText(c and MatsText(ns.Professions:Mats(c.recipe), n) or "")
-        -- Keep the crafter only if they can make the newly picked item.
+        mats:SetText(cur and MatsText(ns.Professions:Mats(cur.recipe), n) or "|cff808080Pick an item first.|r")
+        -- Keep the crafter only if they can make the picked item.
         local keep = crafter:GetValue() == ""
-        for _, e in ipairs(c and c.crafters or {}) do if e.name == crafter:GetValue() then keep = true end end
+        for _, e in ipairs(cur and cur.crafters or {}) do if e.name == crafter:GetValue() then keep = true end end
         if not keep then crafter:SetValue("") end
         crafter:Update()
+        err:SetText("")
     end
     f.update()
 
     local submit = UI:Button(f, "Send Request", 120, 22, function()
-        local c = byName[item:GetValue()]
-        if not c then err:SetText("Pick an item.") return end
+        if not cur then err:SetText("Pick the item from the list.") return end
         local who = crafter:GetValue()
-        local ok, e = M:Create({ item = c.recipe.n, prof = c.prof, qty = U.Clamp(tonumber(qty:GetValue()) or 1, 1, 200),
+        local ok, e = M:Create({ item = cur.recipe.n, prof = cur.prof, qty = U.Clamp(tonumber(qty:GetValue()) or 1, 1, 200),
             crafter = who ~= "" and who or nil, note = note:GetValue() ~= "" and note:GetValue() or nil })
         if not ok then err:SetText(e or "Could not send the request.") return end
         f:Close()
-        ns.Print("Request sent: " .. c.recipe.n .. (who ~= "" and (" to " .. ns.Short(who)) or " to anyone who can make it") .. ".")
+        ns.Print("Request sent: " .. cur.recipe.n .. (who ~= "" and (" to " .. ns.Short(who)) or " to anyone who can make it") .. ".")
     end)
     submit:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -4, 18)
     local cancel = UI:Button(f, CANCEL or "Cancel", 120, 22, function() f:Close() end)
     cancel:SetPoint("BOTTOMLEFT", f, "BOTTOM", 4, 18)
-    f.item, f.qty, f.crafter, f.note, f.mats, f.submit, f.err = item, qty, crafter, note, mats, submit, err
+    f.item, f.search, f.results, f.qty, f.crafter, f.note, f.mats, f.submit, f.err = item, search, results, qty, crafter, note, mats, submit, err
+    if search then search:SetFocus() end
     return f
 end
 
@@ -233,7 +260,7 @@ function M:BuildView(parent)
         { key = "act", title = "", width = 128, actions = function(r) return M:RowActions(r) end },
     }, {
         defaultSort = "t", defaultDesc = true,
-        emptyText = "No open requests. To ask for something, find the item on the Professions tab and press Request.",
+        emptyText = "No open requests. Press New Request to ask for something.",
         tooltip = function(r)
             local lines = { { "Profession", D.PROF_BY_KEY[r.prof] and D.PROF_BY_KEY[r.prof].name or "?" },
                 { "Asked", U.FormatAgo(r.t) } }
@@ -265,13 +292,8 @@ function M:BuildPage(page)
     page.hint = UI:Text(page, "", "smallHighlight")
     page.hint:SetPoint("BOTTOMLEFT", 2, 8)
     page.hint:SetPoint("RIGHT", page, "RIGHT", -150, 0)
-    page.ask = UI:Button(page, "Request an Item", 130, 22, function()
-        UI:Open("professions")
-        local pp = ns.Professions.page
-        if pp and pp.search then pp.search:SetFocus() end
-    end)
+    page.ask = UI:Button(page, "New Request", 120, 22, function() M:RequestDialog() end)
     page.ask:SetPoint("BOTTOMRIGHT", 0, 2)
-    UI:Tooltip(page.ask, "Request an Item", { "Opens Professions: search the item, pick who should make it (or nobody, for anyone who can) and press Request." })
 end
 
 -- Mine: requests I made, or that I'm crafting / can craft.
@@ -293,5 +315,5 @@ function M:RefreshPage(page)
     page.count:SetText(#rows .. (#rows == 1 and " request" or " requests"))
     local forMe = self:ForMe()
     page.hint:SetText(forMe > 0 and string.format("|cff20ff20%d|r %s you can make. Press Accept, then Done when it's crafted.", forMe, forMe == 1 and "request" or "requests")
-        or "|cff808080Crafters press Accept, then Done. To ask for something, press Request an Item.|r")
+        or "|cff808080Hover a request for its materials and note.|r")
 end

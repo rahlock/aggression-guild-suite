@@ -509,7 +509,7 @@ function M:BuildPage(page)
     page.recipesBtn:SetPoint("RIGHT", page.whisperBtn, "LEFT", -4, 0)
     page.requestBtn = UI:Button(page, "Request", 90, 22, function() M:RequestFromSearch(page) end)
     page.requestBtn:SetPoint("RIGHT", page.recipesBtn, "LEFT", -4, 0)
-    UI:Tooltip(page.requestBtn, "Request a craft", { "Search an item above, pick who should make it (or nobody, for anyone who can) and press Request." })
+    UI:Tooltip(page.requestBtn, "Request a craft", { "Asks for a crafted item. With an item searched above (and a crafter picked), it's filled in for you." })
 
 end
 
@@ -539,7 +539,6 @@ function M:UpdateButtons(page)
     local other = r and not ns.IsMe(r.name)
     page.whisperBtn:SetEnabled(other and r.online and true or false)
     page.recipesBtn:SetEnabled(r and true or false)
-    page.requestBtn:SetEnabled(#(self:RequestChoices(page)) > 0)
     page.setBtn:SetEnabled((not r) or self:CanEdit(r.name))
     page.setBtn:SetText(r and not ns.IsMe(r.name) and "Set Professions" or "My Professions")
 end

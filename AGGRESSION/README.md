@@ -83,7 +83,7 @@ The window has these tabs along the bottom: Members, Professions, Crafting, Cons
 ## Crafting
 - Open crafting requests: Item, From, Crafter, Status. Search, or tick "Only mine / for me".
 - Crafters get a notice, then press **Accept** and **Done** (or **Let Go**); the requester can
-  **Cancel**. **Request an Item** takes you to Professions to find what you need.
+  **Cancel**. **New Request**: type the item, pick it, choose quantity and crafter, add a note.
   Officers can also use **Set Professions** for members without the addon.
 - Skills and recipes, including each recipe's materials, are shared automatically when
   a member opens their profession window.

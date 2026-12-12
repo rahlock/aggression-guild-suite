@@ -157,7 +157,7 @@ check(m.eval(P + ".slots[3].crown:IsShown()") is True and m.eval(P + ".slots[1].
 check("not in guild" in m.eval(P + ".slots[2].info:GetText()"), "names not in the guild are flagged (Jaylen)")
 names = [m.eval("%s.list.data[%d].name" % (P, i)) for i in range(1, m.eval("#%s.list.data" % P) + 1)]
 check("Golf Smith" in names and "Rah Smith" not in names, "list = online guild members (%s)" % names)
-check(m.eval("(function() for _, r in ipairs(%s.list.data) do if r.name == 'Shifty Smith' then return r.team end end end)()" % P) == "Team Marco", "list shows each member's full team name")
+check(m.eval("(function() for _, r in ipairs(%s.list.data) do if r.name == 'Shifty Smith' then return r.team end end end)()" % P) == "Marco", "list shows each member's team")
 # drag Golf from the list onto Group 2 slot 5 (BT)
 m.run("%s:StartDrag('Golf Smith') %s.slots[10].IsMouseOver = function() return true end %s:EndDrag() %s.slots[10].IsMouseOver = nil" % (TM, P, TM, P))
 net.pump(6)
@@ -225,6 +225,17 @@ check("3 guild members with the Attune addon" in a.eval(AP + ".source:GetText()"
 check(a.eval("AGGRESSION_API.Sync:Meta().attune['Echo Smith'].complete") is True, "kept in saved data per guild")
 check(a.eval("AGGRESSION_API.Sync:Meta().attune['Echo Smith'].done['12-3']") is None, "only steps AGGRESSION uses are kept")
 check(not errs(a) and not errs(m) and not errs(p), "no errors %s" % (errs(a) + errs(m) + errs(p))[:3])
+
+print("== one team per player")
+a.run("%s:Place('t3', 'Golf Smith', 1, 2)" % TM)
+check(a.eval("%s:Team('t3').g1[2]" % TM) == "Golf Smith" and a.eval("%s:SlotOf(%s:Team('t1'), 'Golf Smith')" % (TM, TM)) is None,
+      "moving Golf to Team Somburz takes him off Team Marco")
+check(a.eval("%s:TeamsOf('Golf Smith')" % TM) == "Somburz", "list shows only the new team (%s)" % a.eval("%s:TeamsOf('Golf Smith')" % TM))
+a.run("%s:Place('t1', 'Golf Smith', 1, 1)" % TM); net.pump(6)
+a.run("local t = %s:Team('t3') t.g2[1] = 'Shifty' %s:Save(t)" % (TM, TM))
+a.run("%s:Place('t2', 'Shifty Smith', 2, 1)" % TM)
+check(a.eval("%s:Team('t3').g2[1]" % TM) == "", "a sheet entry that is clearly that player (Shifty) is cleared too")
+check(a.eval("%s:TeamsOf('Golf Smith')" % TM) == "Marco", "and back")
 
 print("== joining players go to their group")
 def subs(c): return c.eval("(function() local t = {} for i = 1, 40 do local u = __group['raid' .. i] if u then t[#t+1] = u.name .. '=' .. (u.subgroup or 1) end end return table.concat(t, ',') end)()")

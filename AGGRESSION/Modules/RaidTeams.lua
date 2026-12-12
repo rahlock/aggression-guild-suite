@@ -419,7 +419,26 @@ function M:Place(id, name, g, i)
     local occupant = t[key][i]
     if og then t[og == 2 and "g2" or "g1"][oi] = occupant or "" end
     t[key][i] = name
-    return self:Save(t)
+    local ok, err = self:Save(t)
+    if not ok then return ok, err end
+    -- A player is on one team: moving them here takes them off any other team.
+    for _, other in ipairs(self:Teams()) do
+        if other.id ~= id and self:CanManage(other) then
+            local changed = false
+            for _, k in ipairs({ "g1", "g2" }) do
+                for j = 1, 5 do
+                    local e = other[k][j]
+                    local r = e ~= "" and Low(e) ~= Low(name) and self:Resolve(e)
+                    if e ~= "" and (Low(e) == Low(name) or (r and #r == 1 and r[1].name == name)) then
+                        other[k][j] = ""
+                        changed = true
+                    end
+                end
+            end
+            if changed then self:Save(other) end
+        end
+    end
+    return ok
 end
 
 function M:Remove(id, g, i)
@@ -434,11 +453,11 @@ function M:SetLeader(id, name)
     return self:Save(t)
 end
 
--- Full names of the teams a member is on ("Team Marco").
+-- Short names of the teams a member is on ("Marco").
 function M:TeamsOf(name)
     local out = {}
     for _, t in ipairs(self:Teams()) do
-        if self:SlotOf(t, name) then out[#out + 1] = t.name end
+        if self:SlotOf(t, name) then out[#out + 1] = (t.name:gsub("^[Tt]eam%s+", "")) end
     end
     return table.concat(out, ", ")
 end
@@ -645,7 +664,7 @@ function M:BuildPage(page)
             return r.online and ns.ColorName(r.name, r.class) or ("|cff808080" .. ns.Short(r.name) .. "|r")
         end },
         { key = "level", title = "Lvl", width = 30, align = "CENTER", render = function(r) return r.level and r.level > 0 and r.level or "", "muted" end },
-        { key = "team", title = "Team", width = 96, render = function(r) return r.team, "gold" end },
+        { key = "team", title = "Team", width = 70, render = function(r) return r.team, "gold" end },
     }, { defaultSort = "name", selectable = true, rowHeight = 18,
         emptyText = "Nobody matches.",
         tooltip = function(r) return ns.Short(r.name), { r.team ~= "" and ("On team: " .. r.team) or "Not on a team yet.",

@@ -22,6 +22,7 @@ DB.globalDefaults = {
         notify = {             -- notification preferences by category
             summon = { toast = true, sound = "RAID_WARNING", chat = true },
             announce = { toast = true, sound = "IG_QUEST_LIST_COMPLETE", chat = true },
+            craft = { toast = true, sound = "TELL_MESSAGE", chat = true },
         },
         frame = {},            -- window position
     },

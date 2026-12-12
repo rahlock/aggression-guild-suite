@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.0
+- **Crafting requests are back, slimmer, inside the Professions tab** (no extra tab). Switch between **Directory** and **Requests** at the top left.
+- To ask: search the item, click who should make it (or nobody, for anyone who can) and press **Request**, or press **Request** next to a recipe in someone's recipe list. Pick the item, quantity and crafter, add a short note; the materials are shown with how many you have.
+- Crafters who can make it get a pop-up notice. In **Requests** they press **Accept**, then **Done** (or **Let Go**). The requester can **Cancel** and is told when it's accepted and done. Finished requests drop off the list; old ones clear after 14 days.
+
 ## 2.5.1
 - **Raid Teams start empty.** Groups are no longer pre-filled from the sheet; officers drag players in, and a player stays in their slot until an officer swaps or removes them. Sheet names saved by 2.5.0 are cleared; players an officer already dragged in are kept.
 - **Raid Teams is officers only.** The tab (and its minimap menu entry) is hidden from everyone else, and only officers can turn a team's invites on or off, move players or change team settings. Team leaders who aren't officers still send the invites when their team is on.

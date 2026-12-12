@@ -77,7 +77,11 @@ The window has seven tabs along the bottom: Members, Professions, Attuned, Consu
 - Directory with **Members, Profession 1 (Level), Profession 2 (Level), Status**.
 - Search by name, profession or **item** (e.g. "flask" lists everyone who can craft a
   flask), filter by profession, show online members only.
-- **View Recipes**, **Whisper**, **My Professions**.
+- **Request**, **View Recipes**, **Whisper**, **My Professions**.
+- **Crafting requests** (Directory | Requests switch at the top left): search an item, pick a
+  crafter (or anyone who can make it) and press **Request**; choose quantity, add a note, see
+  the materials and what you have. Crafters get a notice, then **Accept** and **Done** in
+  Requests; the requester can **Cancel**.
   Officers can also use **Set Professions** for members without the addon.
 - Skills and recipes, including each recipe's materials, are shared automatically when
   a member opens their profession window.

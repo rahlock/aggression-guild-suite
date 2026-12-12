@@ -1,7 +1,8 @@
 -- AGGRESSION :: Modules/Professions.lua
 -- Guild profession directory. Skills and recipes are detected automatically when a
 -- member opens a profession window and are shared with the guild, including the
--- materials each recipe needs (shown when hovering a recipe).
+-- materials each recipe needs (shown when hovering a recipe). Crafting requests live in
+-- this tab too (Requests view, Modules/CraftRequests.lua).
 local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 local Sync, D, P = ns.Sync, ns.Data, ns.Player
@@ -397,6 +398,13 @@ function M:RecipesDialog(name)
     local tbl = UI:Table(f, {
         { key = "name", title = "Item", flex = 1.4 },
         { key = "prof", title = "Profession", width = 110, render = function(r) return D.PROF_BY_KEY[r.prof] and D.PROF_BY_KEY[r.prof].name or "?", "muted" end },
+        { key = "act", title = "", width = 76, actions = function(r)
+            if ns.IsMe(name) then return {} end
+            return { { "Request", function()
+                f:Close()
+                ns.CraftRequests:RequestDialog({ choices = { { recipe = r.recipe, prof = r.prof, crafters = { { name = name } } } }, crafter = name })
+            end } }
+        end },
     }, {
         defaultSort = "name",
         emptyText = "No recipes shared yet. Recipes appear after this member opens their profession window with AGGRESSION installed.",
@@ -425,14 +433,18 @@ function M:BuildPage(page)
     local bar = UI:Toolbar(page, 26)
     bar:SetPoint("TOPLEFT", 6, 0)
     bar:SetPoint("TOPRIGHT", 0, 0)
-    page.search = bar:Add(UI:SearchBox(bar, 230, function() ns.Debounce("profsearch", 0.25, function() M:RefreshPage(page) end) end,
-        "Search member, profession or item"))
+    page.mode = "dir"
+    page.view = bar:Add(UI:SubTabs(bar, { { key = "dir", text = "Directory", width = 84 }, { key = "requests", text = "Requests", width = 96 } },
+        function(key) page.mode = key M:ShowMode(page) end))
+    page.view:SetWidth(182)
+    page.search = bar:Add(UI:SearchBox(bar, 190, function() ns.Debounce("profsearch", 0.25, function() M:RefreshPage(page) end) end,
+        "Search member, profession or item"), 12)
     page.prof = bar:Add(UI:Dropdown(bar, 130, function()
         local o = { { value = "", text = "All professions" } }
         for _, p in ipairs(D.PROFESSIONS) do o[#o + 1] = { value = p.key, text = p.name } end
         return o
-    end, "", function() M:RefreshPage(page) end), 30)
-    page.online = bar:Add(UI:Check(bar, "Online only", false, function() M:RefreshPage(page) end), 26)
+    end, "", function() M:RefreshPage(page) end), 26)
+    page.online = bar:Add(UI:Check(bar, "Online only", false, function() M:RefreshPage(page) end), 22)
     page.known = bar:Add(UI:Check(bar, "Hide unknown", true, function() M:RefreshPage(page) end), 6)
     page.count = bar:AddRight(UI:Text(bar, "", "smallHighlight", nil, "RIGHT"))
 
@@ -499,6 +511,50 @@ function M:BuildPage(page)
         if r then M:RecipesDialog(r.name) end
     end)
     page.recipesBtn:SetPoint("RIGHT", page.whisperBtn, "LEFT", -4, 0)
+    page.requestBtn = UI:Button(page, "Request", 90, 22, function() M:RequestFromSearch(page) end)
+    page.requestBtn:SetPoint("RIGHT", page.recipesBtn, "LEFT", -4, 0)
+    UI:Tooltip(page.requestBtn, "Request a craft", { "Search an item above, pick who should make it (or nobody, for anyone who can) and press Request." })
+
+    -- Crafting requests view (Modules/CraftRequests.lua)
+    page.req = ns.CraftRequests:BuildView(page)
+    page.req:SetPoint("TOPLEFT", 0, -32)
+    page.req:SetPoint("BOTTOMRIGHT", 0, 30)
+    page.reqHint = UI:Text(page, "", "smallHighlight")
+    page.reqHint:SetPoint("BOTTOMLEFT", 2, 8)
+    page.view:Select("dir")
+end
+
+-- Directory or Requests.
+function M:ShowMode(page)
+    if not page.req then return end
+    local dir = page.mode ~= "requests"
+    for _, w in ipairs({ page.list, page.prof, page.online, page.known, page.hint, page.setBtn, page.whisperBtn, page.recipesBtn, page.requestBtn }) do
+        w:SetShown(dir)
+    end
+    page.req:SetShown(not dir)
+    page.reqHint:SetShown(not dir)
+    self:RefreshPage(page)
+end
+
+-- Items the Request button offers: what the selected member can make that matches the
+-- search, or everything in the guild that matches it.
+function M:RequestChoices(page)
+    local q = U.Trim(page.search:GetValue())
+    if #q < 2 then return {}, nil end
+    local sel = page.list.selected
+    local crafter = sel and not ns.IsMe(sel.name) and sel.name or nil
+    local out = {}
+    for _, res in ipairs(self:SearchRecipes(q)) do
+        local ok = not crafter
+        for _, c in ipairs(res.crafters) do if c.name == crafter then ok = true end end
+        if ok then out[#out + 1] = res end
+    end
+    return out, crafter
+end
+
+function M:RequestFromSearch(page)
+    local choices, crafter = self:RequestChoices(page)
+    return ns.CraftRequests:RequestDialog({ choices = choices, crafter = crafter })
 end
 
 function M:UpdateButtons(page)
@@ -506,12 +562,23 @@ function M:UpdateButtons(page)
     local other = r and not ns.IsMe(r.name)
     page.whisperBtn:SetEnabled(other and r.online and true or false)
     page.recipesBtn:SetEnabled(r and true or false)
+    page.requestBtn:SetEnabled(#(self:RequestChoices(page)) > 0)
     page.setBtn:SetEnabled((not r) or self:CanEdit(r.name))
     page.setBtn:SetText(r and not ns.IsMe(r.name) and "Set Professions" or "My Professions")
 end
 
 function M:RefreshPage(page)
     local q = page.search:GetValue()
+    local CR = ns.CraftRequests
+    local forMe, total = CR:ForMe(), #CR:Active()
+    page.view.buttons[2]:SetText("Requests" .. (total > 0 and (" (" .. total .. ")") or "") .. (forMe > 0 and " |cff20ff20!|r" or ""))
+    if page.mode == "requests" then
+        local n = CR:RefreshView(page.req, q)
+        page.count:SetText(n .. (n == 1 and " request" or " requests"))
+        page.reqHint:SetText(forMe > 0 and string.format("|cff20ff20%d|r %s you can make. Press Accept, then Done when it's crafted.", forMe, forMe == 1 and "request" or "requests")
+            or "|cff808080To ask for something, search the item on the Directory and press Request.|r")
+        return
+    end
     local pf = page.prof:GetValue()
     local onlineOnly, hideUnknown = page.online:GetValue(), page.known:GetValue()
     -- Members who know a recipe matching the search text.

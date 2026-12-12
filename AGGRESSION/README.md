@@ -46,8 +46,8 @@ The window has seven tabs along the bottom: Members, Professions, Attuned, Consu
   and the guild list on the right (online members by default, with each member's team).
   Drag a member into a slot, drag between slots to swap, drag back to the list to remove,
   right-click a player to make them leader. Or click a member, then click a slot.
-- Officers, raid-lead ranks and the team's own leader/assistants can change a team
-  (toggle, rosters, **Team Settings**).
+- Only officers see the Raid Teams tab and can change teams (toggle, rosters, **Team Settings**).
+  Leaders who aren't officers still send the invites for their team.
 
 ## Attunements
 - **Raids** view: Member, Level, Molten Core, Onyxia, Blackwing Lair, Naxxramas.

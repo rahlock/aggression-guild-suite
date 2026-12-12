@@ -139,13 +139,9 @@ function M:IsAssist(t, name)
     return false
 end
 
--- Who may change a team: officers, raid-lead ranks, and the team's leader/assistants.
+-- Who may change a team (toggle, rosters, settings): guild officers only.
 function M:CanManage(t, name)
-    name = name or ns.Me()
-    if ns.Perm:IsOfficer(name) then return true end
-    local r = ns.Guild:RankIndex(name)
-    if r and r <= (ns.Perm:Config().raidLeadRank or 2) then return true end
-    return t and (self:IsLeader(t, name) or self:IsAssist(t, name)) or false
+    return ns.Perm:IsOfficer(name or ns.Me())
 end
 
 Sync:DefineStore("teams", { scope = "guild", authority = function(sender, new, old)
@@ -772,7 +768,7 @@ end
 
 function M:EditDialog(id)
     local t = self:Team(id)
-    if not self:CanManage(t) then ns.Print("Only officers, raid leads and the team's leader can change this team.") return end
+    if not self:CanManage(t) then ns.Print("Only officers can change raid teams.") return end
     return UI:Form({
         title = t.name .. " Settings", width = 400, submit = SAVE or "Save",
         fields = {

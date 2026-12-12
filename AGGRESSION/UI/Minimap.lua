@@ -27,7 +27,7 @@ end
 local function QuickMenu(anchor)
     local items = { { text = ns.title, isTitle = true } }
     for _, tab in ipairs(UI.TABS) do
-        items[#items + 1] = { text = tab.text, func = function() UI:Open(tab.key) end }
+        if UI:TabAllowed(tab.key) then items[#items + 1] = { text = tab.text, func = function() UI:Open(tab.key) end } end
     end
     items[#items + 1] = { text = "Options", func = function() UI:OptionsDialog() end }
     items[#items + 1] = { text = "Hide minimap button", func = function()

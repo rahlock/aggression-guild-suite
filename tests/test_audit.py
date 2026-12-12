@@ -61,8 +61,8 @@ def clear():
     for x in (a, m, r): x.run("__invites = {}")
 def say(text, sender):
     for x in (a, m, r): x.fire("CHAT_MSG_GUILD", text, sender)
-m.run("%s:SetOn('t1', true)" % TM); r.run("%s:SetOn('t2', true)" % TM); net.pump(10)
-check(a.eval("%s:Team('t1').on" % TM) is True and a.eval("%s:Team('t2').on" % TM) is True, "Marco and Rah each turned their team on")
+a.run("%s:SetOn('t1', true) %s:SetOn('t2', true)" % (TM, TM)); net.pump(10)
+check(m.eval("%s:Team('t1').on" % TM) is True and r.eval("%s:Team('t2').on" % TM) is True, "an officer turned Team Marco and Team Rah on; leaders see it")
 clear()
 say("Team Marco", "Shifty-Smith"); say("Team Rah", "Patty-Smith"); say("Team Marco", "Tiki-Smith")
 net.pump(5)
@@ -75,7 +75,7 @@ check(inv(m) == [] and inv(r) == [] and inv(a) == [], "teams that are off (and w
 for x in (a, m, r): x.advance(40)
 
 print("== toggled off while an assistant is waiting")
-m.run("local t = %s:Team('t1') t.assists = { 'Rah' } %s:Save(t)" % (TM, TM)); net.pump(10)
+a.run("local t = %s:Team('t1') t.assists = { 'Rah' } %s:Save(t)" % (TM, TM)); net.pump(10)
 # Marco goes offline: Rah (assistant) is next
 for x in (a, r):
     x.run("for _, p in ipairs(__roster) do if p.name == 'Marco' then p.online = false end end AGGRESSION_API.Comm.peers['Marco Smith'] = nil")
@@ -84,7 +84,7 @@ clear()
 r.fire("CHAT_MSG_GUILD", "Team Marco", "Bravo-Smith")
 check(inv(r) == ["Bravo-Smith"], "assistant invites while the leader is offline (%s)" % inv(r))
 r.advance(40); clear()
-r.run("%s:SetOn('t1', false)" % TM)
+a.run("%s:SetOn('t1', false)" % TM); net.pump(10)
 r.fire("CHAT_MSG_GUILD", "Team Marco", "Bravo-Smith")
 check(inv(r) == [] and any("invites are OFF" in l for l in r.chat()), "turned off: no invite, assistant told")
 

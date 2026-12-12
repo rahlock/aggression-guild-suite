@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.5.1
+- **Raid Teams is officers only.** The tab (and its minimap menu entry) is hidden from everyone else, and only officers can turn a team's invites on or off, move players or change team settings. Team leaders who aren't officers still send the invites when their team is on.
+
 ## 2.5.0
 - **New: Raid Teams tab** for the four 10-man teams (Team Marco, Team Rah, Team Somburz, Team Exigaet), pre-filled from the guild's 10-man sheet: two groups of five, the raid leader, optional assistants and an **Invites ON / OFF** toggle per team (all start OFF).
 - Typing a team's name (e.g. `Team Marco`) in guild chat gets that one player a raid invite from the team leader's AGGRESSION, if that team is ON. The player doesn't need the addon; the leader (or an assistant, when the leader is offline) does. Only one person ever invites; nobody is invited twice in 30 seconds; players already in the raid, a full raid (10/10) and a leader who isn't group leader/assistant are handled and explained. A party is turned into a raid automatically.

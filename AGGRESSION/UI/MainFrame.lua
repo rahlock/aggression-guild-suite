@@ -11,7 +11,7 @@ UI.TABS = {
     { key = "attunements", text = "Attuned" },
     { key = "consumes", text = "Consumables" },
     { key = "raidcheck", text = "Ready Check" },
-    { key = "teams", text = "Raid Teams" },
+    { key = "teams", text = "Raid Teams", officer = true },
     { key = "summons", text = "Summons" },
 }
 
@@ -41,12 +41,7 @@ local function MakeTab(f, i, info)
         PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB or 841)
         UI:ShowPage(self.key)
     end)
-    if i == 1 then tab:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 12, 8)
-    else
-        -- Newer tab art has no transparent padding; the classic art overlaps.
-        local gap = (f.tabs[i - 1].LeftActive or f.tabs[i - 1].fallback) and 3 or -16
-        tab:SetPoint("LEFT", f.tabs[i - 1], "RIGHT", gap, 0)
-    end
+    tab.officer = info.officer
     return tab
 end
 
@@ -108,6 +103,7 @@ function UI:CreateMainFrame()
 
     f.tabs = {}
     for i, info in ipairs(self.TABS) do f.tabs[i] = MakeTab(f, i, info) end
+    self:LayoutTabs()
     f.numTabs = #f.tabs
     if PanelTemplates_SetNumTabs then pcall(PanelTemplates_SetNumTabs, f, #f.tabs) end
 
@@ -120,7 +116,10 @@ function UI:CreateMainFrame()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_CLOSE or 840)
         UI:CloseMenu()
     end)
-    ns.On(ns, "ROSTER_UPDATED", function() if f:IsShown() then UI:UpdateHeader() end end)
+    ns.On(ns, "ROSTER_UPDATED", function()
+        UI:LayoutTabs()
+        if f:IsShown() then UI:UpdateHeader() end
+    end)
     ns.On(ns, "PEERS_CHANGED", function() if f:IsShown() then UI:UpdateHeader() end end)
     return f
 end
@@ -138,6 +137,37 @@ function UI:UpdateHeader()
     f.statusText:SetText(string.format("%d online with %s%s", peers, ns.TEST and "the test version" or "the AGGRESSION addon", ns.Comm.lockdown and " |cffffd100(paused)|r" or ""))
 end
 
+-- Whether a tab may be used: officer-only tabs (Raid Teams) are hidden from everyone else.
+function UI:TabAllowed(key)
+    for _, info in ipairs(self.TABS) do
+        if info.key == key and info.officer then return ns.Perm:IsOfficer() end
+    end
+    return true
+end
+
+-- Places the visible tabs side by side (hidden ones leave no gap).
+function UI:LayoutTabs()
+    local f = self.main
+    if not f then return end
+    local prev
+    for _, tab in ipairs(f.tabs) do
+        local show = self:TabAllowed(tab.key)
+        tab:SetShown(show)
+        if show then
+            tab:ClearAllPoints()
+            if not prev then tab:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 12, 8)
+            else
+                -- Newer tab art has no transparent padding; the classic art overlaps.
+                local gap = (prev.LeftActive or prev.fallback) and 3 or -16
+                tab:SetPoint("LEFT", prev, "RIGHT", gap, 0)
+            end
+            prev = tab
+        end
+    end
+    -- Rank changed while an officer-only page was open: go back to Members.
+    if f:IsShown() and self.current and not self:TabAllowed(self.current) then self:ShowPage("members") end
+end
+
 function UI:SelectTab(key)
     local f = self.main
     for i, tab in ipairs(f.tabs) do
@@ -152,7 +182,7 @@ end
 function UI:ShowPage(key)
     local f = self:CreateMainFrame()
     local m = ns.modules[key]
-    if not m or not m.BuildPage then key = "members" m = ns.modules.members end
+    if not m or not m.BuildPage or not self:TabAllowed(key) then key = "members" m = ns.modules.members end
     self.current = key
     ns.char.lastTab = key
     if not f:IsShown() then f:Show() return end

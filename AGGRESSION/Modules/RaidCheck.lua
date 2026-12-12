@@ -1215,6 +1215,7 @@ end
 ---------------------------------------------------------------------------
 M.LOGO_ALPHA = 0.35
 M.LOGO_FROM = 10
+M.LOGO_FADE = 4   -- fades out over the last 4 seconds
 function M:CountdownFrame()
     if self.cd then return self.cd end
     local f = CreateFrame("Frame", nil, UIParent)
@@ -1231,10 +1232,11 @@ function M:CountdownFrame()
         if left > M.LOGO_FROM then
             self:SetAlpha(0)
         elseif left > 0 then
-            -- fade in over the first half second
-            self:SetAlpha(M.LOGO_ALPHA * math.min(1, (M.LOGO_FROM - left) * 2))
-        elseif left > -1 then
-            self:SetAlpha(M.LOGO_ALPHA * (left + 1))
+            -- fade in over the first half second, then fade out slowly over the last
+            -- seconds so it's gone by the time the pull happens
+            local a = math.min(1, (M.LOGO_FROM - left) * 2)
+            if left < M.LOGO_FADE then a = math.min(a, left / M.LOGO_FADE) end
+            self:SetAlpha(M.LOGO_ALPHA * a)
         else
             self:Hide()
         end

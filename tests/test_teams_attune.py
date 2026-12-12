@@ -157,7 +157,7 @@ check(m.eval(P + ".slots[3].crown:IsShown()") is True and m.eval(P + ".slots[1].
 check("not in guild" in m.eval(P + ".slots[2].info:GetText()"), "names not in the guild are flagged (Jaylen)")
 names = [m.eval("%s.list.data[%d].name" % (P, i)) for i in range(1, m.eval("#%s.list.data" % P) + 1)]
 check("Golf Smith" in names and "Rah Smith" not in names, "list = online guild members (%s)" % names)
-check(m.eval("(function() for _, r in ipairs(%s.list.data) do if r.name == 'Shifty Smith' then return r.team end end end)()" % P) == "Marco", "list shows each member's team")
+check(m.eval("(function() for _, r in ipairs(%s.list.data) do if r.name == 'Shifty Smith' then return r.team end end end)()" % P) == "Team Marco", "list shows each member's full team name")
 # drag Golf from the list onto Group 2 slot 5 (BT)
 m.run("%s:StartDrag('Golf Smith') %s.slots[10].IsMouseOver = function() return true end %s:EndDrag() %s.slots[10].IsMouseOver = nil" % (TM, P, TM, P))
 net.pump(6)

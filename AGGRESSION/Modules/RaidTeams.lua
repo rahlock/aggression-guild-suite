@@ -434,11 +434,11 @@ function M:SetLeader(id, name)
     return self:Save(t)
 end
 
--- Short team names a member is on ("Marco", "Rah").
+-- Full names of the teams a member is on ("Team Marco").
 function M:TeamsOf(name)
     local out = {}
     for _, t in ipairs(self:Teams()) do
-        if self:SlotOf(t, name) then out[#out + 1] = (t.name:gsub("^[Tt]eam%s+", "")) end
+        if self:SlotOf(t, name) then out[#out + 1] = t.name end
     end
     return table.concat(out, ", ")
 end
@@ -645,7 +645,7 @@ function M:BuildPage(page)
             return r.online and ns.ColorName(r.name, r.class) or ("|cff808080" .. ns.Short(r.name) .. "|r")
         end },
         { key = "level", title = "Lvl", width = 30, align = "CENTER", render = function(r) return r.level and r.level > 0 and r.level or "", "muted" end },
-        { key = "team", title = "Team", width = 70, render = function(r) return r.team, "gold" end },
+        { key = "team", title = "Team", width = 96, render = function(r) return r.team, "gold" end },
     }, { defaultSort = "name", selectable = true, rowHeight = 18,
         emptyText = "Nobody matches.",
         tooltip = function(r) return ns.Short(r.name), { r.team ~= "" and ("On team: " .. r.team) or "Not on a team yet.",

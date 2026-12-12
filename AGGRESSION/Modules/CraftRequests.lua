@@ -138,13 +138,14 @@ function M:RequestDialog(opts)
             { key = "prof", title = "Profession", width = 100, render = function(r) return D.PROF_BY_KEY[r.prof] and D.PROF_BY_KEY[r.prof].name or "?", "muted" end },
             { key = "n", title = "Crafters", width = 60, align = "CENTER", render = function(r) return #r.crafters end, sort = function(r) return #r.crafters end },
         }, { selectable = true, defaultSort = "name", rowHeight = 16,
-            emptyText = "Type at least two letters. Only recipes guild members have shared show up.",
+            emptyText = "Nothing matches. Recipes show up once crafters open their profession window with AGGRESSION.",
             onClick = function(r) cur = r f.update() end })
         results:SetPoint("TOPLEFT", 22, -62)
         results:SetPoint("TOPRIGHT", -22, -62)
         results:SetHeight(120)
         search.onChange = function(_, text)
-            local list = #U.Trim(text) >= 2 and ns.Professions:SearchRecipes(text) or {}
+            -- Everything the guild can craft; typing narrows it down.
+            local list = ns.Professions:SearchRecipes(U.Trim(text or ""))
             results:SetData(list)
             -- One match (or an exact name): pick it straight away.
             cur = nil
@@ -218,7 +219,7 @@ function M:RequestDialog(opts)
     local cancel = UI:Button(f, CANCEL or "Cancel", 120, 22, function() f:Close() end)
     cancel:SetPoint("BOTTOMLEFT", f, "BOTTOM", 4, 18)
     f.item, f.search, f.results, f.qty, f.crafter, f.note, f.mats, f.submit, f.err = item, search, results, qty, crafter, note, mats, submit, err
-    if search then search:SetFocus() end
+    if search then search.onChange(search, "") search:SetFocus() end
     return f
 end
 

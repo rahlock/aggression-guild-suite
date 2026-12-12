@@ -1,9 +1,9 @@
 -- AGGRESSION :: Modules/CraftRequests.lua
--- Crafting requests, kept small and inside the Professions tab (no tab of its own).
+-- Crafting requests, kept small: one list (the Crafting tab) and one small dialog.
 --   Ask:    Professions > search an item > pick a crafter > Request
 --           (or a crafter's recipe list > Request). Item, quantity, crafter (or anyone
 --           who can make it), a short note; the materials are shown with what you have.
---   Answer: Professions > Requests. Crafters press Accept, then Done (or Let Go).
+--   Answer: the Crafting tab. Crafters press Accept, then Done (or Let Go).
 --           The requester can Cancel. Finished requests drop off the list.
 -- Crafters who can make the item get a pop-up notice; the requester is told when it's
 -- accepted and done.
@@ -11,7 +11,7 @@ local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 local Sync, D, P = ns.Sync, ns.Data, ns.Player
 
-local M = ns:NewModule("craft", { title = "Crafting Requests", order = 31, core = true })
+local M = ns:NewModule("craft", { title = "Crafting Requests", icon = "Interface\\Icons\\INV_Misc_Note_05", order = 31, core = true })
 ns.CraftRequests = M
 
 M.ACTIVE = { open = true, accepted = true }
@@ -73,15 +73,12 @@ function M:Cancel(id) return Sync:Update("craft", id, { status = "cancelled", cl
 ---------------------------------------------------------------------------
 -- Notices
 ---------------------------------------------------------------------------
-local function OpenRequests()
-    UI:Open("professions")
-    local page = ns.Professions.page
-    if page and page.view then page.view:Select("requests") end
-end
+local function OpenRequests() UI:Open("craft") end
 
 ns.On(M, "STORE_CHANGED", function(_, store, rec, old, sender)
     if store ~= "craft" then return end
-    ns.Professions:Refresh()
+    M:Refresh()
+    if UI.UpdateTabCounts then UI:UpdateTabCounts() end
     if not sender or type(rec) ~= "table" or rec.del then return end
     local me = ns.Me()
     local what = (rec.qty and rec.qty > 1 and (rec.qty .. "x ") or "") .. tostring(rec.item or "?")
@@ -199,7 +196,7 @@ function M:RequestDialog(opts)
 end
 
 ---------------------------------------------------------------------------
--- Requests view (inside the Professions tab)
+-- The Crafting tab
 ---------------------------------------------------------------------------
 local STATUS = { open = { "Open", "gold" }, accepted = { "Accepted", "info" } }
 
@@ -236,7 +233,7 @@ function M:BuildView(parent)
         { key = "act", title = "", width = 128, actions = function(r) return M:RowActions(r) end },
     }, {
         defaultSort = "t", defaultDesc = true,
-        emptyText = "No open requests. To ask for something, search the item on the Directory and press Request.",
+        emptyText = "No open requests. To ask for something, find the item on the Professions tab and press Request.",
         tooltip = function(r)
             local lines = { { "Profession", D.PROF_BY_KEY[r.prof] and D.PROF_BY_KEY[r.prof].name or "?" },
                 { "Asked", U.FormatAgo(r.t) } }
@@ -254,11 +251,47 @@ function M:BuildView(parent)
     return v
 end
 
-function M:RefreshView(v, q)
+
+function M:BuildPage(page)
+    local bar = UI:Toolbar(page, 26)
+    bar:SetPoint("TOPLEFT", 6, 0)
+    bar:SetPoint("TOPRIGHT", 0, 0)
+    page.search = bar:Add(UI:SearchBox(bar, 230, function() M:RefreshPage(page) end, "Search item or player"))
+    page.mine = bar:Add(UI:Check(bar, "Only mine / for me", false, function() M:RefreshPage(page) end), 26)
+    page.count = bar:AddRight(UI:Text(bar, "", "smallHighlight", nil, "RIGHT"))
+    page.view = self:BuildView(page)
+    page.view:SetPoint("TOPLEFT", 0, -32)
+    page.view:SetPoint("BOTTOMRIGHT", 0, 30)
+    page.hint = UI:Text(page, "", "smallHighlight")
+    page.hint:SetPoint("BOTTOMLEFT", 2, 8)
+    page.hint:SetPoint("RIGHT", page, "RIGHT", -150, 0)
+    page.ask = UI:Button(page, "Request an Item", 130, 22, function()
+        UI:Open("professions")
+        local pp = ns.Professions.page
+        if pp and pp.search then pp.search:SetFocus() end
+    end)
+    page.ask:SetPoint("BOTTOMRIGHT", 0, 2)
+    UI:Tooltip(page.ask, "Request an Item", { "Opens Professions: search the item, pick who should make it (or nobody, for anyone who can) and press Request." })
+end
+
+-- Mine: requests I made, or that I'm crafting / can craft.
+function M:IsMine(r)
+    local me = ns.Me()
+    return r.ow == me or r.claimer == me or r.crafter == me or (r.status == "open" and not r.crafter and self:ICanCraft(r.item))
+end
+
+function M:RefreshPage(page)
+    local q = page.search:GetValue()
+    local mine = page.mine:GetValue()
     local rows = {}
     for _, r in ipairs(self:Active()) do
-        if not q or q == "" or U.Match(r.item, q) or U.Match(r.ow, q) or U.Match(r.claimer or r.crafter or "", q) then rows[#rows + 1] = r end
+        if (q == "" or U.Match(r.item, q) or U.Match(r.ow, q) or U.Match(r.claimer or r.crafter or "", q)) and (not mine or self:IsMine(r)) then
+            rows[#rows + 1] = r
+        end
     end
-    v.list:SetData(rows)
-    return #rows
+    page.view.list:SetData(rows)
+    page.count:SetText(#rows .. (#rows == 1 and " request" or " requests"))
+    local forMe = self:ForMe()
+    page.hint:SetText(forMe > 0 and string.format("|cff20ff20%d|r %s you can make. Press Accept, then Done when it's crafted.", forMe, forMe == 1 and "request" or "requests")
+        or "|cff808080Crafters press Accept, then Done. To ask for something, press Request an Item.|r")
 end

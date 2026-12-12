@@ -161,7 +161,7 @@ check(a.eval("AGGRESSION_API.UI.current") == "teams" and m.eval("AGGRESSION_API.
 check(a.eval("(function() for _, t in ipairs(AGGRESSION_API.UI.main.tabs) do if t.key == 'teams' then return t:IsShown() end end end)()") is True
       and m.eval("(function() for _, t in ipairs(AGGRESSION_API.UI.main.tabs) do if t.key == 'teams' then return t:IsShown() end end end)()") is False,
       "the Raid Teams tab is hidden from non-officers")
-check(m.eval("AGGRESSION_API.UI.main.tabs[7]:IsShown()") is True, "the Summons tab is still there for them")
+check(m.eval("AGGRESSION_API.UI.main.tabs[5]:IsShown()") is True, "the Summons tab is still there for them")
 P = TM + ".page"
 check([a.eval(P + ".tabs.buttons[%d]:GetText()" % i) for i in range(1, 5)][1] == "Team Rah Night", "one tab per team")
 check("ON" in a.eval(P + ".tabs.buttons[1]:GetText()"), "tab shows when a team is ON")

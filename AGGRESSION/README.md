@@ -4,7 +4,7 @@ A guild addon for **World of Warcraft: Forever** (interface 16001), styled after
 classic Guild window: dark dialog panel, gold headings, standard buttons and tabs.
 
 Type **/agg** (or click the minimap button) to open it. There are no other commands.
-The window has seven tabs along the bottom: Members, Professions, Attuned, Consumables, Ready Check, Raid Teams and Summons.
+The window has these tabs along the bottom: Members, Professions, Crafting, Consumables, Summons, Ready Check, Attuned and Raid Teams (officers only).
 
 ## Ready Check
 - Has its own **Ready Check** tab, and pops up by itself the moment a ready check starts.
@@ -78,10 +78,12 @@ The window has seven tabs along the bottom: Members, Professions, Attuned, Consu
 - Search by name, profession or **item** (e.g. "flask" lists everyone who can craft a
   flask), filter by profession, show online members only.
 - **Request**, **View Recipes**, **Whisper**, **My Professions**.
-- **Crafting requests** (Directory | Requests switch at the top left): search an item, pick a
-  crafter (or anyone who can make it) and press **Request**; choose quantity, add a note, see
-  the materials and what you have. Crafters get a notice, then **Accept** and **Done** in
-  Requests; the requester can **Cancel**.
+- **Request**: search an item, pick a crafter (or anyone who can make it) and press Request.
+
+## Crafting
+- Open crafting requests: Item, From, Crafter, Status. Search, or tick "Only mine / for me".
+- Crafters get a notice, then press **Accept** and **Done** (or **Let Go**); the requester can
+  **Cancel**. **Request an Item** takes you to Professions to find what you need.
   Officers can also use **Set Professions** for members without the addon.
 - Skills and recipes, including each recipe's materials, are shared automatically when
   a member opens their profession window.

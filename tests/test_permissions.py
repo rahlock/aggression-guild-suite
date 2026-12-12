@@ -42,7 +42,7 @@ check(open_teams(g) and tab_shown(g), "1. Guild Master: tab shown, page opens")
 check(open_teams(o) and tab_shown(o), "2. Officer: tab shown, page opens")
 check(not tab_shown(mel) and not open_teams(mel), "3. Member: tab hidden, page won't open")
 check(mel.eval("%s.page" % TM) is None, "   nothing of the page (rosters, leaders, toggles) is ever built for a member")
-check(mel.eval("AGGRESSION_API.UI.main.tabs[7]:IsShown()") is True and mel.eval("AGGRESSION_API.UI.main.tabs[6]:IsShown()") is False,
+check(mel.eval("AGGRESSION_API.UI.main.tabs[5]:IsShown()") is True and mel.eval("AGGRESSION_API.UI.main.tabs[8]:IsShown()") is False,
       "   other tabs unaffected")
 
 print("== 4: other ways in")

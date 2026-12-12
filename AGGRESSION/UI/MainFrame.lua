@@ -1,18 +1,19 @@
 -- AGGRESSION :: UI/MainFrame.lua
 -- The AGGRESSION window, laid out like the classic Guild/Social frames: dialog border,
 -- gold title plate, close button in the corner and tabs along the bottom edge.
--- Tabs: Members, Professions, Attuned, Consumables, Ready Check, Raid Teams, Summons.
+-- Tabs: Members, Professions, Crafting, Consumables, Summons, Ready Check, Attuned, Raid Teams (officers).
 local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 
 UI.TABS = {
     { key = "members", text = "Members" },
     { key = "professions", text = "Professions" },
-    { key = "attunements", text = "Attuned" },
+    { key = "craft", text = "Crafting" },
     { key = "consumes", text = "Consumables" },
-    { key = "raidcheck", text = "Ready Check" },
-    { key = "teams", text = "Raid Teams", officer = true },
     { key = "summons", text = "Summons" },
+    { key = "raidcheck", text = "Ready Check" },
+    { key = "attunements", text = "Attuned" },
+    { key = "teams", text = "Raid Teams", officer = true },
 }
 
 local WIDTH, HEIGHT = 840, 540
@@ -103,6 +104,7 @@ function UI:CreateMainFrame()
 
     f.tabs = {}
     for i, info in ipairs(self.TABS) do f.tabs[i] = MakeTab(f, i, info) end
+    self:UpdateTabCounts()
     self:LayoutTabs()
     f.numTabs = #f.tabs
     if PanelTemplates_SetNumTabs then pcall(PanelTemplates_SetNumTabs, f, #f.tabs) end
@@ -143,6 +145,24 @@ function UI:TabAllowed(key)
         if info.key == key and info.officer then return ns.Perm:IsOfficer() end
     end
     return true
+end
+
+-- Tab labels with live counts, e.g. "Crafting (2)" while requests are open.
+function UI:UpdateTabCounts()
+    local f = self.main
+    if not f then return end
+    for i, tab in ipairs(f.tabs) do
+        local info = self.TABS[i]
+        local text = info.text
+        if info.key == "craft" and ns.CraftRequests then
+            local n = #ns.CraftRequests:Active()
+            if n > 0 then text = text .. " (" .. n .. ")" end
+        end
+        if tab:GetText() ~= text then
+            tab:SetText(text)
+            if PanelTemplates_TabResize and not tab.fallback then pcall(PanelTemplates_TabResize, tab, 0) end
+        end
+    end
 end
 
 -- Places the visible tabs side by side (hidden ones leave no gap).
@@ -229,6 +249,7 @@ function UI:RefreshCurrent()
 end
 ns.On(ns, "STORE_CHANGED", function(_, store)
     if store == "config" or store == "*" then UI:LayoutTabs() end
+    if store == "craft" or store == "*" then UI:UpdateTabCounts() end
     ns.Debounce("ui-refresh", 0.3, function() UI:RefreshCurrent() end)
 end)
 ns.On(ns, "ROSTER_UPDATED", function() ns.Debounce("ui-refresh", 0.3, function() UI:RefreshCurrent() end) end)

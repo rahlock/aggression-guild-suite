@@ -58,16 +58,16 @@ net.pump(30)
 check(not errs(a) and not errs(b), "boot without errors %s" % (errs(a) + errs(b))[:2])
 
 print("== navigation")
-check(a.eval("(function() local n = 0 for _, m in ipairs(AGGRESSION_API.moduleList) do if m.BuildPage then n = n + 1 end end return n end)()") == 7, "exactly seven sections (tabs) are loaded")
+check(a.eval("(function() local n = 0 for _, m in ipairs(AGGRESSION_API.moduleList) do if m.BuildPage then n = n + 1 end end return n end)()") == 8, "exactly eight sections (tabs) are loaded")
 check(a.eval("AGGRESSION_API.modules.dashboard") is None and a.eval("AGGRESSION_API.modules.settings") is None, "no Command Center / Settings page")
 a.run('SlashCmdList.AGGRESSION("")')
 check(a.eval("AGGRESSION_API.UI.main:IsShown()") is True, "/agg opens the window")
 check(a.eval("AGGRESSION_API.UI.current") == "members", "opens straight into Members")
-check(a.eval("#AGGRESSION_API.UI.main.tabs") == 7, "seven bottom tabs")
-names = [a.eval("AGGRESSION_API.UI.main.tabs[%d]:GetText()" % i) for i in range(1, 8)]
-check(names == ["Members", "Professions", "Attuned", "Consumables", "Ready Check", "Raid Teams", "Summons"], "tab labels %s" % names)
-for i, key in enumerate(["professions", "attunements", "consumes", "raidcheck", "teams", "summons", "members"], 1):
-    idx = [2, 3, 4, 5, 6, 7, 1][i - 1]
+check(a.eval("#AGGRESSION_API.UI.main.tabs") == 8, "eight bottom tabs (Raid Teams for officers)")
+names = [a.eval("AGGRESSION_API.UI.main.tabs[%d]:GetText()" % i) for i in range(1, 9)]
+check(names == ["Members", "Professions", "Crafting", "Consumables", "Summons", "Ready Check", "Attuned", "Raid Teams"], "tab labels %s" % names)
+for i, key in enumerate(["professions", "craft", "consumes", "summons", "raidcheck", "attunements", "teams", "members"], 1):
+    idx = [2, 3, 4, 5, 6, 7, 8, 1][i - 1]
     a.run("local t = AGGRESSION_API.UI.main.tabs[%d] t:GetScript('OnClick')(t)" % idx)
     check(a.eval("AGGRESSION_API.UI.current") == key and a.eval("AGGRESSION_API.modules['%s'].page:IsShown()" % key) is True,
           "tab %d shows %s" % (idx, key))
@@ -253,10 +253,9 @@ check(b.eval('(function() local n = 0 for _, r in ipairs(AGGRESSION_API.Professi
 
 print("== crafting requests (inside Professions)")
 check(a.eval("AGGRESSION_API.Sync.stores.craftreq") is None, "the old Crafting Market store is gone")
-check(not any("craft" in str(x).lower() for x in [b.eval("(function() local t = {} for _, l in ipairs(AGGRESSION_API.UI.TABS) do t[#t+1] = l.text end return table.concat(t, ',') end)()")]), "no extra tab")
 CR = "AGGRESSION_API.CraftRequests"
 b.run('AGGRESSION_API.UI:ShowPage("professions")')
-check(b.eval(PP + ".view.buttons[1]:GetText()") == "Directory" and b.eval(PP + ".view.buttons[2]:GetText()").startswith("Requests"), "Directory | Requests switch")
+check(b.eval("AGGRESSION_API.UI.main.tabs[3]:GetText()") == "Crafting", "Crafting tab, no count while nothing is open")
 check(b.eval(PP + ".requestBtn:IsEnabled()") is False, "Request needs an item search first")
 b.run(PP + '.search:SetValue("Recipe 17187") AGGRESSION_API.modules.professions:RefreshPage(%s)' % PP)
 b.run("local t = %s.list t:Render() t.rows[1]:GetScript('OnClick')(t.rows[1], 'LeftButton')" % PP)
@@ -271,8 +270,15 @@ net.pump(10)
 rid = a.eval("(%s:Active()[1] or {}).id" % CR)
 check(rid is not None and a.eval("AGGRESSION_API.Sync:Get('craft', '%s').qty" % rid) == 2, "request reaches the crafter")
 check(any("Craft request" in l and "Recipe 17187" in l for l in a.chat()), "crafter gets a notice")
-a.run('AGGRESSION_API.UI:ShowPage("professions") %s.view:Select("requests")' % PP)
-check(a.eval("#%s.req.list.view" % PP) == 1 and "!" in a.eval(PP + ".view.buttons[2]:GetText()"), "Requests view lists it, tab marks it for me")
+a.run('AGGRESSION_API.UI:ShowPage("craft")')
+CP = "AGGRESSION_API.modules.craft.page"
+check(a.eval("#%s.view.list.view" % CP) == 1 and a.eval("AGGRESSION_API.UI.main.tabs[3]:GetText()") == "Crafting (1)", "Crafting tab lists it and shows the count")
+check("you can make" in a.eval(CP + ".hint:GetText()"), "hint says it's for me")
+a.run(CP + ".mine:SetValue(true) AGGRESSION_API.modules.craft:RefreshPage(%s)" % CP)
+check(a.eval("#%s.view.list.view" % CP) == 1, "'Only mine / for me' keeps requests I can make")
+b.run('AGGRESSION_API.UI:ShowPage("craft")')
+b.run("AGGRESSION_API.modules.craft.page.ask:GetScript('OnClick')(AGGRESSION_API.modules.craft.page.ask)")
+check(b.eval("AGGRESSION_API.UI.current") == "professions", "Request an Item opens Professions to search")
 check(a.eval("%s:RowActions(%s:Active()[1])[1][1]" % (CR, CR)) == "Accept", "crafter sees Accept")
 check(b.eval("%s:RowActions(%s:Active()[1])[1][1]" % (CR, CR)) == "Cancel", "requester sees Cancel")
 check(a.eval("AGGRESSION_API.Sync:CanWrite('craft', { id = '%s', ow = 'Bravo Smith', status = 'accepted', claimer = 'Delta Smith' }, AGGRESSION_API.Sync:Get('craft', '%s'), 'Delta Smith')" % (rid, rid)) is False,

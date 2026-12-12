@@ -736,8 +736,9 @@ function M:BuildView(f, embedded)
     f.readyBtn:SetPoint("TOPRIGHT", f, "TOP", -3, -28 + dy)
     f.notReadyBtn = UI:Button(f, "|cffff5050NOT READY|r", 120, 24, function() M:Answer(false) end)
     f.notReadyBtn:SetPoint("LEFT", f.readyBtn, "RIGHT", 6, 0)
+    -- On the left of the top row (after the timer), so it never runs into the totals.
     f.answered = UI:Text(f, "", "normal")
-    f.answered:SetPoint("TOP", f, "TOP", 0, -34 + dy)
+    f.answered:SetPoint("TOPLEFT", f.status, "TOPRIGHT", 10, -2)
 
     -- Grid: header band with labels + icons, then rows.
     local box = UI:Inset(f)
@@ -1098,7 +1099,7 @@ function M:RefreshView(f, rows, comp, s)
     else f.answered:SetText("") end
     -- Everyone answered ready: point at the countdown.
     if not active and next(self.ready) and s.ready >= #rows and #rows > 0 then
-        f.answered:SetText("|cff40ff40Everyone is ready!|r  Click Countdown " .. M.COUNTDOWN .. ".")
+        f.answered:SetText("|cff40ff40Everyone is ready!|r")
     end
     if self.countBtn and not InCombatLockdown() and self.countBtn:IsShown() then
         local everyone = not active and next(self.ready) and s.ready >= #rows and #rows > 0

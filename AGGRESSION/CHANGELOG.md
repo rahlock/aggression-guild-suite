@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.6.1
+- Ready Check: "Everyone is ready!" no longer overlaps the Ready / Buffs / Flasks totals in the pop-up; it now sits on the left of the top row.
+
 ## 2.6.0
 - **Tabs reordered:** Members, Professions, Crafting, Consumables, Summons, Ready Check, Attuned, Raid Teams (officers only).
 - **Crafting requests are back, slimmer**, on the new **Crafting** tab: one list (Item, From, Crafter, Status) with one or two buttons per row, a search box and "Only mine / for me". The tab shows how many are open, e.g. "Crafting (2)".

@@ -35,12 +35,15 @@ function M:Active()
     return Sync:All("craft", function(r) return M.ACTIVE[r.status] end)
 end
 
--- Whether I know the recipe for an item (from the shared profession data).
+-- Whether I can make an item: I've shared that recipe, or (for recipes nobody has
+-- shared) I have the profession at the skill the recipe needs.
 function M:ICanCraft(item)
     local entry = ns.Professions:Index().byName[U.Lower(item or "")]
     if not entry then return false end
     for _, c in ipairs(entry.crafters) do if ns.IsMe(c.name) then return true end end
-    return false
+    if #entry.crafters > 0 then return false end
+    local mine = Sync:Get("prof", ns.Me() .. ":" .. tostring(entry.prof))
+    return mine ~= nil and (tonumber(mine.skill) or 0) >= (entry.recipe.s or 1)
 end
 
 -- Requests I can do something about right now.
@@ -144,9 +147,12 @@ function M:RequestDialog(opts)
         results = UI:Table(f, {
             { key = "name", title = "Item", flex = 1.5, render = function(r) return r.recipe.n end, sort = function(r) return r.recipe.n end },
             { key = "prof", title = "Profession", width = 100, render = function(r) return D.PROF_BY_KEY[r.prof] and D.PROF_BY_KEY[r.prof].name or "?", "muted" end },
-            { key = "n", title = "Crafters", width = 60, align = "CENTER", render = function(r) return #r.crafters end, sort = function(r) return #r.crafters end },
+            { key = "n", title = "Crafters", width = 60, align = "CENTER", render = function(r)
+                if #r.crafters == 0 then return "-", "faint" end
+                return #r.crafters
+            end, sort = function(r) return #r.crafters end },
         }, { selectable = true, defaultSort = "name", rowHeight = 16,
-            emptyText = "Nothing matches. Recipes show up once crafters open their profession window with AGGRESSION.",
+            emptyText = "Nothing matches that name.",
             onClick = function(r) cur = r f.update() end })
         results:SetPoint("TOPLEFT", 22, -62)
         results:SetPoint("TOPRIGHT", -22, -62)

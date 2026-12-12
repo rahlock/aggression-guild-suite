@@ -29,6 +29,7 @@ UI\Minimap.lua
 
 Modules\Summons.lua
 Modules\Attunements.lua
+Modules\RecipeData.lua
 Modules\Professions.lua
 Modules\CraftRequests.lua
 Modules\Members.lua

@@ -300,6 +300,12 @@ b.run("AGGRESSION_API.modules.craft.page.ask:GetScript('OnClick')(AGGRESSION_API
 check(b.eval(D + ".search ~= nil") is True and b.eval("AGGRESSION_API.UI.current") == "craft", "New Request opens a box with an item search, right on the Crafting tab")
 n_all = b.eval("(function() local n = 0 for _ in pairs(AGGRESSION_API.Professions:Index().byName) do n = n + 1 end return n end)()")
 check(n_all > 0 and b.eval("#%s.results.view" % D) == n_all, "the box opens listing everything the guild can craft (%s)" % n_all)
+check(n_all > 2000, "every recipe in the game is listed, not just shared ones (%s)" % n_all)
+for name, prof in (("flask of the titans", "ALCHEMY"), ("enchant bracer - deflection", "ENCHANTING"), ("arcanite reaper", "BLACKSMITHING"),
+                   ("runecloth bag", "TAILORING"), ("devilsaur gauntlets", "LEATHERWORKING"), ("thorium grenade", "ENGINEERING")):
+    e = "AGGRESSION_API.Professions:Index().byName['%s']" % name
+    check(b.eval(e + ".prof") == prof and b.eval("#" + e + ".recipe.m") > 0, "%s: %s with materials" % (name, prof))
+check(b.eval("AGGRESSION_API.Professions:Index().byName['flask of the titans'].recipe.m[1][1]") == 8846, "Flask of the Titans needs Gromsblood (8846)")
 b.run(D + ".submit:GetScript('OnClick')(%s.submit)" % D)
 check("Pick the item" in b.eval(D + ".err:GetText()"), "can't send without an item")
 b.run(D + '.search:SetValue("17187") ' + D + '.search.onChange(%s.search, "17187")' % D)

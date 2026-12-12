@@ -12,6 +12,7 @@ Type `/agg` in game to open it. See [AGGRESSION/README.md](AGGRESSION/README.md)
 - `tests/` – automated tests that run the addon outside the game (`python3 tests/test_v2.py`, needs `pip install lupa`).
 - `tools/make_test.py` – builds the side-by-side test copy `AGGRESSION_Test` (`/aggr`).
 - `tools/gen_consumes.py` – regenerates the built-in consumable lists.
+- `tools/gen_recipes.py` – regenerates the built-in recipe list (`Modules/RecipeData.lua`) from Wowhead's WoW Forever data.
 
 ## Releasing an update
 

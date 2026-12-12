@@ -92,6 +92,23 @@ function M:Index()
             end
         end
     end
+    -- Every recipe in the game (Modules/RecipeData.lua), so anything can be requested even if
+    -- no crafter has shared it yet. Shared recipes keep their crafters; built-in ones add
+    -- the materials and the skill needed.
+    for prof, list in pairs(ns.RecipeData or {}) do
+        for _, d in ipairs(list) do
+            local key = U.Lower(d[1])
+            local mats = {}
+            for k = 1, #d[4], 2 do mats[#mats + 1] = { d[4][k], d[4][k + 1] } end
+            local e = byName[key]
+            if not e then
+                byName[key] = { recipe = { n = d[1], i = d[2], r = 0, m = mats, s = d[3] }, prof = prof, crafters = {} }
+            else
+                if not e.recipe.m then e.recipe.m = mats end
+                e.recipe.s = d[3]
+            end
+        end
+    end
     self.index = { byItem = byItem, byName = byName, count = recipeCount }
     self.indexDirty = false
     return self.index
@@ -552,7 +569,7 @@ function M:RefreshPage(page)
     local matchedRecipes = 0
     if #q >= 2 then
         for _, res in ipairs(self:SearchRecipes(q)) do
-            if pf == "" or res.prof == pf then
+            if (pf == "" or res.prof == pf) and #res.crafters > 0 then
                 matchedRecipes = matchedRecipes + 1
                 for _, c in ipairs(res.crafters) do
                     recipeMatch[c.name] = recipeMatch[c.name] or {}

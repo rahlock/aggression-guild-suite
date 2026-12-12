@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2.6.1
+- Ready Check: **Countdown 15** now starts your boss-mod pull timer when you use one: BigWigs (`/pull 15`) or DBM (`/dbm pull 15`), so everyone gets the pull bar and sounds. Without either it is WoW's own countdown, as before.
 - Ready Check: "Everyone is ready!" no longer overlaps the Ready / Buffs / Flasks totals in the pop-up; it now sits on the left of the top row.
 
 ## 2.6.0

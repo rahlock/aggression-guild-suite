@@ -825,12 +825,27 @@ function M:RefreshPage(page) self:PlaceSecure() self:Refresh() end
 
 ---------------------------------------------------------------------------
 -- Start Ready Check / Countdown buttons. WoW Forever only lets these run from untainted
--- code, so they are protected macro buttons (/readycheck, /countdown 15). Protected
+-- code, so they are protected macro buttons (/readycheck, and /pull 15, /dbm pull 15 or
+-- /countdown 15). Protected
 -- buttons can't be shown, hidden or moved in combat, so they live on UIParent, sit on top
 -- of the window, and are taken down when combat starts (WoW still allows that in
 -- PLAYER_REGEN_DISABLED) so the window itself stays free in combat.
 ---------------------------------------------------------------------------
 M.COUNTDOWN = 15
+
+-- The countdown goes through the raid's boss-mod addon when there is one, so its pull
+-- timer (bar, sounds, "Pull in 15") starts for everyone: BigWigs (/pull), DBM (/dbm pull).
+-- Without one it's WoW's own /countdown. BigWigs and DBM both start WoW's countdown too.
+local function IsLoaded(name)
+    local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+    return fn and (fn(name)) and true or false
+end
+function M:PullTool()
+    if IsLoaded("BigWigs") or IsLoaded("BigWigs_Core") then return "BigWigs", "/pull " .. self.COUNTDOWN end
+    if IsLoaded("DBM-Core") then return "DBM", "/dbm pull " .. self.COUNTDOWN end
+    return nil, "/countdown " .. self.COUNTDOWN
+end
+
 local function SecureMacroButton(text, macro, width, tipTitle, tipLines)
     local b = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate,UIPanelButtonTemplate")
     b:SetSize(width, 22)
@@ -860,8 +875,10 @@ function M:PlaceSecure()
     if not self.startBtn then
         self.startBtn = SecureMacroButton("Start Ready Check", "/readycheck", 140, "Start Ready Check",
             { "Asks everyone in the group if they are ready.", "Raid leader or assistant only." })
-        self.countBtn = SecureMacroButton("Countdown " .. M.COUNTDOWN, "/countdown " .. M.COUNTDOWN, 120, "Countdown " .. M.COUNTDOWN,
-            { "Starts a " .. M.COUNTDOWN .. " second countdown on everyone's screen.", "Raid leader or assistant only." })
+        local tool, macro = M:PullTool()
+        self.countBtn = SecureMacroButton("Countdown " .. M.COUNTDOWN, macro, 120, "Countdown " .. M.COUNTDOWN,
+            { "Starts a " .. M.COUNTDOWN .. " second countdown on everyone's screen"
+                .. (tool and (", as a " .. tool .. " pull timer (" .. macro .. ").") or "."), "Raid leader or assistant only." })
     end
     self.countBtn:ClearAllPoints()
     if f.embedded then

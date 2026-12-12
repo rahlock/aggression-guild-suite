@@ -424,6 +424,12 @@ ns.Comm:RegisterHandler("PUTS", function(sender, d, dist)
         if type(r) == "table" then
             -- Strict mode: officer-authored data may only be relayed by officers.
             local forged = strict and r.au and r.au ~= sender and ns.Perm:IsOfficer(r.au) and not ns.Perm:IsOfficer(sender)
+            -- Admin stores: whoever passes a record on must be allowed to write it too, so a
+            -- member can't hand out made-up records that claim an officer wrote them.
+            if def.strictRelay and not forged then
+                forged = not Sync:CanWrite(d.s, r, Sync:Records(d.s)[r.id], sender)
+                if forged then Sync.rejected = (Sync.rejected or 0) + 1 end
+            end
             if not forged and Sync:Apply(d.s, r, sender) then applied = applied + 1 end
         end
     end

@@ -144,12 +144,9 @@ function M:CanManage(t, name)
     return ns.Perm:IsOfficer(name or ns.Me())
 end
 
-Sync:DefineStore("teams", { scope = "guild", authority = function(sender, new, old)
-    local t = M:Team(new.id)
-    if old then
-        t.leader, t.assists = old.leader or t.leader, old.assists or t.assists
-    end
-    return Default(new.id) ~= nil and M:CanManage(t, sender)
+Sync:DefineStore("teams", { scope = "guild", strictRelay = true, authority = function(sender, new, old)
+    -- Checked against the sender's live guild rank on every client that receives it.
+    return Default(new.id) ~= nil and M:CanManage(nil, sender)
 end })
 
 function M:Save(t)
@@ -642,6 +639,8 @@ local function GroupBox(page, g, x)
 end
 
 function M:BuildPage(page)
+    -- The page is only ever built for officers (UI:TabAllowed), and checked again here.
+    if not self:CanManage() then return end
     page.slots = {}
     page.team = page.team or "t1"
     local tabs = {}
@@ -719,7 +718,12 @@ function M:ListRows(page)
 end
 
 function M:RefreshPage(page)
-    if not page or not page.slots then return end
+    if not page then return end
+    -- Lost officer rank while the page was open: show nothing.
+    if not self:CanManage() then page:Hide() return end
+    -- Promoted after the page was first opened as a non-officer: build it now.
+    if not page.slots then self:BuildPage(page) end
+    if not page.slots then return end
     local t = self:Team(page.team)
     local can = self:CanManage(t)
     for _, b in ipairs(page.tabs.buttons) do

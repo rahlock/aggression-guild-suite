@@ -227,7 +227,10 @@ function UI:RefreshCurrent()
     local m = ns.modules[self.current]
     if m and m.page and m.page:IsShown() and m.RefreshPage then ns.Try("refresh:" .. m.key, m.RefreshPage, m, m.page) end
 end
-ns.On(ns, "STORE_CHANGED", function() ns.Debounce("ui-refresh", 0.3, function() UI:RefreshCurrent() end) end)
+ns.On(ns, "STORE_CHANGED", function(_, store)
+    if store == "config" or store == "*" then UI:LayoutTabs() end
+    ns.Debounce("ui-refresh", 0.3, function() UI:RefreshCurrent() end)
+end)
 ns.On(ns, "ROSTER_UPDATED", function() ns.Debounce("ui-refresh", 0.3, function() UI:RefreshCurrent() end) end)
 
 ---------------------------------------------------------------------------

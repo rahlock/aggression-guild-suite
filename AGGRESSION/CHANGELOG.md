@@ -2,6 +2,8 @@
 
 ## 2.5.1
 - **Raid Teams is officers only.** The tab (and its minimap menu entry) is hidden from everyone else, and only officers can turn a team's invites on or off, move players or change team settings. Team leaders who aren't officers still send the invites when their team is on.
+- Officers are worked out from the live guild roster: the Guild Master, plus the ranks your guild has set up with officer chat. (If the game doesn't share rank settings, the top two ranks count, as before.) Promotions, demotions and leaving the guild take effect on the next roster update, no reload needed.
+- Every client checks the sender's real guild rank before accepting a team change. Members can no longer pass on made-up team or permission records that claim an officer wrote them.
 
 ## 2.5.0
 - **New: Raid Teams tab** for the four 10-man teams (Team Marco, Team Rah, Team Somburz, Team Exigaet), pre-filled from the guild's 10-man sheet: two groups of five, the raid leader, optional assistants and an **Invites ON / OFF** toggle per team (all start OFF).

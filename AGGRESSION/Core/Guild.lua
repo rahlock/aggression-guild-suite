@@ -16,6 +16,8 @@ Guild.numTotal = 0
 function Guild:Init()
     ns:RegisterEvent("GUILD_ROSTER_UPDATE", function() ns.Debounce("roster", 1, function() Guild:Scan() end) end)
     ns:RegisterEvent("PLAYER_GUILD_UPDATE", function() ns.Debounce("guildupd", 1, function() Guild:OnGuildChanged() end) end)
+    -- Rank permissions edited in guild control: re-read who counts as an officer.
+    ns:RegisterEvent("GUILD_RANKS_UPDATE", function() Perm.officerRanks = nil Guild:Request() end)
     ns:RegisterEvent("GUILD_MOTD", function(_, _, motd) Guild.motd = ns.Clean(motd) ns.Emit("MOTD_CHANGED") end)
     ns:RegisterEvent("GROUP_ROSTER_UPDATE", function() ns.Debounce("group", 0.5, function() Guild:ScanGroup() end) end)
     ns:RegisterEvent("PLAYER_ENTERING_WORLD", function() ns.Debounce("group", 1, function() Guild:ScanGroup() end) end)
@@ -198,11 +200,12 @@ function Guild:IsGroupLeadOrAssist(name)
 end
 
 ---------------------------------------------------------------------------
--- Permission model
---   officer   : guild rank index <= officerRank (rank 0 is always officer)
+-- Permission model (always from the live guild roster, never from names or claims)
+--   officer   : the Guild Master (rank 0) or a rank the guild has set up as an officer
+--               rank (it can read officer chat). When the game doesn't tell us rank
+--               permissions, ranks 0..officerRank count (default: the top two ranks).
 --   raid lead : officer, or rank index <= raidLeadRank, or group leader/assistant
---   quartermaster : officer or listed in the quartermaster config
--- Settings live in the officer-editable "config" store so every client agrees.
+-- A player who is not in the guild roster is never an officer.
 ---------------------------------------------------------------------------
 Perm.DEFAULTS = { officerRank = 1, raidLeadRank = 2 }
 
@@ -211,11 +214,37 @@ function Perm:Config()
     return rec or Perm.DEFAULTS
 end
 
+-- Which rank indexes are officer ranks, read from the guild's own rank settings when the
+-- client offers them. nil = not available (then the rank-number rule is used).
+local OFFICER_CHAT_LISTEN = 3
+function Perm:OfficerRanks()
+    if self.officerRanks ~= nil then return self.officerRanks or nil end
+    self.officerRanks = false
+    local get = C_GuildInfo and C_GuildInfo.GuildControlGetRankFlags
+    local n = GuildControlGetNumRanks and ns.Clean(GuildControlGetNumRanks()) or 0
+    if not get or n == 0 then return nil end
+    local ranks = {}
+    for i = 1, n do
+        local ok, flags = pcall(get, i)
+        if not ok or type(flags) ~= "table" then return nil end
+        ranks[i - 1] = ns.Clean(flags[OFFICER_CHAT_LISTEN], false) and true or false
+    end
+    -- Sanity check: the Guild Master can always read officer chat. If the client says
+    -- otherwise it isn't telling us real permissions, so don't trust any of it.
+    if not ranks[0] then return nil end
+    self.officerRanks = ranks
+    return ranks
+end
+ns.On(ns, "ROSTER_UPDATED", function() Perm.officerRanks = nil end)
+
 function Perm:IsOfficer(name)
     name = name or ns.Me()
     local r = Guild:RankIndex(name)
     if r == nil then return false end
-    return r == 0 or r <= (self:Config().officerRank or 1)
+    if r == 0 then return true end
+    local ranks = self:OfficerRanks()
+    if ranks then return ranks[r] == true end
+    return r <= (self:Config().officerRank or 1)
 end
 
 function Perm:IsRaidLead(name)
@@ -227,7 +256,7 @@ function Perm:IsRaidLead(name)
 end
 
 -- Guild-wide configuration (permissions, quartermasters, etc). Officer-only writes.
-ns.Sync:DefineStore("config", { scope = "guild", authority = function(sender) return Perm:IsOfficer(sender) end })
+ns.Sync:DefineStore("config", { scope = "guild", strictRelay = true, authority = function(sender) return Perm:IsOfficer(sender) end })
 
 ---------------------------------------------------------------------------
 -- Presence: small per-player status record (availability flags, zone, class info).

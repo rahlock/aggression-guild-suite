@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2.5.1
+- **Raid Teams start empty.** Groups are no longer pre-filled from the sheet; officers drag players in, and a player stays in their slot until an officer swaps or removes them. Sheet names saved by 2.5.0 are cleared; players an officer already dragged in are kept.
 - **Raid Teams is officers only.** The tab (and its minimap menu entry) is hidden from everyone else, and only officers can turn a team's invites on or off, move players or change team settings. Team leaders who aren't officers still send the invites when their team is on.
 - Officers are worked out from the live guild roster: the Guild Master, plus the ranks your guild has set up with officer chat. (If the game doesn't share rank settings, the top two ranks count, as before.) Promotions, demotions and leaving the guild take effect on the next roster update, no reload needed.
 - Every client checks the sender's real guild rank before accepting a team change. Members can no longer pass on made-up team or permission records that claim an officer wrote them.

@@ -50,6 +50,15 @@ a.run('SlashCmdList.AGGRESSION("")')
 check(a.eval("AGGRESSION_API.UI.current") == "members", "a remembered Crafting Market tab opens Members instead")
 check(not errs(a), "upgrade without errors %s" % errs(a)[:2])
 
+print("== teams saved by 2.5.0 (groups pre-filled from the sheet)")
+a.run("""local r = AGGRESSION_API.Sync:Records('teams')
+r.t2 = { id = 't2', name = 'Team Rah', leader = 'Rah', on = true, rv = 5, au = 'Alpha Smith',
+  g1 = { 'Xenophon', 'Patty Smith', 'Hide Out', 'Rah', 'Cart Ridge' }, g2 = { 'Patty', 'Hulknasty', 'Polan', 'Bustin', 'Holy Malice' } }""")
+check(a.eval("table.concat(AGGRESSION_API.RaidTeams:Team('t2').g1, ',')") == ",Patty Smith,,," and
+      a.eval("table.concat(AGGRESSION_API.RaidTeams:Team('t2').g2, ',')") == ",,,,", "old sheet names dropped, the dragged-in player kept")
+check(a.eval("AGGRESSION_API.RaidTeams:Team('t2').on") is True, "its toggle is kept")
+a.run("AGGRESSION_API.Sync:Records('teams').t2 = nil")
+
 print("== several teams, simultaneous requests")
 m = Client("Marco", "WARRIOR", 3, R, pre=PRE)
 r = Client("Rah", "WARLOCK", 3, R, pre=PRE)

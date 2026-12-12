@@ -31,6 +31,7 @@ The window has seven tabs along the bottom: Members, Professions, Attuned, Consu
 - **Show finished requests** shows completed and cancelled ones.
 
 ## Raid Teams
+- Groups start empty; officers drag players in and they stay until swapped or removed.
 - Four 10-man teams (Team Marco, Team Rah, Team Somburz, Team Exigaet), each with Grp 1 and Grp 2,
   a raid leader (* on the card), optional assistants and an **Invites ON / OFF** toggle.
 - A guild member types the team name in guild chat (exactly, e.g. `Team Marco`). If that team is ON,

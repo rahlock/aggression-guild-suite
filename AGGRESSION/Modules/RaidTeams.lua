@@ -12,9 +12,9 @@
 --   a moment and stand down if anyone announced the invite first ("TEAMINV" on GUILD).
 --   The announcement also tells a requester who has AGGRESSION what happened.
 --
--- Settings live in the guild-synced "teams" store. Officers, raid-lead ranks and each
--- team's own leader/assistants may change them. Until somebody edits a team, the roster
--- from the guild's 10-man sheet below is used.
+-- Settings live in the guild-synced "teams" store. Only the Guild Master and officers may
+-- change them (checked against the sender's live guild rank on every client). A team has
+-- empty groups until an officer drags players in.
 local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 local Sync = ns.Sync
@@ -28,15 +28,22 @@ M.SIZE = 10            -- a team raid is full at 10
 M.REPEAT = 30          -- the same player is not invited twice within this many seconds
 M.ASSIST_WAIT = 3      -- assistants wait this long for the leader to act first
 
+-- Teams start with empty groups: only officers fill them, by dragging players in. A player
+-- stays in their slot until an officer swaps or removes them.
 M.DEFAULTS = {
-    { id = "t1", name = "Team Marco", leader = "Marco",
-        g1 = { "Shifty", "Jaylen", "Marco", "Tiki", "Pez" }, g2 = { "Bigdam", "Wrast", "Howitzer", "Greboso", "BT" } },
-    { id = "t2", name = "Team Rah", leader = "Rah",
-        g1 = { "Xenophon", "Sowhatup", "Hide Out", "Rah", "Cart Ridge" }, g2 = { "Patty", "Hulknasty", "Polan", "Bustin", "Holy Malice" } },
-    { id = "t3", name = "Team Somburz", leader = "Somburz",
-        g1 = { "Somburz", "Phate", "Waka", "Shorty", "Boldie" }, g2 = { "Maexim", "Gaff", "B0xy", "Drdoom", "River G" } },
-    { id = "t4", name = "Team Exigaet", leader = "Exigaet",
-        g1 = { "Entice", "Orachnid", "Vivian", "Faxe", "Auv" }, g2 = { "Thundr", "Krb", "Exigaet", "Hyjax", "Motley" } },
+    { id = "t1", name = "Team Marco", leader = "Marco" },
+    { id = "t2", name = "Team Rah", leader = "Rah" },
+    { id = "t3", name = "Team Somburz", leader = "Somburz" },
+    { id = "t4", name = "Team Exigaet", leader = "Exigaet" },
+}
+
+-- 2.5.0 pre-filled the groups from the guild's sheet. Those sheet names are dropped from
+-- teams saved by 2.5.0; players an officer dragged in are kept.
+local OLD_SHEET = {
+    t1 = { g1 = { "Shifty", "Jaylen", "Marco", "Tiki", "Pez" }, g2 = { "Bigdam", "Wrast", "Howitzer", "Greboso", "BT" } },
+    t2 = { g1 = { "Xenophon", "Sowhatup", "Hide Out", "Rah", "Cart Ridge" }, g2 = { "Patty", "Hulknasty", "Polan", "Bustin", "Holy Malice" } },
+    t3 = { g1 = { "Somburz", "Phate", "Waka", "Shorty", "Boldie" }, g2 = { "Maexim", "Gaff", "B0xy", "Drdoom", "River G" } },
+    t4 = { g1 = { "Entice", "Orachnid", "Vivian", "Faxe", "Auv" }, g2 = { "Thundr", "Krb", "Exigaet", "Hyjax", "Motley" } },
 }
 
 ---------------------------------------------------------------------------
@@ -94,17 +101,22 @@ local function Default(id)
     for _, d in ipairs(M.DEFAULTS) do if d.id == id then return d end end
 end
 
--- Current team settings (synced record, or the built-in roster).
+-- Current team settings (synced record, or an empty team).
 function M:Team(id)
     local d = Default(id) or {}
     local r = Sync.guildBucket and Sync:Get("teams", id)
     local t = { id = id }
     for _, k in ipairs({ "name", "leader" }) do t[k] = (r and r[k]) or d[k] or "" end
     -- Five fixed slots per group ("" = empty), like the raid window.
+    local old = r and not r.v and OLD_SHEET[id]
     for _, g in ipairs({ "g1", "g2" }) do
-        local src = (r and r[g]) or d[g] or {}
+        local src = (r and r[g]) or {}
         t[g] = {}
-        for i = 1, 5 do t[g][i] = type(src[i]) == "string" and src[i] or "" end
+        for i = 1, 5 do
+            local e = type(src[i]) == "string" and src[i] or ""
+            if old and Low(e) == Low(old[g][i]) then e = "" end
+            t[g][i] = e
+        end
     end
     t.assists = U.Copy((r and r.assists) or {})
     t.on = (r and r.on) and true or false
@@ -150,7 +162,7 @@ Sync:DefineStore("teams", { scope = "guild", strictRelay = true, authority = fun
 end })
 
 function M:Save(t)
-    local rec = { id = t.id, name = t.name, leader = t.leader, assists = t.assists, g1 = t.g1, g2 = t.g2,
+    local rec = { id = t.id, v = 2, name = t.name, leader = t.leader, assists = t.assists, g1 = t.g1, g2 = t.g2,
         on = t.on and true or false, rosterOnly = t.rosterOnly and true or false }
     return Sync:Put("teams", rec)
 end

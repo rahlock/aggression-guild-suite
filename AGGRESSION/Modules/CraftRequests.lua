@@ -70,6 +70,14 @@ function M:Release(id) return Sync:Update("craft", id, { status = "open", claime
 function M:Done(id) return Sync:Update("craft", id, { status = "done", closed = U.Now() }) end
 function M:Cancel(id) return Sync:Update("craft", id, { status = "cancelled", closed = U.Now() }) end
 
+-- Item names/icons arrive from the server a moment after they're first asked for.
+function M:OnEnable()
+    self:RegisterEvent("GET_ITEM_INFO_RECEIVED", function()
+        local f = M.dialog
+        if f and f:IsShown() and f.update then ns.Debounce("craft-items", 0.3, function() if f:IsShown() then f.update() end end) end
+    end)
+end
+
 ---------------------------------------------------------------------------
 -- Notices
 ---------------------------------------------------------------------------
@@ -119,7 +127,7 @@ function M:RequestDialog(opts)
     local searching = #choices == 0
     if self.dialog and self.dialog:IsShown() then self.dialog:Close() end
     local top = searching and 132 or 0
-    local f = UI.Modal("Request a Craft", 460, 290 + top)
+    local f = UI.Modal("Request a Craft", 460, 350 + top)
     self.dialog = f
     local cur
 
@@ -183,12 +191,35 @@ function M:RequestDialog(opts)
     crafter:SetPoint("TOPLEFT", 100, y - 28)
 
     label("Materials", y - 64)
-    local mats = UI:Wrap(f, "", "smallHighlight")
+    -- Reagents like the profession window: icon with have/need on it, name beside it.
+    local mats = UI:Text(f, "", "disable")
     mats:SetPoint("TOPLEFT", 106, y - 64)
-    mats:SetWidth(330)
-    label("Note", y - 118)
+    f.reagents = {}
+    for i = 1, 6 do
+        local b = CreateFrame("Button", nil, f)
+        b:SetSize(165, 30)
+        b:SetPoint("TOPLEFT", 100 + ((i - 1) % 2) * 170, y - 58 - math.floor((i - 1) / 2) * 32)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetSize(28, 28)
+        b.icon:SetPoint("LEFT", 0, 0)
+        b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        b.count:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 0, 1)
+        b.name = UI:Wrap(b, "", "smallHighlight")
+        b.name:SetPoint("LEFT", b.icon, "RIGHT", 5, 0)
+        b.name:SetWidth(128)
+        b:SetScript("OnEnter", function(self)
+            if not self.itemID then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if GameTooltip.SetItemByID then GameTooltip:SetItemByID(self.itemID) else GameTooltip:SetText(D.ItemName(self.itemID)) end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:Hide()
+        f.reagents[i] = b
+    end
+    label("Note", y - 168)
     local note = UI:Input(f, 320, "Optional, e.g. have mats, online after 8")
-    note:SetPoint("TOPLEFT", 106, y - 114)
+    note:SetPoint("TOPLEFT", 106, y - 164)
     note:SetMaxLetters(80)
     local err = UI:Text(f, "", "smallHighlight")
     err:SetTextColor(T:C("bad"))
@@ -196,7 +227,19 @@ function M:RequestDialog(opts)
 
     function f.update()
         local n = U.Clamp(tonumber(qty:GetValue()) or 1, 1, 200)
-        mats:SetText(cur and MatsText(ns.Professions:Mats(cur.recipe), n) or "|cff808080Pick an item first.|r")
+        local list = cur and ns.Professions:Mats(cur.recipe) or {}
+        for i, b in ipairs(f.reagents) do
+            local m = list[i]
+            b.itemID = m and m[1]
+            if m then
+                local need, have = m[2] * n, P:ItemCount(m[1], true)
+                b.icon:SetTexture(D.ItemIcon(m[1]))
+                b.count:SetText((have >= need and "|cffffffff" or "|cffff2020") .. have .. "/" .. need .. "|r")
+                b.name:SetText(D.ItemName(m[1]))
+            end
+            b:SetShown(m ~= nil)
+        end
+        mats:SetText(not cur and "Pick an item first." or (#list == 0 and "Not known yet - the crafter will tell you.") or "")
         -- Keep the crafter only if they can make the picked item.
         local keep = crafter:GetValue() == ""
         for _, e in ipairs(cur and cur.crafters or {}) do if e.name == crafter:GetValue() then keep = true end end

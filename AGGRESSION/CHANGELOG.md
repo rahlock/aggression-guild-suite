@@ -3,7 +3,7 @@
 ## 2.6.0
 - **Tabs reordered:** Members, Professions, Crafting, Consumables, Summons, Ready Check, Attuned, Raid Teams (officers only).
 - **Crafting requests are back, slimmer**, on the new **Crafting** tab: one list (Item, From, Crafter, Status) with one or two buttons per row, a search box and "Only mine / for me". The tab shows how many are open, e.g. "Crafting (2)".
-- To ask: press **New Request** on the Crafting tab, pick the item from the list of everything guild members can craft (type to narrow it down); choose quantity and crafter (or anyone who can make it) and add a short note. The materials are shown with how many you have. **Request** on Professions (after searching an item) and next to a recipe in someone's recipe list open the same box, already filled in.
+- To ask: press **New Request** on the Crafting tab, pick the item from the list of everything guild members can craft (type to narrow it down); choose quantity and crafter (or anyone who can make it) and add a short note. The materials are shown like the profession window: item icons with have/need on them. **Request** on Professions (after searching an item) and next to a recipe in someone's recipe list open the same box, already filled in.
 - Crafters who can make it get a pop-up notice, then press **Accept** and **Done** (or **Let Go**). The requester can **Cancel** and is told when it's accepted and done. Finished requests drop off the list; old ones clear after 14 days.
 
 ## 2.5.1

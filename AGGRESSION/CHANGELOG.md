@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.0
+- **New: Raid Teams tab** for the four 10-man teams (Team Marco, Team Rah, Team Somburz, Team Exigaet), pre-filled from the guild's 10-man sheet: two groups of five, the raid leader, optional assistants and an **Invites ON / OFF** toggle per team (all start OFF).
+- Typing a team's name (e.g. `Team Marco`) in guild chat gets that one player a raid invite from the team leader's AGGRESSION, if that team is ON. The player doesn't need the addon; the leader (or an assistant, when the leader is offline) does. Only one person ever invites; nobody is invited twice in 30 seconds; players already in the raid, a full raid (10/10) and a leader who isn't group leader/assistant are handled and explained. A party is turned into a raid automatically.
+- Officers, raid-lead ranks and each team's own leader/assistants can flip the toggle and **Edit** the team (name, leader, assistants, rosters, "only invite players on this roster").
+- **Attuned tab:** members who use the **Attune** addon now show up even if you don't have Attune and they don't have AGGRESSION. AGGRESSION asks Attune users for their data the same silent way Attune's own guild survey does, and picks up steps Attune shares when they complete. Cells read **Attuned**, **Not Attuned** or **Unknown** (no data yet). Partial or missing data is never shown as Not Attuned.
+- **Crafting Market removed** completely (tab, requests, notices, saved requests and the "Request a Craft" buttons on Professions).
+
 ## 2.4.2
 - Fixed: "Updated your <profession>... shared with the guild" was printed, and your recipes re-sent to the guild, every time a profession window updated (every craft). Now it only happens when your skill or recipes really change, and the "Updated your…" chat message is gone entirely.
 

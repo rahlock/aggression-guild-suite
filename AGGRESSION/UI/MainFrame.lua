@@ -1,17 +1,17 @@
 -- AGGRESSION :: UI/MainFrame.lua
 -- The AGGRESSION window, laid out like the classic Guild/Social frames: dialog border,
 -- gold title plate, close button in the corner and tabs along the bottom edge.
--- Tabs: Members, Professions, Crafting Market, Attuned, Consumables, Summons.
+-- Tabs: Members, Professions, Attuned, Consumables, Ready Check, Raid Teams, Summons.
 local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 
 UI.TABS = {
     { key = "members", text = "Members" },
     { key = "professions", text = "Professions" },
-    { key = "market", text = "Crafting Market" },
     { key = "attunements", text = "Attuned" },
     { key = "consumes", text = "Consumables" },
     { key = "raidcheck", text = "Ready Check" },
+    { key = "teams", text = "Raid Teams" },
     { key = "summons", text = "Summons" },
 }
 
@@ -233,11 +233,12 @@ function UI:OptionsDialog()
     y = y - 40
     local sync = UI:Button(f, "Sync now", 120, 22, function()
         ns.Sync:Hello(true)
+        if ns.Attunements then ns.Attunements:AttuneSurvey(true) end
         ns.Print("Asked online guild members for the latest data. A short report follows in 15 seconds.")
         ns.After(15, function() ns.Try("sync-report", ns.Sync.Report, ns.Sync) end)
     end)
     sync:SetPoint("TOPLEFT", 24, y)
-    UI:Tooltip(sync, "Sync now", { "Requests summons, professions, crafting requests and attunements from guild members who are online with AGGRESSION." })
+    UI:Tooltip(sync, "Sync now", { "Requests summons, professions, raid teams and attunements from guild members who are online with AGGRESSION, and asks guild members who use the Attune addon for their attunements." })
     local reset = UI:Button(f, "Reset position", 120, 22, function()
         s.frame.point = nil
         if UI.main then UI.main:ClearAllPoints() UI.main:SetPoint("CENTER", 0, 40) end

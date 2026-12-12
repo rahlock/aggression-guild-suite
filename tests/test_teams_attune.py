@@ -1,0 +1,201 @@
+"""Tests for 10-man Raid Teams invites and reading the Attune addon's own guild messages."""
+from harness import Client, Network
+
+FAILS = []
+def check(cond, msg):
+    print(("  ok   " if cond else "  FAIL ") + msg)
+    if not cond: FAILS.append(msg)
+
+def errs(c, api="AGGRESSION_API"):
+    e = c.lua.eval(api + ".db.global.errors")
+    return c.errors() + ["%s: %s" % (e[i].site, e[i].err) for i in range(1, len(e) + 1)]
+
+PRE = """
+__invites = {}
+C_PartyInfo.InviteUnit = function(n) __invites[#__invites + 1] = n end
+__converted = 0
+C_PartyInfo.ConvertToRaid = function() __converted = __converted + 1 __player.raid = true end
+"""
+# Alpha = officer, Marco = Team Marco's leader (ordinary rank), Pez = on Team Marco, with AGGRESSION.
+# Shifty, Echo, Foxtrot, Golf = guild members without AGGRESSION.
+R = [("Alpha", "WARLOCK", 0, True), ("Marco", "WARRIOR", 3, True), ("Pez", "MAGE", 4, True),
+     ("Shifty", "ROGUE", 4, True), ("Echo", "PRIEST", 4, True), ("Foxtrot", "DRUID", 4, True),
+     ("Golf", "HUNTER", 4, True), ("Rah", "WARLOCK", 3, False)]
+a = Client("Alpha", "WARLOCK", 0, R, pre=PRE)
+m = Client("Marco", "WARRIOR", 3, R, pre=PRE)
+p = Client("Pez", "MAGE", 4, R, pre=PRE)
+net = Network([a, m, p])
+net.pump(30)
+check(not errs(a) and not errs(m) and not errs(p), "boot without errors %s" % (errs(a) + errs(m) + errs(p))[:2])
+
+TM = "AGGRESSION_API.RaidTeams"
+def invites(c): return [c.eval("__invites[%d]" % i) for i in range(1, c.eval("#__invites") + 1)]
+def clear():
+    for c in (a, m, p): c.run("__invites = {}")
+def say(text, sender, clients=(a, m, p)):
+    for c in clients:
+        c.fire("CHAT_MSG_GUILD", text, sender)
+def team(c, i, field): return c.eval("%s:Team('t%d').%s" % (TM, i, field))
+
+print("== teams from the sheet")
+check([team(a, i, "name") for i in range(1, 5)] == ["Team Marco", "Team Rah", "Team Somburz", "Team Exigaet"], "four teams")
+check([team(a, i, "leader") for i in range(1, 5)] == ["Marco", "Rah", "Somburz", "Exigaet"], "leaders from the sheet (*)")
+check(a.eval("table.concat(%s:Team('t1').g1, ',')" % TM) == "Shifty,Jaylen,Marco,Tiki,Pez", "Team Marco group 1")
+check(a.eval("table.concat(%s:Team('t2').g2, ',')" % TM) == "Patty,Hulknasty,Polan,Bustin,Holy Malice", "Team Rah group 2")
+check(a.eval("table.concat(%s:Team('t3').g2, ',')" % TM) == "Maexim,Gaff,B0xy,Drdoom,River G", "Team Somburz group 2")
+check(a.eval("table.concat(%s:Team('t4').g1, ',')" % TM) == "Entice,Orachnid,Vivian,Faxe,Auv", "Team Exigaet group 1")
+check(all(team(a, i, "on") is False for i in range(1, 5)), "every team starts with invites OFF")
+check(a.eval("%s.Matches('Marco', 'Marco Smith')" % TM) is True and a.eval("%s.Matches('Hide Out', 'Hide Out')" % TM) is True
+      and a.eval("%s.Matches('Marco', 'Marcos Smith')" % TM) is False, "first-name and full-name roster entries")
+
+print("== toggles")
+check(m.eval("(%s:SetOn('t1', true))" % TM) is not None, "Marco (team leader, ordinary rank) can turn Team Marco ON")
+net.pump(10)
+check(team(a, 1, "on") is True and team(p, 1, "on") is True, "toggle syncs to the guild")
+check(m.eval("(%s:SetOn('t3', true))" % TM) is None, "Marco cannot toggle Team Somburz")
+check(p.eval("(%s:SetOn('t1', false))" % TM) is None and team(p, 1, "on") is True, "a team member cannot toggle their team")
+check(a.eval("(%s:SetOn('t3', true))" % TM) is not None, "an officer can toggle any team")
+net.pump(10)
+check(team(m, 3, "on") is True and team(m, 1, "on") is True and team(m, 2, "on") is False and team(m, 4, "on") is False,
+      "each toggle is independent")
+
+print("== invites from guild chat")
+clear()
+say("Team Marco", "Shifty-Smith")
+net.pump(5)
+check(invites(m) == ["Shifty-Smith"], "Marco's addon invites Shifty, who has no addon (%s)" % invites(m))
+check(invites(a) == [] and invites(p) == [], "nobody else invites")
+check(any("Invited Shifty Smith to Team Marco" in l for l in m.chat()), "Marco is told")
+clear()
+say("Team Marco", "Shifty-Smith")
+say("team marco!", "Shifty-Smith")
+net.pump(5)
+check(invites(m) == [], "asking again right away sends no second invite")
+clear()
+say("Team Marcos", "Echo-Smith"); say("I love Team Marco", "Echo-Smith"); say("Team", "Echo-Smith")
+check(invites(m) == [], "other messages are ignored")
+say("Team Marco", "Marco-Smith")
+check(invites(m) == [], "the leader typing it does nothing")
+
+print("== off / already in / full / not leader")
+m.run("%s:SetOn('t1', false)" % TM); net.pump(10)
+m.advance(40); clear()
+say("Team Marco", "Pez-Smith"); net.pump(5)
+check(invites(m) == [], "OFF: no invite")
+check(any("invites are turned off" in l for l in p.chat()), "requester with AGGRESSION is told the team is off")
+check(any("its invites are OFF" in l for l in m.chat()), "leader sees the request was refused")
+m.run("%s:SetOn('t1', true)" % TM); net.pump(10)
+m.advance(40); clear()
+m.run("__inGroup = true __player.raid = true __group = { raid1 = { name = 'Marco', last = 'Smith' }, raid2 = { name = 'Echo', last = 'Smith' } }")
+m.fire("GROUP_ROSTER_UPDATE"); m.advance(1)
+say("Team Marco", "Echo-Smith"); net.pump(3)
+check(invites(m) == [], "already in the raid: no invite")
+check(any("already in your group" in l for l in m.chat()), "leader told the player is already in")
+m.run("__group = {} for i = 1, 10 do __group['raid' .. i] = { name = 'P' .. i, last = 'Smith' } end")
+m.fire("GROUP_ROSTER_UPDATE"); m.advance(40); clear()
+say("Team Marco", "Foxtrot-Smith"); net.pump(3)
+check(invites(m) == [] and any("raid is full (10/10)" in l for l in m.chat()), "full raid: no invite, leader told")
+m.run("__group = { party1 = { name = 'Echo', last = 'Smith' } } __player.raid = false UnitIsGroupLeader = function() return false end")
+m.fire("GROUP_ROSTER_UPDATE"); m.advance(40); clear()
+say("Team Marco", "Foxtrot-Smith"); net.pump(3)
+check(invites(m) == [] and any("not the leader or an assistant" in l for l in m.chat()), "not group leader: no invite, leader told")
+m.run("UnitIsGroupLeader = function(u) return u == 'player' and __inGroup end")
+m.advance(40); clear()
+say("Team Marco", "Foxtrot-Smith"); net.pump(3)
+check(invites(m) == ["Foxtrot-Smith"] and m.eval("__converted") == 1, "party is turned into a raid, then the invite goes out")
+m.run("__inGroup = false __player.raid = false __group = {}"); m.fire("GROUP_ROSTER_UPDATE"); m.advance(40)
+clear()
+say("Team Marco", "Echo-Smith"); m.fire("CHAT_MSG_SYSTEM", "Echo-Smith is already in a group."); net.pump(3)
+check(invites(m) == ["Echo-Smith"] and any("already in another group" in l for l in m.chat()), "invite refused by the game (in another group): leader told")
+m.advance(40)
+
+print("== leader and assistant never both invite")
+m.run("local t = %s:Team('t1') t.assists = { 'Alpha' } %s:Save(t)" % (TM, TM)); net.pump(10)
+check(a.eval("table.concat(%s:Team('t1').assists, ',')" % TM) == "Alpha", "assistant saved and synced")
+check(a.eval("table.concat(%s:Candidates(%s:Team('t1')), ',')" % (TM, TM)) == "Marco Smith,Alpha Smith", "leader first, then assistant")
+for c in (a, m, p): c.advance(40)
+clear()
+say("Team Marco", "Golf-Smith"); net.pump(4)
+for c in (a, m, p): c.advance(5)
+net.pump(4)
+check(invites(m) == ["Golf-Smith"] and invites(a) == [], "only the leader invites while online (%s / %s)" % (invites(m), invites(a)))
+# Marco logs off: the assistant takes over
+for c in (a, p):
+    c.run("for i, r in ipairs(__roster) do if r.name == 'Marco' then r.online = false end end AGGRESSION_API.Comm.peers['Marco Smith'] = nil")
+    c.fire("GUILD_ROSTER_UPDATE"); c.advance(40)
+clear()
+say("Team Marco", "Golf-Smith", clients=(a, p)); a.advance(5)
+check(invites(a) == ["Golf-Smith"], "assistant invites when the leader is offline (%s)" % invites(a))
+for c in (a, p):
+    c.run("for i, r in ipairs(__roster) do if r.name == 'Marco' then r.online = true end end"); c.fire("GUILD_ROSTER_UPDATE")
+net.pump(20)
+
+print("== editing")
+a.run("%s:EditDialog('t2')" % TM)
+F = "AGGRESSION_API.UI.lastForm"
+a.run(F + '.widgets.g1:SetValue("A, B, C, D, E, F")')
+a.run("%s.submit:GetScript('OnClick')(%s.submit)" % (F, F))
+check(a.eval(F + ":IsShown()") is True and "at most 5" in a.eval(F + ".error:GetText()"), "a group can't hold more than 5")
+a.run(F + '.widgets.g1:SetValue("Xenophon, Sowhatup, Hide Out, Rah, Cart Ridge") ' + F + '.widgets.name:SetValue("Team Rah Night")')
+a.run("%s.submit:GetScript('OnClick')(%s.submit)" % (F, F))
+net.pump(10)
+check(team(m, 2, "name") == "Team Rah Night", "officer renamed a team; synced")
+check(m.eval("%s:FindByName('team rah night') ~= nil" % TM) is True, "the new name is what players type")
+check(p.eval("(%s:Save(%s:Team('t2')))" % (TM, TM)) is None, "ordinary members can't edit teams")
+
+print("== page")
+for c in (a, m, p):
+    c.run('AGGRESSION_API.UI:ShowPage("teams")')
+P = TM + ".page"
+check(m.eval(P + ".cards[1].title:GetText()") == "Team Marco" and m.eval(P + ".cards[2].title:GetText()") == "Team Rah Night", "four cards")
+check("ON" in m.eval(P + ".cards[1].toggle.label:GetText()") and "OFF" in m.eval(P + ".cards[2].toggle.label:GetText()"), "ON / OFF shown")
+check("you" in m.eval(P + ".cards[1].leader:GetText()"), "leader line")
+check("Shifty" in m.eval(P + ".cards[1].names[1][1]:GetText()"), "roster names shown")
+check(m.eval(P + ".cards[1].last:GetText()") != "", "last action shown on the card (%s)" % m.eval(P + ".cards[1].last:GetText()"))
+check(p.eval(P + ".cards[1].edit:IsShown()") is False and a.eval(P + ".cards[1].edit:IsShown()") is True, "Edit only for people who may edit")
+
+print("== Attune addon messages (Alpha has no Attune installed)")
+AT = "AGGRESSION_API.modules.attunements"
+check(a.eval("Attune_DB") is None, "Alpha does not have the Attune addon")
+a.run(AT + ".lastSurvey = nil")
+a.drain_outbox()
+check(a.eval(AT + ":AttuneSurvey(true)") is True, "survey sent")
+out = [x for x in a.drain_outbox() if x["prefix"] == "Attune_Channel"]
+check(out and out[0]["text"] == "SILENTSURVEY" and out[0]["dist"] == "GUILD", "Attune's own silent guild survey (%s)" % out)
+check(a.eval(AT + ":AttuneSurvey()") is False, "not repeated within 10 minutes")
+def att(text, dist, sender): a.fire("CHAT_MSG_ADDON", "Attune_Channel", text, dist, sender)
+# Echo: full reply, Onyxia done
+att("Echo Smith|TOON|female|PRIEST|Human|60|0|Test Guild|16001-51|None|None", "WHISPER", "Echo-Smith")
+att("Echo Smith|DONE|40-270", "WHISPER", "Echo-Smith")
+att("Echo Smith|DONE|12-3", "WHISPER", "Echo-Smith")
+att("Echo Smith|OVER", "WHISPER", "Echo-Smith")
+# Foxtrot: reply cut off before OVER
+att("Foxtrot Smith|TOON|male|DRUID|NightElf|60|0|Test Guild|16001-51|None|None", "WHISPER", "Foxtrot-Smith")
+att("Foxtrot Smith|DONE|12-3", "WHISPER", "Foxtrot-Smith")
+# Golf: pushed a newly completed step to the guild
+att("Golf Smith|SILENTDONE|50-70", "GUILD", "Golf-Smith")
+# Spoof: Pez claims a step for Echo
+att("Echo Smith|DONE|60-90", "WHISPER", "Pez-Smith")
+att("Echo Smith|SILENTDONE|60-90", "GUILD", "Pez-Smith")
+a.advance(3)
+st = lambda who, raid: a.eval("(function() for _, r in ipairs(%s:Rows()) do if r.name == '%s' then local s = r.raids['%s'] return s.state end end end)()" % (AT, who, raid))
+check(st("Echo Smith", "ony") == "done", "Echo (Attune only) shows Attuned for Onyxia")
+check(st("Echo Smith", "bwl") == "progress" and st("Echo Smith", "naxx") == "progress", "full reply without BWL/Naxx final step = Not Attuned")
+check(st("Echo Smith", "mc") == "unknown", "MC stays Unknown (Attune doesn't track it on Forever)")
+check(st("Echo Smith", "naxx") != "done", "nobody else can send steps for Echo")
+check(st("Foxtrot Smith", "ony") == "unknown" and st("Foxtrot Smith", "bwl") == "unknown", "incomplete reply stays Unknown, not Not Attuned")
+check(st("Golf Smith", "bwl") == "done" and st("Golf Smith", "ony") == "unknown", "pushed step marks BWL Attuned, the rest stays Unknown")
+check(st("Shifty Smith", "ony") == "unknown", "no data = Unknown")
+a.run('AGGRESSION_API.UI:ShowPage("attunements")')
+AP = AT + ".page"
+a.run(AP + ".raidTable:Render()")
+texts = a.eval("""(function() local t = %s.raidTable for j = 1, t.visible do local r = t.rows[j] if r.data and r.data.name == 'Echo Smith' then
+    return r.cells[3]:GetText() .. '|' .. r.cells[4]:GetText() .. '|' .. r.cells[5]:GetText() .. '|' .. r.cells[6]:GetText() end end end)()""" % AP)
+check(texts == "Unknown|Attuned|Not Attuned|Not Attuned", "Echo's row: Unknown / Attuned / Not Attuned / Not Attuned (%s)" % texts)
+check("3 guild members with the Attune addon" in a.eval(AP + ".source:GetText()"),
+      "page counts Attune users (%s)" % a.eval(AP + ".source:GetText()"))
+check(a.eval("AGGRESSION_API.Sync:Meta().attune['Echo Smith'].complete") is True, "kept in saved data per guild")
+check(a.eval("AGGRESSION_API.Sync:Meta().attune['Echo Smith'].done['12-3']") is None, "only steps AGGRESSION uses are kept")
+check(not errs(a) and not errs(m) and not errs(p), "no errors %s" % (errs(a) + errs(m) + errs(p))[:3])
+
+print("%d failure(s)" % len(FAILS))

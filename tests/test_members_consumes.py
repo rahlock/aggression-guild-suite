@@ -23,8 +23,8 @@ check(not errs(a) and not errs(b), "boot without errors")
 print("== navigation")
 a.run("SlashCmdList.AGGRESSION('')")
 names = [a.eval("AGGRESSION_API.UI.main.tabs[%d]:GetText()" % i) for i in range(1, 8)]
-check(names == ["Members", "Professions", "Crafting Market", "Attuned", "Consumables", "Ready Check", "Summons"], "tabs %s" % names)
-for i, key in ((1, "members"), (5, "consumes")):
+check(names == ["Members", "Professions", "Attuned", "Consumables", "Ready Check", "Raid Teams", "Summons"], "tabs %s" % names)
+for i, key in ((1, "members"), (4, "consumes"), (6, "teams")):
     a.run("local t = AGGRESSION_API.UI.main.tabs[%d] t:GetScript('OnClick')(t)" % i)
     check(a.eval("AGGRESSION_API.UI.current") == key and a.eval("AGGRESSION_API.modules.%s.page:IsShown()" % key) is True, "tab %d opens %s" % (i, key))
 
@@ -185,6 +185,14 @@ live.advance(5)
 pref = set(m["prefix"] for m in live.drain_outbox())
 check(all(p.startswith("AGGT") for p in pref if "T" in p[:4]) and any(p.startswith("AGGT") for p in pref), "test copy talks on its own channel (%s)" % sorted(pref))
 check(live.eval("AGGRESSION_TEST_API.UI.MEDIA") == "Interface\\AddOns\\AGGRESSION_Test\\Media\\", "test copy uses its own logo files")
+live.run("__invites = {} C_PartyInfo.InviteUnit = function(n) __invites[#__invites + 1] = n end "
+         "for _, api in ipairs({AGGRESSION_API, AGGRESSION_TEST_API}) do api.RaidTeams.DEFAULTS[1].leader = 'Echo' api.Sync:Records('teams').t1 = { id = 't1', on = true } end")
+live.fire("CHAT_MSG_GUILD", "Team Marco", "Charlie-Smith")
+check(live.eval("#__invites") == 1, "with both copies loaded only one invite goes out (%s)" % live.eval("#__invites"))
+live.run("AGGRESSION_API.modules.attunements.lastSurvey = nil AGGRESSION_TEST_API.modules.attunements.lastSurvey = nil")
+live.drain_outbox()
+live.run("AGGRESSION_API.Attunements:AttuneSurvey(true) AGGRESSION_TEST_API.Attunements:AttuneSurvey(true)")
+check(len([m for m in live.drain_outbox() if m["prefix"] == "Attune_Channel"]) == 1, "only one Attune survey with both copies loaded")
 check(not errs(live) and not errs(live, "AGGRESSION_TEST_API"), "both copies run together without errors %s" % (errs(live) + errs(live, "AGGRESSION_TEST_API"))[:3])
 check(not errs(a) and not errs(b), "no runtime errors overall %s" % (errs(a) + errs(b))[:3])
 print("\n%d failure(s)" % len(FAILS)); sys.exit(1 if FAILS else 0)

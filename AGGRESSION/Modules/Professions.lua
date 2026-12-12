@@ -1,7 +1,7 @@
 -- AGGRESSION :: Modules/Professions.lua
 -- Guild profession directory. Skills and recipes are detected automatically when a
 -- member opens a profession window and are shared with the guild, including the
--- materials each recipe needs (used by the Crafting Market).
+-- materials each recipe needs (shown when hovering a recipe).
 local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 local Sync, D, P = ns.Sync, ns.Data, ns.Player
@@ -271,29 +271,6 @@ function M:Mats(recipe)
     return nil
 end
 
--- Ask a crafter's client for the reagents of a recipe (answered automatically).
-function M:RequestMats(recipe, crafter, callback)
-    if not crafter or not ns.Comm:HasAddon(crafter) then return false end
-    self.matCallbacks = self.matCallbacks or {}
-    self.matCallbacks[U.Lower(recipe.n)] = callback
-    ns.Comm:Send("RINFO?", { n = recipe.n, r = recipe.r }, "WHISPER", crafter)
-    return true
-end
-
-ns.Comm:RegisterHandler("RINFO?", function(sender, d)
-    if type(d) ~= "table" then return end
-    local mats = M:Mats({ r = d.r, n = d.n })
-    if mats then ns.Comm:Send("RINFO", { n = d.n, r = d.r, m = mats }, "WHISPER", sender) end
-end)
-
-ns.Comm:RegisterHandler("RINFO", function(sender, d)
-    if type(d) ~= "table" or type(d.m) ~= "table" then return end
-    local cache = RecipeCache()
-    cache["n:" .. U.Lower(d.n or "")] = { n = d.n, mats = d.m, from = sender }
-    local cb = M.matCallbacks and M.matCallbacks[U.Lower(d.n or "")]
-    if cb then ns.Try("rinfo-cb", cb, d.m) end
-end)
-
 ---------------------------------------------------------------------------
 -- Events
 ---------------------------------------------------------------------------
@@ -441,10 +418,6 @@ function M:RecipesDialog(name)
     local tbl = UI:Table(f, {
         { key = "name", title = "Item", flex = 1.4 },
         { key = "prof", title = "Profession", width = 110, render = function(r) return D.PROF_BY_KEY[r.prof] and D.PROF_BY_KEY[r.prof].name or "?", "muted" end },
-        { key = "act", title = "", width = 80, actions = function(r)
-            if ns.IsMe(name) then return {} end
-            return { { "Request", function() f:Close() ns.modules.market:RequestDialog({ recipe = r.recipe, prof = r.prof, crafter = name }) end } }
-        end },
     }, {
         defaultSort = "name",
         emptyText = "No recipes shared yet. Recipes appear after this member opens their profession window with AGGRESSION installed.",
@@ -519,7 +492,6 @@ function M:BuildPage(page)
             local items = { { text = ns.Short(r.name), isTitle = true } }
             items[#items + 1] = { text = "View recipes", func = function() M:RecipesDialog(r.name) end }
             if not ns.IsMe(r.name) then
-                items[#items + 1] = { text = "Request a craft", func = function() M:RequestFrom(r) end }
                 if r.online then items[#items + 1] = { text = "Whisper", func = function() ns.Whisper(r.name) end } end
             end
             if M:CanEdit(r.name) then items[#items + 1] = { text = "Set professions", func = function() M:RegisterDialog(r.name) end } end
@@ -531,7 +503,7 @@ function M:BuildPage(page)
 
     page.hint = UI:Text(page, "", "smallHighlight")
     page.hint:SetPoint("BOTTOMLEFT", 2, 8)
-    page.hint:SetPoint("RIGHT", page, "RIGHT", -440, 0)
+    page.hint:SetPoint("RIGHT", page, "RIGHT", -320, 0)
 
     page.setBtn = UI:Button(page, "Set Professions", 120, 22, function()
         local r = page.list.selected
@@ -548,25 +520,11 @@ function M:BuildPage(page)
         if r then M:RecipesDialog(r.name) end
     end)
     page.recipesBtn:SetPoint("RIGHT", page.whisperBtn, "LEFT", -4, 0)
-    page.requestBtn = UI:Button(page, "Request a Craft", 120, 22, function()
-        local r = page.list.selected
-        if r then M:RequestFrom(r) end
-    end)
-    page.requestBtn:SetPoint("RIGHT", page.recipesBtn, "LEFT", -4, 0)
-end
-
-function M:RequestFrom(row)
-    local prof
-    for _, p in ipairs({ row.p1, row.p2 }) do
-        if p and D.PROF_BY_KEY[p.prof] and D.PROF_BY_KEY[p.prof].craft then prof = prof or p.prof end
-    end
-    ns.modules.market:RequestDialog({ crafter = row.name, prof = prof })
 end
 
 function M:UpdateButtons(page)
     local r = page.list.selected
     local other = r and not ns.IsMe(r.name)
-    page.requestBtn:SetEnabled(other and true or false)
     page.whisperBtn:SetEnabled(other and r.online and true or false)
     page.recipesBtn:SetEnabled(r and true or false)
     page.setBtn:SetEnabled((not r) or self:CanEdit(r.name))

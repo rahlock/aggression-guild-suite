@@ -15,10 +15,8 @@ end
 local function TooltipLines()
     local lines = {}
     local summons = ns.modules.summons and ns.modules.summons:OpenCount() or 0
-    local crafts = ns.modules.market and ns.modules.market:OpenCount() or 0
     lines[#lines + 1] = { "Guild members online", (ns.Guild.numOnline or 0) .. " / " .. (ns.Guild.numTotal or 0) }
     lines[#lines + 1] = { "Summons waiting", tostring(summons) }
-    lines[#lines + 1] = { "Open craft requests", tostring(crafts) }
     lines[#lines + 1] = " "
     lines[#lines + 1] = "|cffffd100Left-click|r to open or close"
     lines[#lines + 1] = "|cffffd100Right-click|r for a menu"
@@ -89,13 +87,11 @@ function UI:InitMinimap()
     self.minimapButton = b
     UpdatePosition(b)
     b:SetShown(not ns.db.global.settings.minimap.hide)
-    -- Alert pip when something needs attention (summons/crafts addressed to me).
+    -- Alert pip when something needs attention (summons addressed to me).
     ns.On(ns, "STORE_CHANGED", function()
         ns.Debounce("minimap-alert", 1, function()
             local s = ns.modules.summons
             local attention = s and s.NeedsMyAttention and s:NeedsMyAttention()
-            local m = ns.modules.market
-            attention = attention or (m and m.NeedsMyAttention and m:NeedsMyAttention())
             b.alert:SetShown(attention and true or false)
         end)
     end)

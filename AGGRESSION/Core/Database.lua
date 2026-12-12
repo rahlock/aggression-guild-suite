@@ -8,7 +8,7 @@ local U = ns.U
 local DB = {}
 ns.DB = DB
 
-DB.SCHEMA = 3
+DB.SCHEMA = 4
 
 DB.globalDefaults = {
     settings = {
@@ -21,7 +21,6 @@ DB.globalDefaults = {
         minimap = { hide = false, angle = 215 },
         notify = {             -- notification preferences by category
             summon = { toast = true, sound = "RAID_WARNING", chat = true },
-            craft = { toast = true, sound = "TELL_MESSAGE", chat = true },
             announce = { toast = true, sound = "IG_QUEST_LIST_COMPLETE", chat = true },
             event = { toast = true, sound = "READY_CHECK", chat = true },
             lfg = { toast = true, sound = "IG_MAINMENU_OPEN", chat = false },
@@ -91,6 +90,18 @@ function DB:Migrate(db)
     end
     if db.schema < 3 then
         for _, g in pairs(db.guilds) do g.stores = g.stores or {} g.meta = g.meta or {} end
+    end
+    if db.schema < 4 then
+        -- v4: the Crafting Market was removed; drop its requests and settings.
+        for _, g in pairs(db.guilds) do if g.stores then g.stores.craftreq = nil end end
+        local s = db.global.settings
+        if s.notify then s.notify.craft = nil end
+        if s.modules then s.modules.market = nil end
+        if s.moduleSettings then s.moduleSettings.market = nil end
+        for _, c in pairs(db.chars or {}) do
+            if c.lastTab == "market" then c.lastTab = nil end
+            if c.modules then c.modules.market = nil end
+        end
     end
     db.schema = DB.SCHEMA
 end

@@ -1,10 +1,10 @@
-# AGGRESSION 2.0
+# AGGRESSION
 
 A guild addon for **World of Warcraft: Forever** (interface 16001), styled after the
 classic Guild window: dark dialog panel, gold headings, standard buttons and tabs.
 
 Type **/agg** (or click the minimap button) to open it. There are no other commands.
-The window has four tabs along the bottom:
+The window has seven tabs along the bottom: Members, Professions, Attuned, Consumables, Ready Check, Raid Teams and Summons.
 
 ## Ready Check
 - Has its own **Ready Check** tab, and pops up by itself the moment a ready check starts.
@@ -30,13 +30,26 @@ The window has four tabs along the bottom:
   accepting the summon and arriving completes it automatically.
 - **Show finished requests** shows completed and cancelled ones.
 
+## Raid Teams
+- Four 10-man teams (Team Marco, Team Rah, Team Somburz, Team Exigaet), each with Grp 1 and Grp 2,
+  a raid leader (* on the card), optional assistants and an **Invites ON / OFF** toggle.
+- A guild member types the team name in guild chat (exactly, e.g. `Team Marco`). If that team is ON,
+  the leader's AGGRESSION invites them. They don't need the addon; the leader does.
+- If the leader is offline, the first assistant online with AGGRESSION invites instead. Only one
+  person ever sends the invite, and the same player isn't invited twice within 30 seconds.
+- No invite when the team is OFF, the player is already in the raid, the raid is full (10/10), or the
+  leader isn't the group leader or an assistant. The leader sees why in chat; a requester with
+  AGGRESSION does too.
+- Officers, raid-lead ranks and the team's own leader/assistants can toggle and **Edit** a team.
+  Roster names can be a first name (`Marco`) or a full name (`Hide Out`).
+
 ## Attunements
 - **Raids** view: Member, Level, Molten Core, Onyxia, Blackwing Lair, Naxxramas.
 - **Reputations** view: Argent Dawn, Hydraxian Waterlords, Zandalar Tribe,
   Cenarion Circle, Brood of Nozdormu.
 - Filters: Level 60 only, Online only, member search.
-- Cells read **Complete**, a percentage / **Not started**, or **Unknown** (grey).
-  Unknown means nobody has reported data for that member. Nothing is guessed.
+- Cells read **Attuned**, **Not Attuned** (with a percentage when Attune knows it) or
+  **Unknown** (grey). Unknown means no data has arrived for that member yet. Nothing is guessed.
 - Data sources:
   - Guild members running AGGRESSION report their own attunement quests and
     reputations.
@@ -44,6 +57,11 @@ The window has four tabs along the bottom:
     saved guild survey data (`Attune_DB`). Members who only use Attune still show
     their real progress, and your own Attune progress is shared with guildmates who
     don't have Attune.
+  - Members who use Attune are recognised even when you don't have Attune and they don't
+    have AGGRESSION: AGGRESSION asks them through Attune's own silent guild survey (on login,
+    when you open the tab, at most every 10 minutes, and with **Refresh**) and listens for
+    steps their Attune shares when they complete. A full reply without a raid's last step
+    reads Not Attuned; a reply that didn't finish stays Unknown.
   - Attune's WoW Forever build doesn't track Molten Core, so MC comes only from
     AGGRESSION users.
 - Hover a row to see each value and where it came from.
@@ -52,20 +70,10 @@ The window has four tabs along the bottom:
 - Directory with **Members, Profession 1 (Level), Profession 2 (Level), Status**.
 - Search by name, profession or **item** (e.g. "flask" lists everyone who can craft a
   flask), filter by profession, show online members only.
-- **Request a Craft**, **View Recipes**, **Whisper**, **My Professions**.
+- **View Recipes**, **Whisper**, **My Professions**.
   Officers can also use **Set Professions** for members without the addon.
 - Skills and recipes, including each recipe's materials, are shared automatically when
   a member opens their profession window.
-
-## Crafting Market
-- **New Request**:
-  1. Pick the item from the recipes known in the guild.
-  2. Check the required profession and the materials (with how many you have), tick
-     **I have the materials**, optionally choose a crafter, and submit.
-- Board columns: **Item, Required Profession, Requested By, Crafter, Status**.
-- Filters: Open requests, Requests I can craft, My requests, Accepted by me, Completed.
-- Crafters press **Accept**, then **Complete**. The requester can **Cancel**.
-- Click a request to see its materials and note.
 
 ## Members
 - Guild roster: Member, Class, Level, Rank, Status. Search by name, filter by class, level

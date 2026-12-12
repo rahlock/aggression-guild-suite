@@ -1,6 +1,6 @@
 # AGGRESSION Guild Suite
 
-Guild addon for WoW Forever: members, professions, crafting market, attunements, raid consumables and summons.
+Guild addon for WoW Forever: members, professions, attunements (incl. Attune addon users), raid consumables, ready check, 10-man raid team invites and summons.
 
 Download: https://www.curseforge.com/wow/addons/aggression-guild-suite
 

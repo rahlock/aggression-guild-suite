@@ -187,10 +187,10 @@ function M:ProfileDialog(name)
         for _, raid in ipairs(A.RAIDS) do
             local s = A:RaidState(prog, toon, raid)
             local text
-            if s.state == "done" then text = "|cff20ff20Complete|r"
+            if s.state == "done" then text = "|cff20ff20Attuned|r"
             elseif s.state == "unknown" then text = "|cff808080Unknown|r"
-            elseif s.pct and s.pct > 0 then text = "|cffff8040" .. s.pct .. "%|r"
-            else text = "|cffff2020Not started|r" end
+            elseif s.pct and s.pct > 0 then text = "|cffff8040Not Attuned (" .. s.pct .. "%)|r"
+            else text = "|cffff2020Not Attuned|r" end
             y = Line(f, y, raid.name, text)
         end
     end

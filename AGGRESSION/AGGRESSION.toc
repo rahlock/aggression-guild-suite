@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: AGGRESSION
-## Notes: Guild summons, raid attunements, professions, crafting requests, member directory and raid consumables.
+## Notes: Guild summons, raid attunements, professions, member directory, raid consumables, ready check and 10-man raid team invites.
 ## Author: AGGRESSION Development
-## Version: 2.4.2
+## Version: 2.5.0
 ## Category: Guild
 ## IconTexture: Interface\AddOns\AGGRESSION\Media\Icon
 ## SavedVariables: AggressionDB
@@ -30,11 +30,11 @@ UI\Minimap.lua
 Modules\Summons.lua
 Modules\Attunements.lua
 Modules\Professions.lua
-Modules\Marketplace.lua
 Modules\Members.lua
 Modules\ConsumesData.lua
 Modules\Consumes.lua
 Modules\RaidCheckData.lua
 Modules\RaidCheck.lua
+Modules\RaidTeams.lua
 
 Core\Commands.lua

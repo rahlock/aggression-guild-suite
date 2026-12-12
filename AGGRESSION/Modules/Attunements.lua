@@ -13,7 +13,18 @@
 --      disabled in the WoW Forever build, so MC comes from AGGRESSION's own scan.
 --      If Attune is installed locally, my own Attune percentages are also shared through
 --      AGGRESSION so guildmates without Attune can see them.
--- A member with no data from either source is shown as "Unknown".
+--   3. Attune's own guild messages, read directly, so Attune users show up even when
+--      the viewer does NOT have Attune installed and the member does NOT have AGGRESSION.
+--      Attune talks on the addon prefix "Attune_Channel" (plain text, "|" separated):
+--        "SILENTSURVEY"                       (GUILD)   asks every Attune user for data
+--        "First Last|TOON|sex|class|race|level|officer|guild|ver|status|role"
+--        "First Last|DONE|attuneID-stepID"    (WHISPER) one per completed step
+--        "First Last|OVER"                    (WHISPER) end of a survey reply
+--        "First Last|SILENTDONE|attuneID-stepID" (GUILD) pushed when a step completes
+--      AGGRESSION sends the same silent survey Attune's own "guild survey" sends, keeps the
+--      steps it needs, and stores them per guild. A full reply (ending in OVER) without a
+--      raid's final step means "Not Attuned"; partial data never does.
+-- A member with no data from any source is shown as "Unknown".
 local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 local Sync, D, P = ns.Sync, ns.Data, ns.Player
@@ -55,14 +66,14 @@ local STANDING_COLOR = {
 }
 
 ---------------------------------------------------------------------------
--- Attune addon integration (read only)
+-- Attune addon integration
 ---------------------------------------------------------------------------
 function M:AttuneLoaded()
     return type(_G.Attune_DB) == "table" and type(_G.Attune_DB.toons) == "table"
 end
 
--- Returns Attune's record for a member only when it holds real (surveyed) data.
-function M:AttuneToon(name)
+-- Attune's record from the locally installed Attune addon, only when it holds real data.
+function M:LocalAttuneToon(name)
     if not self:AttuneLoaded() then return nil end
     local t = _G.Attune_DB.toons[ns.FullName(name) or ""]
     if type(t) ~= "table" then return nil end
@@ -70,6 +81,119 @@ function M:AttuneToon(name)
     local surveyed = (tonumber(t.survey) or 0) > 0 or t.version ~= nil
     if not hasDone and not surveyed and not ns.IsMe(name) then return nil end
     return t
+end
+
+-- Attune data heard directly from a member's Attune addon (no Attune needed here).
+-- { done = { [step] = 1 }, complete = true after a full survey reply, t, class, level }
+function M:HeardStore()
+    local meta = Sync:Meta()
+    if not meta then return nil end
+    meta.attune = meta.attune or {}
+    return meta.attune
+end
+
+function M:HeardToon(name)
+    local store = self:HeardStore()
+    return store and store[ns.FullName(name) or ""]
+end
+
+-- Everything known from Attune for a member: the local Attune addon's record merged with
+-- what their Attune addon told us directly. Same shape as Attune_DB.toons[name].
+function M:AttuneToon(name)
+    local t, h = self:LocalAttuneToon(name), self:HeardToon(name)
+    if not h then return t end
+    local done = {}
+    if t and type(t.done) == "table" then for k, v in pairs(t.done) do done[k] = v end end
+    for k, v in pairs(h.done or {}) do done[k] = v end
+    local attuned = {}
+    if h.complete then
+        -- A full reply: every tracked raid without its final step is not attuned (0%).
+        for _, raid in ipairs(self.RAIDS) do for _, id in ipairs(raid.attune or {}) do attuned[id] = 0 end end
+    end
+    if t and type(t.attuned) == "table" then
+        for k, v in pairs(t.attuned) do attuned[k] = math.max(tonumber(v) or 0, attuned[k] or 0) end
+    end
+    return {
+        name = ns.FullName(name), done = done, attuned = attuned, heard = h,
+        class = (t and t.class ~= "UNKNOWN" and t.class) or h.class, level = (t and tonumber(t.level)) or h.level,
+    }
+end
+
+-- Attune steps AGGRESSION uses (raid final steps and reputation steps).
+M.ATTUNE_KEYS = {}
+for _, raid in ipairs(M.RAIDS) do for _, k in ipairs(raid.endStep or {}) do M.ATTUNE_KEYS[k] = true end end
+for _, rep in ipairs(M.REPS) do for _, a in ipairs(rep.attune or {}) do M.ATTUNE_KEYS[a[1]] = true end end
+
+local ATTUNE_PREFIX = "Attune_Channel"
+M.ATTUNE_PREFIX = ATTUNE_PREFIX
+local SURVEY_EVERY = 600
+local replies = {}   -- sender -> { done = {}, t } while a survey reply is arriving
+
+local function Split(text)
+    local out = {}
+    for part in (text .. "|"):gmatch("(.-)|") do out[#out + 1] = part end
+    return out
+end
+
+-- Asks every online Attune user in the guild for their data, exactly like Attune's own
+-- silent guild survey (they see no message). At most every 10 minutes unless forced.
+function M:AttuneSurvey(force)
+    if not IsInGuild() or ns.Comm:InLockdown() then return false end
+    -- With both copies loaded, the live copy asks (replies reach both copies anyway).
+    local live = ns.TEST and _G.AGGRESSION_API
+    if live and live.Attunements and live.Attunements.AttuneSurvey then return false end
+    local now = U.Now()
+    if self.lastSurvey and now - self.lastSurvey < (force and 60 or SURVEY_EVERY) then return false end
+    self.lastSurvey = now
+    local send = C_ChatInfo and C_ChatInfo.SendAddonMessage or SendAddonMessage
+    if not send then return false end
+    local ok = pcall(send, ATTUNE_PREFIX, "SILENTSURVEY", "GUILD")
+    return ok
+end
+
+local function Heard(name)
+    local store = M:HeardStore()
+    if not store then return nil end
+    store[name] = store[name] or { done = {} }
+    store[name].done = store[name].done or {}
+    return store[name]
+end
+
+function M:OnAttuneMessage(text, dist, sender)
+    if ns.IsSecret(text) or ns.IsSecret(sender) or type(text) ~= "string" then return end
+    sender = ns.FullName(sender)
+    if not sender or sender == ns.Me() then return end
+    local d = Split(text)
+    local name, tag = ns.FullName(d[1]), d[2]
+    -- Only accept a player's data from that player (Attune puts the name in the message).
+    if not name or name ~= sender or not tag then return end
+    local changed = false
+    if tag == "TOON" then
+        local h = Heard(name)
+        if not h then return end
+        h.class = d[4] ~= "" and d[4] or h.class
+        h.level = tonumber(d[6]) or h.level
+        h.ver = d[9] ~= "" and d[9] or h.ver
+        if dist == "WHISPER" then replies[name] = { done = {}, t = U.Now() } end
+    elseif tag == "DONE" and dist == "WHISPER" then
+        local r = replies[name]
+        if not r then r = { done = {}, t = U.Now() } replies[name] = r end
+        if M.ATTUNE_KEYS[d[3] or ""] then r.done[d[3]] = 1 end
+    elseif tag == "OVER" and dist == "WHISPER" then
+        local r = replies[name]
+        replies[name] = nil
+        local h = r and Heard(name)
+        if not h then return end
+        h.done, h.complete, h.t = r.done, true, U.Now()
+        changed = true
+    elseif tag == "SILENTDONE" and dist == "GUILD" then
+        -- A step just completed: adds to what we know, never removes anything.
+        if not M.ATTUNE_KEYS[d[3] or ""] then return end
+        local h = Heard(name)
+        if not h then return end
+        if not h.done[d[3]] then h.done[d[3]] = 1 h.t = U.Now() changed = true end
+    end
+    if changed then ns.Debounce("attune-heard", 2, function() M:Refresh() end) end
 end
 
 local function AttuneRaid(t, raid)
@@ -165,6 +289,13 @@ function M:Scan()
 end
 
 function M:OnEnable()
+    local reg = C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix or RegisterAddonMessagePrefix
+    if reg then pcall(reg, ATTUNE_PREFIX) end
+    self:RegisterEvent("CHAT_MSG_ADDON", function(_, _, prefix, text, dist, sender)
+        if prefix == ATTUNE_PREFIX then ns.Try("attune-msg", M.OnAttuneMessage, M, text, dist, sender) end
+    end)
+    ns.On(self, "SYNC_BOUND", function() ns.After(40, function() M:AttuneSurvey() end) end)
+    if ns.Sync.guildBucket then ns.After(40, function() M:AttuneSurvey() end) end
     local function rescan() ns.Debounce("attscan", 5, function() M:Scan() M:Refresh() end) end
     self:RegisterEvent("QUEST_TURNED_IN", rescan)
     self:RegisterEvent("UPDATE_FACTION", rescan)
@@ -256,11 +387,12 @@ end
 ---------------------------------------------------------------------------
 -- UI
 ---------------------------------------------------------------------------
+-- Attuned / Not Attuned / Unknown. Unknown is never shown as Not Attuned.
 local function RaidCell(s)
-    if s.state == "done" then return "Complete", "good" end
+    if s.state == "done" then return "Attuned", "good" end
     if s.state == "unknown" then return "Unknown", "faint" end
-    if s.pct and s.pct > 0 then return s.pct .. "%", "orange" end
-    return "Not started", "bad"
+    if s.pct and s.pct > 0 then return "Not Attuned (" .. s.pct .. "%)", "orange" end
+    return "Not Attuned", "bad"
 end
 
 local function RaidSort(s)
@@ -317,7 +449,7 @@ function M:BuildPage(page)
         end
         lines[#lines + 1] = " "
         lines[#lines + 1] = #r.sources > 0 and ("|cff808080Data from: " .. table.concat(r.sources, ", ") .. "|r")
-            or "|cff808080No data yet: this member uses neither AGGRESSION nor Attune.|r"
+            or "|cff808080No data yet: no reply from this member's AGGRESSION or Attune addon.|r"
         return ns.Short(r.name), lines
     end
     local function menu(r)
@@ -356,9 +488,10 @@ function M:BuildPage(page)
     page.source = UI:Text(page, "", "disable")
     page.source:SetPoint("BOTTOMLEFT", 2, 2)
     page.source:SetPoint("RIGHT", -100, 0)
-    local rescan = UI:Button(page, "Rescan Me", 96, 22, function() M:Scan() M:RefreshPage(page) end)
+    local rescan = UI:Button(page, "Refresh", 96, 22, function() M:Scan() M:AttuneSurvey(true) M:RefreshPage(page) end)
     rescan:SetPoint("BOTTOMRIGHT", 0, 2)
-    UI:Tooltip(rescan, "Rescan Me", { "Checks your own attunement quests and reputations right now and shares them with the guild." })
+    UI:Tooltip(rescan, "Refresh", { "Checks your own attunement quests and reputations and shares them with the guild.",
+        "Also asks guild members who use the Attune addon for their attunements (they see no message). Replies arrive over the next few seconds." })
     page.mode = "raids"
     page.view:Select("raids")
 end
@@ -386,14 +519,12 @@ function M:RefreshPage(page)
     else
         local parts = {}
         for _, raid in ipairs(self.RAIDS) do parts[#parts + 1] = raid.short .. " " .. (stats[raid.key] or 0) end
-        page.legend:SetText(T:Wrap("good", "Complete") .. "   " .. T:Wrap("orange", "In progress") .. "   " .. T:Wrap("bad", "Not started") .. "   "
-            .. T:Wrap("faint", "Unknown") .. "      Attuned here: " .. table.concat(parts, "  "))
+        page.legend:SetText(T:Wrap("good", "Attuned") .. "   " .. T:Wrap("bad", "Not Attuned") .. "   "
+            .. T:Wrap("faint", "Unknown") .. " (no data yet)      Attuned: " .. table.concat(parts, "  "))
     end
-    if self:AttuneLoaded() then
-        local n = 0
-        for _, r in ipairs(rows) do if U.Contains(r.sources, "Attune") then n = n + 1 end end
-        page.source:SetText("Using AGGRESSION and the Attune addon (" .. n .. " guild members found in Attune's data).")
-    else
-        page.source:SetText("Attune addon not loaded - progress comes from guild members who use AGGRESSION.")
-    end
+    local n = 0
+    for _, r in ipairs(rows) do if U.Contains(r.sources, "Attune") then n = n + 1 end end
+    page.source:SetText(string.format("Data from AGGRESSION users and %d guild member%s with the Attune addon%s.", n, n == 1 and "" or "s",
+        self:AttuneLoaded() and " (incl. your Attune data)" or ""))
+    self:AttuneSurvey()
 end

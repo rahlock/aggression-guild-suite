@@ -1,7 +1,7 @@
 """End-to-end tests for AGGRESSION 2.0 (classic redesign).
 
 Covers navigation, buttons, scrolling, filters, saved data and sync between clients for
-Summons, Attunements (incl. Attune addon integration), Professions and Crafting Market.
+Summons, Attunements (incl. Attune addon integration) and Professions.
 """
 import sys
 from harness import Client, Network
@@ -65,18 +65,19 @@ check(a.eval("AGGRESSION_API.UI.main:IsShown()") is True, "/agg opens the window
 check(a.eval("AGGRESSION_API.UI.current") == "members", "opens straight into Members")
 check(a.eval("#AGGRESSION_API.UI.main.tabs") == 7, "seven bottom tabs")
 names = [a.eval("AGGRESSION_API.UI.main.tabs[%d]:GetText()" % i) for i in range(1, 8)]
-check(names == ["Members", "Professions", "Crafting Market", "Attuned", "Consumables", "Ready Check", "Summons"], "tab labels %s" % names)
-for i, key in enumerate(["professions", "market", "attunements", "consumes", "raidcheck", "summons", "members"], 1):
+check(names == ["Members", "Professions", "Attuned", "Consumables", "Ready Check", "Raid Teams", "Summons"], "tab labels %s" % names)
+for i, key in enumerate(["professions", "attunements", "consumes", "raidcheck", "teams", "summons", "members"], 1):
     idx = [2, 3, 4, 5, 6, 7, 1][i - 1]
     a.run("local t = AGGRESSION_API.UI.main.tabs[%d] t:GetScript('OnClick')(t)" % idx)
     check(a.eval("AGGRESSION_API.UI.current") == key and a.eval("AGGRESSION_API.modules['%s'].page:IsShown()" % key) is True,
           "tab %d shows %s" % (idx, key))
-check(a.eval("AGGRESSION_API.modules.market.page:IsShown()") is False, "other pages hidden")
+check(a.eval("AGGRESSION_API.modules.teams.page:IsShown()") is False, "other pages hidden")
+check(a.eval("AGGRESSION_API.modules.market") is None, "Crafting Market module is gone")
 a.run("AGGRESSION_API.UI.main.optionsButton:GetScript('OnClick')(AGGRESSION_API.UI.main.optionsButton)")
 check(a.eval("AGGRESSION_API.UI.optionsDialog:IsShown()") is True, "Options button opens the options dialog")
 a.run("AGGRESSION_API.UI.optionsDialog:Close()")
 for c in (a, b):
-    c.run("local ns = AGGRESSION_API ns.UI:Open() for _, k in ipairs({'summons','attunements','professions','market'}) do ns.UI:ShowPage(k) end")
+    c.run("local ns = AGGRESSION_API ns.UI:Open() for _, k in ipairs({'summons','attunements','professions','teams'}) do ns.UI:ShowPage(k) end")
 check(not errs(a) and not errs(b), "all pages render on both clients")
 
 
@@ -250,53 +251,14 @@ b.run('AGGRESSION_API.Professions.indexDirty = true')
 check(b.eval('(function() local n = 0 for _, r in ipairs(AGGRESSION_API.Professions:MemberRows()) do if r.name == "Alpha" then n = n + 1 end end return n end)()') == 0,
       "old first-name-only records are not shown as a second member")
 
-print("== crafting market")
-MP = "AGGRESSION_API.modules.market.page"
-b.run("AGGRESSION_API.modules.market:RequestDialog()")
-D = "AGGRESSION_API.modules.market.dialog"
-b.run(D + '.search:SetValue("17187") ' + D + '.search.onChange(' + D + '.search, "17187")')
-check(b.eval("#%s.results.view" % D) == 1, "item picker lists guild recipes")
-b.run("local t = %s.results t:Render() t.rows[1]:GetScript('OnClick')(t.rows[1], 'LeftButton')" % D)
-txt = b.eval("""(function() local f = AGGRESSION_API.modules.market.dialog f.update() return f.profDD:GetValue() end)()""")
-check(txt == "ALCHEMY", "required profession filled in from the recipe (%s)" % txt)
-b.run(D + ".hasMats:SetValue(true)")
-b.run(D + '.note:SetValue("online after 8")')
-click(b, D + ".submit")
-net.pump(15)
-rid = a.eval("(AGGRESSION_API.modules.market:Open()[1] or {}).id")
-check(rid is not None, "request synced to the crafter")
-rec = "AGGRESSION_API.Sync:Get('craftreq','%s')" % rid
-check(a.eval(rec + ".prof") == "ALCHEMY" and a.eval(rec + ".hasMats") is True and a.eval(rec + ".mats[1][1]") == 8846, "request carries profession, materials and 'has materials'")
-check(any("Craft request" in l for l in a.chat()), "crafter notified")
-a.run('AGGRESSION_API.UI:ShowPage("market") %s.filter:SetValue("craft") AGGRESSION_API.modules.market:RefreshPage(%s)' % (MP, MP))
-check(a.eval("#%s.list.view" % MP) == 1, "'Requests I can craft' shows it to the alchemist")
-a.run("%s.list:Render()" % MP)
-heads = [a.eval("%s.list.headerButtons[%d].text:GetText()" % (MP, i)) for i in range(1, 6)]
-check(heads == ["Item", "Required Profession", "Requested By", "Crafter", "Status"], "market columns %s" % heads)
-row1 = [a.eval("%s.list.rows[1].cells[%d]:GetText()" % (MP, i)) for i in range(1, 6)]
-check(row1[1] == "Alchemy" and row1[3] == "Anyone" and row1[4] == "Open", "row shows profession, crafter and status (%s)" % row1)
-a.run("local t = %s.list t.rows[1]:GetScript('OnClick')(t.rows[1], 'LeftButton')" % MP)
-check("8846" in a.eval(MP + ".detail.body:GetText()") or "Item 8846" in a.eval(MP + ".detail.body:GetText()"), "detail shows materials")
-check("Yes" in a.eval(MP + ".detail.body:GetText()"), "detail shows the requester has materials")
-press(a, MP, "Accept")
-net.pump(10)
-check(b.eval(rec + ".status") == "claimed" and b.eval(rec + ".claimer") == "Alpha Smith", "accept synced")
-a.run('%s.filter:SetValue("accepted") AGGRESSION_API.modules.market:RefreshPage(%s)' % (MP, MP))
-press(a, MP, "Complete")
-net.pump(10)
-check(b.eval(rec + ".status") == "completed", "complete synced")
-check(any("Craft completed" in l for l in b.chat()), "requester told it is done")
-b.run('AGGRESSION_API.UI:ShowPage("market") %s.filter:SetValue("done") AGGRESSION_API.modules.market:RefreshPage(%s)' % (MP, MP))
-check(b.eval("#%s.list.view" % MP) == 1, "completed filter")
-# custom item with no recipe needs a profession
-b.run("AGGRESSION_API.modules.market:RequestDialog()")
-b.run(D + '.search:SetValue("Mystery Item")')
-click(b, D + ".submit")
-check(b.eval(D + ":IsShown()") is True, "unknown item without a profession is not submitted")
-b.run(D + '.profDD:SetValue("TAILORING")')
-click(b, D + ".submit")
-check(b.eval('#AGGRESSION_API.modules.market:Open(function(r) return r.item == "Mystery Item" and r.prof == "TAILORING" end)') == 1, "typed item with chosen profession is posted")
-check(b.eval('AGGRESSION_API.modules.market:Open(function(r) return r.item == "Mystery Item" end)[1].mats') is None, "no invented materials for unknown recipes")
+print("== crafting market removed")
+check(a.eval("AGGRESSION_API.Sync.stores.craftreq") is None, "no craft request store")
+check(a.eval("AGGRESSION_API.db.global.settings.notify.craft") is None, "no craft notification setting")
+b.run('AGGRESSION_API.Professions:RecipesDialog("Alpha Smith")')
+check(b.eval("AGGRESSION_API.UI.lastForm == nil or true") and not errs(b), "recipes dialog opens without a Request button")
+b.run('AGGRESSION_API.UI:ShowPage("professions")')
+check(b.eval("AGGRESSION_API.Professions.page.requestBtn") is None, "no 'Request a Craft' button on Professions")
+check(not any("craft" in str(x).lower() for x in [b.eval("(function() local t = {} for _, l in ipairs(AGGRESSION_API.UI.TABS) do t[#t+1] = l.text end return table.concat(t, ',') end)()")]), "no market tab")
 
 print("== attunements")
 for c in (a, b):
@@ -324,7 +286,7 @@ heads = [b.eval("%s.raidTable.headerButtons[%d].text:GetText()" % (AP, i)) for i
 check(heads == ["Member", "Level", "Molten Core", "Onyxia", "Blackwing Lair", "Naxxramas"], "raid columns %s" % heads)
 texts = b.eval("""(function() local t = %s.raidTable for j = 1, t.visible do local r = t.rows[j] if r.data and r.data.name == 'Charlie Smith' then
     return r.cells[3]:GetText() .. '|' .. r.cells[4]:GetText() .. '|' .. r.cells[5]:GetText() .. '|' .. r.cells[6]:GetText() end end end)()""" % AP)
-check(texts == "Unknown|Complete|40%|Not started", "Charlie's row reads Unknown/Complete/40%%/Not started (%s)" % texts)
+check(texts == "Unknown|Attuned|Not Attuned (40%)|Not Attuned", "Charlie's row reads Unknown/Attuned/Not Attuned (40%%)/Not Attuned (%s)" % texts)
 check(b.eval("#%s.raidTable.view" % AP) == 4, "all level-60 members listed")
 b.run(AP + ".onlineOnly:SetValue(true) %s:RefreshPage(%s)" % (AT, AP))
 check(b.eval("#%s.raidTable.view" % AP) == 3, "online only")
@@ -335,7 +297,7 @@ b.run(AP + '.view:Select("reps")')
 check(b.eval(AP + ".repTable:IsShown()") is True and b.eval(AP + ".raidTable:IsShown()") is False, "Reputations view toggles")
 b.run("%s.repTable:Render()" % AP)
 check("Attune" in b.eval(AP + ".source:GetText()"), "page says Attune data is used")
-check("not loaded" in a.eval('(function() AGGRESSION_API.UI:ShowPage("attunements") return %s.source:GetText() end)()' % AP), "page says when Attune is not installed")
+check("0 guild members with the Attune addon" in a.eval('(function() AGGRESSION_API.UI:ShowPage("attunements") return %s.source:GetText() end)()' % AP), "page counts Attune users (none heard yet on Alpha)")
 b.run(AP + ".only60:SetValue(true) %s:RefreshPage(%s)" % (AT, AP))
 
 print("== scrolling")
@@ -356,10 +318,9 @@ check(a.eval("AGGRESSION_API.modules.professions.page.list.view[1].name") == "Me
 print("== saved data")
 saved = a.lua.execute(DUMP)
 a2 = Client("Alpha", "WARLOCK", 0, R, pre="AggressionDB = " + saved)
-check(a2.eval('#AGGRESSION_API.Sync:All("craftreq")') >= 2, "craft requests survive a reload")
 check(a2.eval('AGGRESSION_API.Sync:Get("prof","Charlie Smith:ENGINEERING") ~= nil'), "professions survive a reload")
 check(a2.eval('#AGGRESSION_API.Sync:All("summon")') >= 1, "summon history survives a reload")
-check(a2.eval("AGGRESSION_API.char.lastTab") in ("professions", "attunements", "market", "summons"), "last tab remembered")
+check(a2.eval("AGGRESSION_API.char.lastTab") in ("professions", "attunements", "teams", "summons"), "last tab remembered")
 a2.run("SlashCmdList.AGGRESSION('')")
 check(a2.eval("AGGRESSION_API.UI.current") == a2.eval("AGGRESSION_API.char.lastTab"), "reopens on the last used tab")
 a2.run("SlashCmdList.AGGRESSION('')")

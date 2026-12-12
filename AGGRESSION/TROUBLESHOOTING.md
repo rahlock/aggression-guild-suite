@@ -6,9 +6,13 @@
 **Other members' data is missing.** Data arrives from guild members who are online with
 AGGRESSION. Use **Options > Sync now**. Members without the addon show as *Unknown*.
 
-**Attunements show Unknown for someone who uses Attune.** AGGRESSION reads what Attune
-has stored on *your* computer. Open Attune and run its guild survey so it collects the
-latest data from your guild, then reopen the Attunements tab.
+**Attunements show Unknown for someone who uses Attune.** Their Attune addon only answers
+while they are online. Press **Refresh** on the Attuned tab while they're online (at most once
+a minute) and give it a few seconds. Data that arrives is kept, so they stay known after logging off.
+
+**Nobody gets a team invite.** That team's toggle must be ON, and its leader (or an assistant)
+must be online with AGGRESSION. The leader's name on the team card must match their character:
+the card shows "not found in the guild" when it doesn't. Use **Edit** to fix it.
 
 **Professions list "Unknown".** That member has not opened a profession window with
 AGGRESSION installed yet. An officer can enter them with **Set Professions**.

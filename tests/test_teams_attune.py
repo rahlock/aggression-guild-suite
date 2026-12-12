@@ -226,6 +226,29 @@ check(a.eval("AGGRESSION_API.Sync:Meta().attune['Echo Smith'].complete") is True
 check(a.eval("AGGRESSION_API.Sync:Meta().attune['Echo Smith'].done['12-3']") is None, "only steps AGGRESSION uses are kept")
 check(not errs(a) and not errs(m) and not errs(p), "no errors %s" % (errs(a) + errs(m) + errs(p))[:3])
 
+print("== joining players go to their group")
+def subs(c): return c.eval("(function() local t = {} for i = 1, 40 do local u = __group['raid' .. i] if u then t[#t+1] = u.name .. '=' .. (u.subgroup or 1) end end return table.concat(t, ',') end)()")
+def settle(c):
+    for _ in range(12):
+        c.fire("GROUP_ROSTER_UPDATE"); c.advance(1.5)
+m.run("""__inGroup = true __player.raid = true
+__group = { raid1 = { name = 'Marco', last = 'Smith', subgroup = 1 }, raid2 = { name = 'Echo', last = 'Smith', subgroup = 1 },
+            raid3 = { name = 'Golf', last = 'Smith', subgroup = 2 }, raid4 = { name = 'Stranger', last = 'Smith', subgroup = 2 } }""")
+m.run("%s.activeTeam = 't1'" % TM)
+settle(m)
+check(subs(m) == "Marco=1,Echo=2,Golf=1,Stranger=2", "Echo (Group 2) and Golf (Group 1) are moved to their groups (%s)" % subs(m))
+m.run("""__group = { raid1 = { name = 'Marco', last = 'Smith', subgroup = 1 }, raid2 = { name = 'Echo', last = 'Smith', subgroup = 1 } }
+for i = 3, 7 do __group['raid' .. i] = { name = 'Extra' .. i, last = 'Smith', subgroup = 2 } end""")
+settle(m)
+check(subs(m).startswith("Marco=1,Echo=2,Extra3=1"), "full group: swapped with someone who isn't on that group (%s)" % subs(m))
+m.run("__combat = true __group.raid2.subgroup = 1")
+settle(m)
+check("Echo=1" in subs(m), "nothing is moved in combat")
+m.run("__combat = false"); m.fire("PLAYER_REGEN_ENABLED"); settle(m)
+check("Echo=2" in subs(m), "moved after combat")
+m.run("__inGroup = false __player.raid = false __group = {}"); m.fire("GROUP_ROSTER_UPDATE"); m.advance(2)
+check(m.eval(TM + ".activeTeam") is None, "leaving the group forgets the team")
+
 print("== damaged messages")
 p.drain_outbox()
 p.run("""__calls = 0 local orig = C_ChatInfo.SendAddonMessage

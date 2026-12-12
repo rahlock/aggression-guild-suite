@@ -40,6 +40,8 @@ The window has seven tabs along the bottom: Members, Professions, Attuned, Consu
 - No invite when the team is OFF, the player is already in the raid, the raid is full (10/10), or the
   leader isn't the group leader or an assistant. The leader sees why in chat; a requester with
   AGGRESSION does too.
+- Players who join are moved into raid group 1 or 2 to match their team group (out of combat,
+  when you are raid leader or assistant).
 - Laid out like the raid window: team buttons at the top, Group 1 and Group 2 (five slots each),
   and the guild list on the right (online members by default, with each member's team).
   Drag a member into a slot, drag between slots to swap, drag back to the list to remove,

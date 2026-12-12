@@ -282,6 +282,8 @@ function IsInRaid() return __inGroup and __player.raid end
 function GetNumGroupMembers() local n = 0 for _ in pairs(__group) do n = n + 1 end return __inGroup and (n + (__player.raid and 0 or 1)) or 0 end
 function GetRaidRosterInfo(i) local g = __group["raid" .. i] if g then return g.name, 0, g.subgroup or 1, 60, "Class", g.class, "Zone", true, false, "NONE" end end
 C_PartyInfo = { InviteUnit = function() end }
+function SetRaidSubgroup(i, g) local u = __group["raid" .. i] if u then u.subgroup = g end end
+function SwapRaidSubgroup(a, b) local x, y = __group["raid" .. a], __group["raid" .. b] if x and y then x.subgroup, y.subgroup = y.subgroup, x.subgroup end end
 function InviteUnit() end
 
 ---------------------------------------------------------------------------

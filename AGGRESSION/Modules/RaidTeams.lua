@@ -247,6 +247,7 @@ function M:Process(t, who)
     end
     ns.Invite(who)
     self.invited = { who = who, t = U.Now(), team = t }
+    self.activeTeam = t.id
     Announce(t, who, "invited", ns.Short(ns.Me()) .. " sent you an invite for " .. t.name .. ".", Note(t, "Invited " .. short .. " to " .. t.name .. "."))
     return "invited"
 end
@@ -305,7 +306,72 @@ ns.Comm:RegisterHandler("TEAMINV", function(sender, d)
     end
 end)
 
+---------------------------------------------------------------------------
+-- Keep team members in their group: Group 1 players in raid group 1, Group 2 in group 2.
+---------------------------------------------------------------------------
+-- The team this raid is for: the one I last invited for, else the team I lead or assist
+-- with the most roster members in the raid.
+function M:RaidTeam()
+    if self.activeTeam then return self:Team(self.activeTeam) end
+    local best, bestN
+    for _, t in ipairs(self:Teams()) do
+        if self:IsLeader(t, ns.Me()) or self:IsAssist(t, ns.Me()) then
+            local n = 0
+            for i = 1, GetNumGroupMembers() or 0 do
+                local name = ns.UnitFullName("raid" .. i)
+                if name and self:SlotOf(t, name) then n = n + 1 end
+            end
+            if n > 0 and (not bestN or n > bestN) then best, bestN = t, n end
+        end
+    end
+    return best
+end
+
+-- Makes one move (the raid roster changes after each). Returns true when it moved someone.
+function M:ArrangeRaid()
+    if not IsInRaid() or InCombatLockdown() then return false end
+    if not (ns.Clean(UnitIsGroupLeader("player"), false) or ns.Clean(UnitIsGroupAssistant and UnitIsGroupAssistant("player"), false)) then return false end
+    local t = self:RaidTeam()
+    if not t then return false end
+    local members, count = {}, {}
+    for i = 1, GetNumGroupMembers() or 0 do
+        local _, _, sub = GetRaidRosterInfo(i)
+        sub = ns.Clean(sub, 1) or 1
+        local name = ns.UnitFullName("raid" .. i)
+        local want = name and self:SlotOf(t, name)
+        members[#members + 1] = { i = i, name = name, sub = sub, want = want }
+        count[sub] = (count[sub] or 0) + 1
+    end
+    for _, m in ipairs(members) do
+        if m.want and m.sub ~= m.want then
+            if (count[m.want] or 0) < 5 then
+                local fn = SetRaidSubgroup
+                if fn and pcall(fn, m.i, m.want) then return true end
+            else
+                -- Group is full: swap with someone there who doesn't belong to it.
+                for _, o in ipairs(members) do
+                    if o.sub == m.want and o.want ~= m.want then
+                        local fn = SwapRaidSubgroup
+                        if fn and pcall(fn, m.i, o.i) then return true end
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+function M:QueueArrange()
+    ns.Debounce("teams-arrange", 1, function() ns.Try("teams-arrange", M.ArrangeRaid, M) end)
+end
+
 function M:OnEnable()
+    self:RegisterEvent("GROUP_ROSTER_UPDATE", function()
+        if not IsInGroup() then M.activeTeam = nil return end
+        M:QueueArrange()
+    end)
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", function() M:QueueArrange() end)
+    ns.On(self, "STORE_CHANGED", function(_, store) if store == "teams" then M:QueueArrange() end end)
     self:RegisterEvent("CHAT_MSG_GUILD", function(_, _, text, sender)
         ns.Try("team-chat", M.OnChat, M, text, sender)
     end)
@@ -654,7 +720,7 @@ function M:RefreshPage(page)
     local l = self.log[t.id]
     page.last:SetText(l and ("Last: " .. l.text .. "  " .. U.FormatAgo(l.t)) or "")
     page.help:SetText("Players type |cffffd100" .. t.name .. "|r in guild chat. If invites are ON, the leader's AGGRESSION invites them; "
-        .. "they don't need the addon. " .. (can and "Drag members from the list into a group; drag a player back to the list to remove them. Right-click a player to make them leader." or ""))
+        .. "they don't need the addon. When they join they're moved into raid group 1 or 2 to match this sheet. " .. (can and "Drag members from the list into a group; drag a player back to the list to remove them. Right-click a player to make them leader." or ""))
     page.list:SetData(self:ListRows(page))
 end
 

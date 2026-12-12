@@ -112,6 +112,8 @@ function Comm:Send(msgType, data, dist, target, bulk)
     local q = queues[prefix]
     if not q then q = {} queues[prefix] = q end
     local max = self.MAX_PAYLOAD
+    self.msgSeq = (self.msgSeq or 0) + 1
+    local group = self.msgSeq
     if #text <= max then
         q[#q + 1] = { dist = dist, target = target, text = "S" .. text }
     else
@@ -119,14 +121,17 @@ function Comm:Send(msgType, data, dist, target, bulk)
         for i = 1, n do
             local chunk = text:sub((i - 1) * max + 1, i * max)
             local tag = (i == 1) and "F" or (i == n and "L" or "M")
-            q[#q + 1] = { dist = dist, target = target, text = tag .. chunk }
+            q[#q + 1] = { dist = dist, target = target, text = tag .. chunk, group = group }
         end
     end
-    -- Guard against runaway queues (e.g. long lockdowns): keep the newest 400 parts.
-    if #q > 400 then
-        local drop = #q - 400
-        for _ = 1, drop do table.remove(q, 1) end
-        self.stats.dropped = self.stats.dropped + drop
+    -- Guard against runaway queues (e.g. long lockdowns): keep the newest 400 parts,
+    -- dropping whole messages so nobody receives half of one.
+    while #q > 400 do
+        local g = q[1].group
+        repeat
+            table.remove(q, 1)
+            self.stats.dropped = self.stats.dropped + 1
+        until not g or not q[1] or q[1].group ~= g
     end
     self:Pump()
     return true
@@ -182,6 +187,11 @@ function Comm:Pump()
                     self.stats.bytesOut = self.stats.bytesOut + #m.text
                 else
                     self.stats.dropped = self.stats.dropped + 1
+                    -- A lost part spoils the whole message: don't send the rest of it.
+                    while m.group and q[1] and q[1].group == m.group do
+                        table.remove(q, 1)
+                        self.stats.dropped = self.stats.dropped + 1
+                    end
                 end
             end
         end
@@ -225,7 +235,8 @@ function Comm:OnReceive(prefix, text, dist, sender)
     end
     local ok, env = ns.Serializer:Deserialize(full)
     if not ok or type(env) ~= "table" or not env.t then
-        ns.Debug("bad message from", sender, env)
+        -- Usually a part lost in transit (game throttling); the data is sent again on the next sync.
+        ns.Debug("dropped a damaged message from", sender, "(part lost in transit; it will sync again)")
         return
     end
     self.stats.recv = self.stats.recv + 1

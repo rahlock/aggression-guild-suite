@@ -226,4 +226,16 @@ check(a.eval("AGGRESSION_API.Sync:Meta().attune['Echo Smith'].complete") is True
 check(a.eval("AGGRESSION_API.Sync:Meta().attune['Echo Smith'].done['12-3']") is None, "only steps AGGRESSION uses are kept")
 check(not errs(a) and not errs(m) and not errs(p), "no errors %s" % (errs(a) + errs(m) + errs(p))[:3])
 
+print("== damaged messages")
+p.drain_outbox()
+p.run("""__calls = 0 local orig = C_ChatInfo.SendAddonMessage
+C_ChatInfo.SendAddonMessage = function(...) __calls = __calls + 1 if __calls == 2 then return 99 end return orig(...) end
+AGGRESSION_API.Comm:Send('PING', { x = string.rep('a', 900) }, 'GUILD')""")
+p.advance(10)
+sent = p.drain_outbox()
+check(len(sent) == 1 and sent[0]["text"][0] == "F", "a lost part stops the rest of that message being sent (%d parts went out)" % len(sent))
+p.run("AGGRESSION_API.Comm:Send('PING', { x = 'b' }, 'GUILD')"); p.advance(3)
+check(len(p.drain_outbox()) == 1, "later messages still go out")
+check(not errs(p), "no errors")
+
 print("%d failure(s)" % len(FAILS))

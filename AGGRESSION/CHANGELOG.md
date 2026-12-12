@@ -6,6 +6,7 @@
 - The tab looks like the raid window: pick a team at the top, then **Group 1** and **Group 2** with five slots each (class colour, level, class, crown on the leader) and the guild list on the right. Drag online members into a slot, drag between slots to swap, drag a player back to the list to remove them, right-click to make someone leader. (Or click a member, then click a slot.)
 - Officers, raid-lead ranks and each team's own leader/assistants can flip the toggle, edit the rosters and open **Team Settings** (name, leader, assistants, "only invite players on this roster").
 - **Attuned tab:** members who use the **Attune** addon now show up even if you don't have Attune and they don't have AGGRESSION. AGGRESSION asks Attune users for their data the same silent way Attune's own guild survey does, and picks up steps Attune shares when they complete. Cells read **Attuned**, **Not Attuned** or **Unknown** (no data yet). Partial or missing data is never shown as Not Attuned.
+- When the game drops part of a long sync message, the rest of that message is no longer sent (the receiver could only throw it away). The debug line for it now says what happened.
 - **Crafting Market removed** completely (tab, requests, notices, saved requests and the "Request a Craft" buttons on Professions).
 
 ## 2.4.2

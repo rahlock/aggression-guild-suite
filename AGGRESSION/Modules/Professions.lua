@@ -123,27 +123,6 @@ function M:SearchRecipes(text)
     return out
 end
 
-function M:ForProfession(profKey)
-    local list = Sync:All("prof", function(p) return p.prof == profKey end)
-    table.sort(list, function(a, b) return (a.skill or 0) > (b.skill or 0) end)
-    return list
-end
-
-function M:MyRecords()
-    return Sync:All("prof", function(p) return p.ow == ns.Me() end)
-end
-
-function M:Knows(player, recipeName, itemID)
-    local p = Sync:All("prof", function(r) return r.ow == ns.FullName(player) end)
-    for _, rec in ipairs(p) do
-        for _, s in ipairs(rec.recipes or {}) do
-            local r = Decode(s)
-            if (itemID and r.i == itemID) or (recipeName and U.Lower(r.n) == U.Lower(recipeName)) then return true, rec end
-        end
-    end
-    return false
-end
-
 ---------------------------------------------------------------------------
 -- Publishing my professions
 ---------------------------------------------------------------------------

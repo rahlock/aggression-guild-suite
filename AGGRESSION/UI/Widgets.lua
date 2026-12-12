@@ -789,18 +789,3 @@ function UI:SubTabs(parent, tabs, onSelect)
     return f
 end
 
--- Read-only detail box with a heading and wrapped text.
-function UI:DetailPanel(parent)
-    local p = self:Inset(parent, 0.45)
-    p.title = self:Text(p, "", "normal")
-    p.title:SetPoint("TOPLEFT", 10, -10)
-    p.title:SetPoint("TOPRIGHT", -10, -10)
-    p.body = self:Wrap(p, "", "smallHighlight")
-    p.body:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -6)
-    p.body:SetPoint("RIGHT", -10, 0)
-    function p:Set(title, text)
-        self.title:SetText(title or "")
-        self.body:SetText(text or "")
-    end
-    return p
-end

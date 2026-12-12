@@ -190,8 +190,6 @@ function M:Candidates(t)
     return out
 end
 
-function M:Processor(t) return self:Candidates(t)[1] end
-
 ---------------------------------------------------------------------------
 -- Requests from guild chat
 ---------------------------------------------------------------------------
@@ -378,6 +376,12 @@ end
 function M:OnEnable()
     self:RegisterEvent("GROUP_ROSTER_UPDATE", function()
         if not IsInGroup() then M.activeTeam = nil return end
+        -- A team group becomes a raid as soon as the first player joins, so later
+        -- invites never hit the 5-player party limit.
+        if M.activeTeam and not IsInRaid() and ns.Clean(UnitIsGroupLeader("player"), false) then
+            local convert = (C_PartyInfo and C_PartyInfo.ConvertToRaid) or ConvertToRaid
+            if convert then pcall(convert) end
+        end
         M:QueueArrange()
     end)
     self:RegisterEvent("PLAYER_REGEN_ENABLED", function() M:QueueArrange() end)
@@ -780,6 +784,7 @@ function M:EditDialog(id)
         values = { name = t.name, leader = t.leader, assists = table.concat(t.assists, ", "), rosterOnly = t.rosterOnly },
         onSubmit = function(v)
             local name = U.Trim(v.name or "")
+            if #name < 3 or name == "123" then return "Pick a longer team name (players type it in guild chat)." end
             for _, other in ipairs(M:Teams()) do
                 if other.id ~= id and Low(other.name) == Low(name) then return "Another team already uses that name." end
             end

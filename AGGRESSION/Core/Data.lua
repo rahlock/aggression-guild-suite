@@ -1,29 +1,10 @@
 -- AGGRESSION :: Core/Data.lua
 -- Static game data. Item and spell IDs are Classic-era IDs; WoW Forever is built on the
--- original Azeroth so most still apply. Every list here can be extended in-game
--- (custom items, instances and attunement steps are stored in SavedVariables).
+-- original Azeroth so most still apply.
+-- Used by Professions, Consumables, Summons (raid list) and Attunements (standings).
 local _, ns = ...
 local D = {}
 ns.Data = D
-
-D.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
-D.CLASS_NAMES = {
-    WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",
-    SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid",
-}
--- Roles each class can realistically fill.
-D.CLASS_ROLES = {
-    WARRIOR = { "TANK", "DPS" }, PALADIN = { "TANK", "HEALER", "DPS" }, HUNTER = { "DPS" },
-    ROGUE = { "DPS" }, PRIEST = { "HEALER", "DPS" }, SHAMAN = { "HEALER", "DPS", "TANK" },
-    MAGE = { "DPS" }, WARLOCK = { "DPS" }, DRUID = { "TANK", "HEALER", "DPS" },
-}
-D.ROLES = { "TANK", "HEALER", "DPS" }
-D.ROLE_NAMES = { TANK = "Tank", HEALER = "Healer", DPS = "DPS" }
-D.ROLE_ICONS = {
-    TANK = "Interface\\Icons\\Ability_Defend",
-    HEALER = "Interface\\Icons\\Spell_Holy_FlashHeal",
-    DPS = "Interface\\Icons\\Ability_DualWield",
-}
 
 ---------------------------------------------------------------------------
 -- Professions
@@ -163,50 +144,11 @@ D.ITEMS = {
     [11284] = { name = "Accurate Slugs", cat = "ammo" },
 }
 
-D.ITEM_CATEGORIES = {
-    { key = "flask", name = "Flasks" }, { key = "elixir", name = "Elixirs" }, { key = "potion", name = "Potions" },
-    { key = "protection", name = "Protection Potions" }, { key = "food", name = "Food" }, { key = "drink", name = "Drink" },
-    { key = "weapon", name = "Weapon Oils, Stones & Poisons" }, { key = "utility", name = "Utility" },
-    { key = "reagent", name = "Class Reagents" }, { key = "ammo", name = "Ammunition" }, { key = "material", name = "Materials" },
-}
-
 -- "Well Fed" style food buff detection.
 D.FOOD_BUFF_SPELLS = { 19705, 19706, 19708, 19709, 19710, 19711, 24799, 25661, 18191, 18192, 18193, 18194, 18222, 22730, 25694, 25941 }
-D.FOOD_BUFF_NAME = "Well Fed"
-
-D.WORLD_BUFFS = {
-    { key = "ony", name = "Rallying Cry of the Dragonslayer", spells = { 22888 } },
-    { key = "zg", name = "Spirit of Zandalar", spells = { 24425 } },
-    { key = "rend", name = "Warchief's Blessing", spells = { 16609 } },
-    { key = "song", name = "Songflower Serenade", spells = { 15366 } },
-    { key = "dmt1", name = "Fengus' Ferocity", spells = { 22817 } },
-    { key = "dmt2", name = "Mol'dar's Moxie", spells = { 22818 } },
-    { key = "dmt3", name = "Slip'kik's Savvy", spells = { 22820 } },
-    { key = "dmf", name = "Sayge's Dark Fortune", spells = { 23768, 23769, 23766, 23738, 23737, 23735, 23736, 23767 } },
-}
 
 ---------------------------------------------------------------------------
--- Raid buffs and who provides them
----------------------------------------------------------------------------
-D.RAID_BUFFS = {
-    { key = "fort", name = "Fortitude", class = "PRIEST", spells = { 1243, 21562 }, names = { "Power Word: Fortitude", "Prayer of Fortitude" } },
-    { key = "int", name = "Arcane Intellect", class = "MAGE", spells = { 1459, 23028 }, names = { "Arcane Intellect", "Arcane Brilliance" }, manaOnly = true },
-    { key = "motw", name = "Mark of the Wild", class = "DRUID", spells = { 1126, 21849 }, names = { "Mark of the Wild", "Gift of the Wild" } },
-    { key = "spirit", name = "Divine Spirit", class = "PRIEST", spells = { 14752, 27681 }, names = { "Divine Spirit", "Prayer of Spirit" }, manaOnly = true, talent = true },
-    { key = "shadowprot", name = "Shadow Protection", class = "PRIEST", spells = { 976, 27683 }, names = { "Shadow Protection", "Prayer of Shadow Protection" }, optional = true },
-    { key = "kings", name = "Blessing of Kings", class = "PALADIN", spells = { 20217, 25898 }, names = { "Blessing of Kings", "Greater Blessing of Kings" }, talent = true },
-    { key = "might", name = "Blessing of Might", class = "PALADIN", spells = { 19740, 25782 }, names = { "Blessing of Might", "Greater Blessing of Might" }, physical = true },
-    { key = "wisdom", name = "Blessing of Wisdom", class = "PALADIN", spells = { 19742, 25894 }, names = { "Blessing of Wisdom", "Greater Blessing of Wisdom" }, manaOnly = true },
-    { key = "salv", name = "Blessing of Salvation", class = "PALADIN", spells = { 1038, 25895 }, names = { "Blessing of Salvation", "Greater Blessing of Salvation" }, optional = true },
-    { key = "light", name = "Blessing of Light", class = "PALADIN", spells = { 19977, 25890 }, names = { "Blessing of Light", "Greater Blessing of Light" }, optional = true },
-    { key = "trueshot", name = "Trueshot Aura", class = "HUNTER", spells = { 19506 }, names = { "Trueshot Aura" }, talent = true, optional = true },
-    { key = "thorns", name = "Thorns", class = "DRUID", spells = { 467 }, names = { "Thorns" }, optional = true },
-}
-D.MANA_CLASSES = { PALADIN = true, HUNTER = true, PRIEST = true, SHAMAN = true, MAGE = true, WARLOCK = true, DRUID = true }
-D.PHYSICAL_CLASSES = { WARRIOR = true, ROGUE = true, HUNTER = true, PALADIN = true, SHAMAN = true, DRUID = true }
-
----------------------------------------------------------------------------
--- Instances. type: raid/dungeon. Players and officers can add custom instances.
+-- Instances (the Summons destination list uses the raids).
 ---------------------------------------------------------------------------
 D.INSTANCES = {
     -- Raids
@@ -257,108 +199,12 @@ D.INSTANCES = {
     { key = "SCHOLO", name = "Scholomance", type = "dungeon", min = 58, max = 60, zone = "Western Plaguelands", key_item = "Skeleton Key" },
 }
 
----------------------------------------------------------------------------
--- Raid preparation presets. Quantities are recommended minimums.
--- role-specific lists merge onto "all"; protection lists are encounter driven.
----------------------------------------------------------------------------
-D.PRESETS = {
-    GENERIC = {
-        name = "Generic Raid Night", durability = 80, bagSlots = 6,
-        all = { { 13446, 5 } },
-        TANK = { { 13445, 2 }, { 13455, 2 }, { 3825, 2 } },
-        HEALER = { { 13444, 5 }, { 20007, 2 } },
-        DPS = {},
-        MELEE = { { 13452, 2 }, { 9206, 2 }, { 12404, 2 } },
-        CASTER = { { 13454, 2 }, { 13444, 3 }, { 20749, 1 } },
-        buffs = { flask = false, food = true, elixir = true },
-    },
-    MC = {
-        name = "Molten Core", durability = 85, bagSlots = 8, base = "GENERIC",
-        all = { { 13457, 3 } }, buffs = { flask = false, food = true, elixir = true },
-        note = "Fire protection for Ragnaros and Baron Geddon. Decursers for Lucifron and Shazzrah.",
-    },
-    ONY = { name = "Onyxia's Lair", durability = 80, base = "GENERIC", all = { { 13457, 1 } } },
-    BWL = {
-        name = "Blackwing Lair", durability = 90, bagSlots = 8, base = "GENERIC",
-        all = { { 13457, 3 }, { 13446, 8 } }, buffs = { flask = true, food = true, elixir = true },
-        note = "Onyxia Scale Cloak equipped for Nefarian. Fire protection for Vaelastrasz and Ebonroc.",
-    },
-    ZG = { name = "Zul'Gurub", durability = 80, base = "GENERIC", all = { { 13458, 1 } } },
-    AQ40 = {
-        name = "Temple of Ahn'Qiraj", durability = 90, bagSlots = 10, base = "GENERIC",
-        all = { { 13458, 4 }, { 13446, 8 } }, buffs = { flask = true, food = true, elixir = true },
-        note = "Nature protection for Huhuran and Viscidus. Frost weapons/wands for Viscidus.",
-    },
-    NAXX = {
-        name = "Naxxramas", durability = 95, bagSlots = 10, base = "GENERIC",
-        all = { { 13459, 3 }, { 13456, 2 }, { 13446, 10 } }, buffs = { flask = true, food = true, elixir = true },
-        note = "Frost resistance for Sapphiron, shadow protection for Loatheb.",
-    },
-}
-
----------------------------------------------------------------------------
--- Attunements / key progression. auto: quest IDs (completed) or item IDs (owned).
----------------------------------------------------------------------------
-D.ATTUNEMENTS = {
-    { key = "mc", name = "Molten Core attunement", raid = "MC", quests = { 7848 },
-        guide = "Quest 'Attunement to the Core' from Lothos Riftwaker at the Molten Core portal in Blackrock Mountain. Retrieve a Core Fragment from Blackrock Depths (near the end of the Lothos quest area). Officers can also summon players inside once one person is attuned." },
-    { key = "ony", name = "Onyxia: Drakefire Amulet", raid = "ONY", quests = { 6502, 6602 }, items = { 16309 },
-        guide = "Alliance: Marshal Windsor / Great Masquerade chain starting in Burning Steppes. Horde: Warlord Rexxar chain in Desolace leading to 'Blood of the Black Dragon Champion' (UBRS). Ends with the Drakefire Amulet." },
-    { key = "bwl", name = "Blackwing Lair: Blackhand's Command", raid = "BWL", quests = { 7761 },
-        guide = "Loot 'Blackhand's Command' from Scarshield Quartermaster in Lower Blackrock Spire (outside, near the UBRS door). Read it to receive the quest, then touch the orb at the BWL entrance." },
-    { key = "ubrs", name = "Seal of Ascension (UBRS key)", items = { 12344 },
-        guide = "Quest 'Seal of Ascension' from Vaelan in LBRS. Collect three gemstones from LBRS bosses, then forge the seal at the Altar of Thorns (General Drakkisath's Brand in Blackrock Mountain)." },
-    { key = "scholo", name = "Skeleton Key (Scholomance)", quests = { 5505, 5511 }, items = { 13704 },
-        guide = "Alliance: Chillwind Camp chain ending with 'The Key to Scholomance'. Horde: Bulwark chain. Requires Viewing Room quest and the Imp Delivery to Leonid Barthalomew." },
-    { key = "brd", name = "Shadowforge Key (BRD)", quests = { 3802 }, items = { 11000 },
-        guide = "Quest 'Dark Iron Legacy' from Franclorn Forgewright's ghost in Blackrock Mountain. Kill Fineous Darkvire in BRD for Ironfel, place it at the Shrine of Thaurissan." },
-    { key = "strat", name = "Key to the City (Stratholme)", items = { 12382 },
-        guide = "Drops from Magistrate Barthilas in Stratholme Live. Opens the service entrance to Undead side." },
-    { key = "dm", name = "Crescent Key (Dire Maul)", items = { 18249 },
-        guide = "Drops from Pusillin in Dire Maul East after the chase. Opens Dire Maul West and North doors." },
-    { key = "naxx", name = "Naxxramas attunement", raid = "NAXX",
-        guide = "Argent Dawn: Honored or higher, then pay at the Archmage Angela Dosantos at Light's Hope Chapel (gold cost scales with reputation; Exalted is free)." },
-}
-
-D.REPUTATIONS = {
-    { id = 529, name = "Argent Dawn" }, { id = 576, name = "Timbermaw Hold" }, { id = 609, name = "Cenarion Circle" },
-    { id = 749, name = "Hydraxian Waterlords" }, { id = 270, name = "Zandalar Tribe" }, { id = 910, name = "Brood of Nozdormu" },
-    { id = 59, name = "Thorium Brotherhood" },
-}
 D.STANDINGS = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
 
 ---------------------------------------------------------------------------
 -- Class spells
 ---------------------------------------------------------------------------
 D.SPELL_RITUAL_OF_SUMMONING = 698
-D.MAGE_PORTALS = {
-    { spell = 10059, name = "Portal: Stormwind", city = "Stormwind" },
-    { spell = 11416, name = "Portal: Ironforge", city = "Ironforge" },
-    { spell = 11419, name = "Portal: Darnassus", city = "Darnassus" },
-    { spell = 11417, name = "Portal: Orgrimmar", city = "Orgrimmar" },
-    { spell = 11418, name = "Portal: Undercity", city = "Undercity" },
-    { spell = 11420, name = "Portal: Thunder Bluff", city = "Thunder Bluff" },
-}
-D.REZ_CLASSES = { PRIEST = "Resurrection", PALADIN = "Redemption", SHAMAN = "Ancestral Spirit", DRUID = "Rebirth" }
-
-D.ASSIGN_CATEGORIES = {
-    { key = "TANK", name = "Tanks", color = { 0.45, 0.65, 1 } },
-    { key = "HEAL", name = "Healers", color = { 0.35, 0.95, 0.5 } },
-    { key = "INT", name = "Interrupts", color = { 1, 0.75, 0.3 } },
-    { key = "DISPEL", name = "Dispels / Decurse", color = { 0.7, 0.5, 1 } },
-    { key = "CC", name = "Crowd Control", color = { 0.4, 0.85, 0.95 } },
-    { key = "MARK", name = "Target Marks", color = { 1, 0.9, 0.3 } },
-    { key = "RES", name = "Resurrection", color = { 1, 1, 0.75 } },
-    { key = "MECH", name = "Mechanics", color = { 0.95, 0.35, 0.35 } },
-    { key = "BUFF", name = "Buffs / Blessings / Auras", color = { 0.95, 0.65, 0.85 } },
-    { key = "CURSE", name = "Curses", color = { 0.6, 0.3, 0.9 } },
-    { key = "CD", name = "Cooldowns (Innervate, Soulstone, Totems)", color = { 0.55, 0.9, 0.8 } },
-}
-D.ASSIGN_BY_KEY = {}
-for _, c in ipairs(D.ASSIGN_CATEGORIES) do D.ASSIGN_BY_KEY[c.key] = c end
-
-D.RAID_MARKS = { "{star}", "{circle}", "{diamond}", "{triangle}", "{moon}", "{square}", "{cross}", "{skull}" }
-D.RAID_MARK_NAMES = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
 
 D.SOUNDS = {
     { key = "none", name = "None" },
@@ -369,22 +215,6 @@ D.SOUNDS = {
     { key = "IG_MAINMENU_OPEN", name = "Soft Click", id = 850 },
     { key = "AUCTION_WINDOW_OPEN", name = "Bell", id = 5274 },
 }
-
-function D.InstanceByKey(key)
-    for _, i in ipairs(D.INSTANCES) do if i.key == key then return i end end
-    if ns.db then
-        for _, i in ipairs(ns.db.global.customInstances or {}) do if i.key == key then return i end end
-    end
-end
-
-function D.AllInstances(kind)
-    local out = {}
-    for _, i in ipairs(D.INSTANCES) do if not kind or i.type == kind then out[#out + 1] = i end end
-    if ns.db then
-        for _, i in ipairs(ns.db.global.customInstances or {}) do if not kind or i.type == kind then out[#out + 1] = i end end
-    end
-    return out
-end
 
 function D.ItemName(id)
     id = tonumber(id)

@@ -60,10 +60,6 @@ local function Modal(title, width, height)
 end
 UI.Modal = Modal
 
-function UI:CloseDialogs()
-    for i = #open, 1, -1 do open[i]:Close() end
-end
-
 ---------------------------------------------------------------------------
 -- Forms
 -- UI:Form{ title, width, fields = { {key, label, type, options, default, placeholder, height} },

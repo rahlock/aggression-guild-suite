@@ -37,27 +37,6 @@ function P:Durability()
     return math.floor(avg * 100 + 0.5), math.floor(lowest * 100 + 0.5), broken
 end
 
----------------------------------------------------------------------------
--- Bags & items
----------------------------------------------------------------------------
-function P:FreeBagSlots()
-    local free, total = 0, 0
-    for bag = 0, NUM_BAGS do
-        local n, f, bagType
-        if C_Container then
-            n = C_Container.GetContainerNumSlots(bag)
-            f, bagType = C_Container.GetContainerNumFreeSlots(bag)
-        else
-            n = GetContainerNumSlots(bag)
-            f, bagType = GetContainerNumFreeSlots(bag)
-        end
-        if (bagType or 0) == 0 then
-            free, total = free + (f or 0), total + (n or 0)
-        end
-    end
-    return free, total
-end
-
 function P:ItemCount(itemID, includeBank)
     itemID = tonumber(itemID)
     if not itemID then return 0 end
@@ -132,28 +111,10 @@ function P.SpellName(id)
     return name
 end
 
--- True when the unit has any aura from the id list (or any of the given names).
-function P:HasAny(ids, names, spellIDs, fallbackNames)
-    for _, id in ipairs(spellIDs or {}) do
-        if ids[id] then return true end
-        local n = P.SpellName(id)
-        if n and names[n] then return true end
-    end
-    for _, n in ipairs(fallbackNames or {}) do if names[n] then return true end end
-    return false
-end
-
 function P:WeaponEnchants()
     if not GetWeaponEnchantInfo then return nil end
     local hasMH, mhExp, _, _, hasOH, ohExp = GetWeaponEnchantInfo()
     return ns.Clean(hasMH, false), ns.Clean(mhExp, 0), ns.Clean(hasOH, false), ns.Clean(ohExp, 0)
-end
-
-function P:HasOffhandWeapon()
-    local link = GetInventoryItemLink("player", 17)
-    if not link then return false end
-    local _, _, _, equipLoc = C_Item.GetItemInfoInstant(link)
-    return equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONOFFHAND"
 end
 
 ---------------------------------------------------------------------------
@@ -181,13 +142,6 @@ function P.FormatPos(p)
     if p.sub and p.sub ~= "" and p.sub ~= p.zone then s = p.sub .. ", " .. s end
     if p.x and p.y then s = s .. string.format(" (%.1f, %.1f)", p.x * 100, p.y * 100) end
     return s
-end
-
-function P:SetWaypoint(mapID, x, y)
-    if not (mapID and x and y and C_Map and C_Map.SetUserWaypoint and UiMapPoint) then return false end
-    if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(mapID) then return false end
-    local ok = pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(mapID, x, y))
-    return ok
 end
 
 function P:InstanceInfo()

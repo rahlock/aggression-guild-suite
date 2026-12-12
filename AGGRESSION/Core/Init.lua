@@ -50,17 +50,6 @@ ns.U = U
 
 function U.Trim(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 
-function U.Split(s, sep)
-    local out = {}
-    if not s or s == "" then return out end
-    sep = sep or ","
-    for part in (s .. sep):gmatch("(.-)" .. sep:gsub("%p", "%%%0")) do
-        part = U.Trim(part)
-        if part ~= "" then out[#out + 1] = part end
-    end
-    return out
-end
-
 function U.Count(t)
     local n = 0
     if t then for _ in pairs(t) do n = n + 1 end end
@@ -90,6 +79,15 @@ function U.Defaults(dst, defaults)
     return dst
 end
 
+-- Deep comparison of plain values/tables.
+function U.Equal(a, b)
+    if a == b then return true end
+    if type(a) ~= "table" or type(b) ~= "table" then return false end
+    for k, v in pairs(a) do if not U.Equal(v, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+
 function U.Keys(t)
     local out = {}
     for k in pairs(t or {}) do out[#out + 1] = k end
@@ -115,11 +113,6 @@ function U.Match(hay, needle)
 end
 
 function U.Clamp(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
-
-function U.Round(v, d)
-    local m = 10 ^ (d or 0)
-    return math.floor(v * m + 0.5) / m
-end
 
 -- 32-bit djb2 hash, used for deterministic ids so duplicate events merge.
 function U.Hash(s)
@@ -155,53 +148,6 @@ function U.FormatAgo(ts)
     if d < 3600 then return math.floor(d / 60) .. "m ago" end
     if d < 86400 then return math.floor(d / 3600) .. "h ago" end
     return math.floor(d / 86400) .. "d ago"
-end
-
-function U.FormatIn(ts)
-    if not ts then return "" end
-    local d = ts - U.Now()
-    if d <= 0 then return "now" end
-    if d < 3600 then return "in " .. math.ceil(d / 60) .. "m" end
-    if d < 86400 then return "in " .. math.floor(d / 3600) .. "h " .. math.floor((d % 3600) / 60) .. "m" end
-    return "in " .. math.floor(d / 86400) .. "d"
-end
-
-function U.FormatDuration(sec)
-    sec = math.floor(sec or 0)
-    local h = math.floor(sec / 3600)
-    local m = math.floor((sec % 3600) / 60)
-    if h > 0 then return string.format("%dh %02dm", h, m) end
-    return string.format("%dm %02ds", m, sec % 60)
-end
-
-function U.FormatDate(ts, withTime)
-    if not ts or ts == 0 then return "-" end
-    if withTime then return date("%a %d %b %H:%M", ts) end
-    return date("%a %d %b %Y", ts)
-end
-
--- Parses "YYYY-MM-DD" and "HH:MM" (local time) into a unix timestamp.
-function U.ParseDateTime(d, t)
-    local y, mo, da = tostring(d or ""):match("^(%d%d%d%d)%-(%d%d?)%-(%d%d?)$")
-    if not y then return nil end
-    local h, mi = tostring(t or "20:00"):match("^(%d%d?):(%d%d)$")
-    h, mi = tonumber(h) or 20, tonumber(mi) or 0
-    return time({ year = tonumber(y), month = tonumber(mo), day = tonumber(da), hour = h, min = mi, sec = 0 })
-end
-
-function U.Plural(n, word) return n .. " " .. word .. (n == 1 and "" or "s") end
-
-function U.SortBy(list, key, desc)
-    table.sort(list, function(a, b)
-        local x, y = a[key], b[key]
-        if x == y then return tostring(a.id or "") < tostring(b.id or "") end
-        if x == nil then return false end
-        if y == nil then return true end
-        if type(x) ~= type(y) then x, y = tostring(x), tostring(y) end
-        if desc then return x > y end
-        return x < y
-    end)
-    return list
 end
 
 ---------------------------------------------------------------------------
@@ -441,24 +387,6 @@ function ns.Debounce(key, delay, fn)
 end
 
 ---------------------------------------------------------------------------
--- Combat-safe queue for anything that should wait until out of combat.
----------------------------------------------------------------------------
-local combatQueue = {}
-function ns.OutOfCombat(fn)
-    if InCombatLockdown() then
-        combatQueue[#combatQueue + 1] = fn
-    else
-        ns.Try("ooc", fn)
-    end
-end
-ns:RegisterEvent("PLAYER_REGEN_ENABLED", function()
-    local q = combatQueue
-    combatQueue = {}
-    for i = 1, #q do ns.Try("ooc", q[i]) end
-    ns.Emit("COMBAT_ENDED")
-end)
-
----------------------------------------------------------------------------
 -- Module registry
 ---------------------------------------------------------------------------
 ns.modules = {}
@@ -473,17 +401,6 @@ function Module:On(msg, fn) ns.On(self, msg, fn) end
 function Module:Setting(key)
     local s = ns.db.global.settings.moduleSettings[self.key]
     return s and s[key]
-end
-function Module:SetSetting(key, value)
-    local all = ns.db.global.settings.moduleSettings
-    all[self.key] = all[self.key] or {}
-    all[self.key][key] = value
-end
-function Module:CharData()
-    local c = ns.char
-    c.modules = c.modules or {}
-    c.modules[self.key] = c.modules[self.key] or {}
-    return c.modules[self.key]
 end
 -- Request a page refresh if this module's page is visible (debounced).
 function Module:Refresh()
@@ -507,25 +424,6 @@ function ns:NewModule(key, def)
     return m
 end
 
-function ns:IsModuleEnabled(key)
-    local m = ns.modules[key]
-    return m and m.enabled
-end
-
-function ns:SetModuleEnabled(key, enabled)
-    local m = ns.modules[key]
-    if not m or m.core then return end
-    ns.db.global.settings.modules[key] = enabled and true or false
-    if enabled and not m.enabled then
-        m.enabled = true
-        if m.OnEnable then ns.Try("enable:" .. key, m.OnEnable, m) end
-    elseif not enabled and m.enabled then
-        if m.OnDisable then ns.Try("disable:" .. key, m.OnDisable, m) end
-        m.enabled = false
-    end
-    ns.Emit("MODULES_CHANGED")
-end
-
 function ns:InitializeModules()
     table.sort(ns.moduleList, function(a, b)
         if a.order == b.order then return a.key < b.key end
@@ -547,14 +445,6 @@ function ns:EnableModules()
             if m.OnEnable then ns.Try("enable:" .. m.key, m.OnEnable, m) end
         end
     end
-end
-
----------------------------------------------------------------------------
--- Slash sub-commands: /aggr <name> <args>
----------------------------------------------------------------------------
-ns.commands = {}
-function ns:RegisterCommand(name, help, fn, owner)
-    ns.commands[name] = { help = help, fn = fn, owner = owner }
 end
 
 ---------------------------------------------------------------------------

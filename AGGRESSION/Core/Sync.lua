@@ -136,12 +136,6 @@ function Sync.Auth.Owner(sender, new, old)
     return owner == sender or ns.Perm:IsOfficer(sender)
 end
 function Sync.Auth.Officer(sender) return ns.Perm:IsOfficer(sender) end
-function Sync.Auth.RaidLead(sender) return ns.Perm:IsRaidLead(sender) end
-function Sync.Auth.Anyone() return true end
-function Sync.Auth.OwnerOrRaidLead(sender, new, old)
-    return Sync.Auth.Owner(sender, new, old) or ns.Perm:IsRaidLead(sender)
-end
-
 ---------------------------------------------------------------------------
 -- Local writes
 ---------------------------------------------------------------------------
@@ -347,13 +341,6 @@ function Sync:ChooseSources()
     for name in pairs(self.stores) do meta.lastSync[name] = now end
     meta.lastOnline = now
     ns.Emit("SYNC_REQUESTED")
-end
-
--- Full resync: ask every store from scratch.
-function Sync:ForceResync()
-    local meta = self:Meta()
-    if meta then meta.lastSync = {} meta.lastOnline = 0 end
-    self:Hello(true)
 end
 
 function Sync:ServeRequest(sender, since)

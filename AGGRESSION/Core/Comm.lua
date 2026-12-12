@@ -198,12 +198,6 @@ function Comm:Pump()
     end
 end
 
-function Comm:QueueSize()
-    local n = 0
-    for _, q in pairs(queues) do n = n + #q end
-    return n
-end
-
 ---------------------------------------------------------------------------
 -- Receiving
 ---------------------------------------------------------------------------

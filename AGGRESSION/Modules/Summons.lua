@@ -100,7 +100,6 @@ function M:Request(dest)
         t = U.Now(), expires = U.Now() + EXPIRY, status = "open",
     }
     local ok, err = Sync:Put("summon", rec)
-    if ok then ns.LogActivity("summon", ns.Short(me) .. " requested a summon", dest) end
     return ok, err
 end
 
@@ -119,7 +118,6 @@ function M:Release(id) return Sync:Update("summon", id, { status = "open", claim
 
 function M:Complete(id)
     local rec = Sync:Update("summon", id, { status = "done", closed = U.Now() })
-    if rec then ns.LogActivity("summon", ns.Short(rec.ow) .. " was summoned", rec.dest) end
     return rec
 end
 

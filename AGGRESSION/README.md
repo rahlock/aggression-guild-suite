@@ -64,9 +64,9 @@ The window has seven tabs along the bottom: Members, Professions, Attuned, Consu
     their real progress, and your own Attune progress is shared with guildmates who
     don't have Attune.
   - Members who use Attune are recognised even when you don't have Attune and they don't
-    have AGGRESSION: AGGRESSION asks them through Attune's own silent guild survey (on login,
-    when you open the tab, at most every 10 minutes, and with **Refresh**) and listens for
-    steps their Attune shares when they complete. A full reply without a raid's last step
+    have AGGRESSION: AGGRESSION asks them through Attune's own silent guild survey and listens
+    for steps their Attune shares when they complete. One AGGRESSION user online asks
+    automatically every 30 minutes and shares the answers with the others; **Refresh** asks now. A full reply without a raid's last step
     reads Not Attuned; a reply that didn't finish stays Unknown.
   - Attune's WoW Forever build doesn't track Molten Core, so MC comes only from
     AGGRESSION users.

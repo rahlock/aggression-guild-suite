@@ -84,17 +84,44 @@ function M:LocalAttuneToon(name)
 end
 
 -- Attune data heard directly from a member's Attune addon (no Attune needed here).
--- { done = { [step] = 1 }, complete = true after a full survey reply, t, class, level }
-function M:HeardStore()
-    local meta = Sync:Meta()
-    if not meta then return nil end
-    meta.attune = meta.attune or {}
-    return meta.attune
-end
+-- Shared with the guild's other AGGRESSION users through the "attheard" store, so one
+-- survey is enough for everyone and members stay known after they log off.
+-- record: { id = name, done = { [step] = 1 }, complete = true after a full survey reply,
+--           t = when last heard, class, level }
+-- Attunement steps only ever get completed, so records are merged (never shrink).
+Sync:DefineStore("attheard", { scope = "guild", maxAge = 90 * 86400,
+    authority = function(sender, new) return type(new.done) == "table" and new.id ~= sender end })
 
 function M:HeardToon(name)
-    local store = self:HeardStore()
-    return store and store[ns.FullName(name) or ""]
+    name = ns.FullName(name) or ""
+    local r = Sync.guildBucket and Sync:Get("attheard", name)
+    if r then return r end
+    -- Data heard by 2.5.0 test builds before it was shared.
+    local meta = Sync:Meta()
+    return meta and meta.attune and meta.attune[name]
+end
+
+-- Adds what was just heard about a member; shares it only when something is new.
+function M:AddHeard(name, fields, done)
+    if not Sync.guildBucket then return false end
+    local cur = self:HeardToon(name)
+    local rec = { id = name, done = {}, complete = cur and cur.complete or nil, t = cur and cur.t,
+        class = cur and cur.class, level = cur and cur.level }
+    for k, v in pairs(cur and cur.done or {}) do rec.done[k] = v end
+    local changed = not cur
+    for k in pairs(done or {}) do
+        if not rec.done[k] then rec.done[k] = 1 changed = true end
+    end
+    for k, v in pairs(fields or {}) do
+        if v ~= nil and rec[k] ~= v then
+            -- The time alone doesn't make a record worth re-sending.
+            if k ~= "t" then changed = true end
+            rec[k] = v
+        end
+    end
+    if not changed then return false end
+    rec.t = U.Now()
+    return Sync:Put("attheard", rec) and true or false
 end
 
 -- Everything known from Attune for a member: the local Attune addon's record merged with
@@ -126,7 +153,9 @@ for _, rep in ipairs(M.REPS) do for _, a in ipairs(rep.attune or {}) do M.ATTUNE
 
 local ATTUNE_PREFIX = "Attune_Channel"
 M.ATTUNE_PREFIX = ATTUNE_PREFIX
-local SURVEY_EVERY = 600
+-- Every survey makes each online Attune user whisper back all their completed steps, so
+-- only one AGGRESSION user surveys on its own, every 30 minutes; the result is shared.
+local SURVEY_EVERY = 1800
 local replies = {}   -- sender -> { done = {}, t } while a survey reply is arriving
 
 local function Split(text)
@@ -136,12 +165,13 @@ local function Split(text)
 end
 
 -- Asks every online Attune user in the guild for their data, exactly like Attune's own
--- silent guild survey (they see no message). At most every 10 minutes unless forced.
+-- silent guild survey (they see no message). force = the Refresh button (once a minute).
 function M:AttuneSurvey(force)
     if not IsInGuild() or ns.Comm:InLockdown() then return false end
     -- With both copies loaded, the live copy asks (replies reach both copies anyway).
     local live = ns.TEST and _G.AGGRESSION_API
     if live and live.Attunements and live.Attunements.AttuneSurvey then return false end
+    if not force and not ns.Comm:IAmResponder() then return false end
     local now = U.Now()
     if self.lastSurvey and now - self.lastSurvey < (force and 60 or SURVEY_EVERY) then return false end
     self.lastSurvey = now
@@ -151,47 +181,38 @@ function M:AttuneSurvey(force)
     return ok
 end
 
-local function Heard(name)
-    local store = M:HeardStore()
-    if not store then return nil end
-    store[name] = store[name] or { done = {} }
-    store[name].done = store[name].done or {}
-    return store[name]
-end
-
 function M:OnAttuneMessage(text, dist, sender)
     if ns.IsSecret(text) or ns.IsSecret(sender) or type(text) ~= "string" then return end
     sender = ns.FullName(sender)
     if not sender or sender == ns.Me() then return end
     local d = Split(text)
     local name, tag = ns.FullName(d[1]), d[2]
-    -- Only accept a player's data from that player (Attune puts the name in the message).
-    if not name or name ~= sender or not tag then return end
+    -- Only accept a player's data from that player (Attune puts the name in the message),
+    -- and only from guild members.
+    if not name or name ~= sender or not tag or not ns.Guild:Get(name) then return end
+    local now = U.Now()
+    -- Replies that never finished (player logged off mid-reply) are forgotten.
+    for n, r in pairs(replies) do if now - r.t > 120 then replies[n] = nil end end
     local changed = false
     if tag == "TOON" then
-        local h = Heard(name)
-        if not h then return end
-        h.class = d[4] ~= "" and d[4] or h.class
-        h.level = tonumber(d[6]) or h.level
-        h.ver = d[9] ~= "" and d[9] or h.ver
-        if dist == "WHISPER" then replies[name] = { done = {}, t = U.Now() } end
+        local fields = { class = d[4] ~= "" and d[4] or nil, level = tonumber(d[6]) }
+        if dist == "WHISPER" then replies[name] = { done = {}, t = now, fields = fields }
+        else changed = self:AddHeard(name, fields) end
     elseif tag == "DONE" and dist == "WHISPER" then
         local r = replies[name]
-        if not r then r = { done = {}, t = U.Now() } replies[name] = r end
+        if not r then r = { done = {}, t = now } replies[name] = r end
         if M.ATTUNE_KEYS[d[3] or ""] then r.done[d[3]] = 1 end
     elseif tag == "OVER" and dist == "WHISPER" then
         local r = replies[name]
         replies[name] = nil
-        local h = r and Heard(name)
-        if not h then return end
-        h.done, h.complete, h.t = r.done, true, U.Now()
-        changed = true
+        if not r then return end
+        local fields = r.fields or {}
+        fields.complete = true
+        changed = self:AddHeard(name, fields, r.done)
     elseif tag == "SILENTDONE" and dist == "GUILD" then
         -- A step just completed: adds to what we know, never removes anything.
         if not M.ATTUNE_KEYS[d[3] or ""] then return end
-        local h = Heard(name)
-        if not h then return end
-        if not h.done[d[3]] then h.done[d[3]] = 1 h.t = U.Now() changed = true end
+        changed = self:AddHeard(name, nil, { [d[3]] = 1 })
     end
     if changed then ns.Debounce("attune-heard", 2, function() M:Refresh() end) end
 end
@@ -280,9 +301,9 @@ function M:Scan()
         end
     end
     rec.class, rec.level = P.class, UnitLevel("player")
-    local S = ns.Serializer
-    local changed = not cur or S:Serialize(cur.att or {}) ~= S:Serialize(rec.att) or S:Serialize(cur.rep or {}) ~= S:Serialize(rec.rep)
-        or S:Serialize(cur.ap or {}) ~= S:Serialize(rec.ap or {}) or cur.level ~= rec.level
+    -- Compare contents (not serialized text: table order can differ for equal tables).
+    local changed = not cur or not U.Equal(cur.att or {}, rec.att) or not U.Equal(cur.rep or {}, rec.rep)
+        or not U.Equal(cur.ap or {}, rec.ap or {}) or cur.level ~= rec.level
     if changed then Sync:Put("prog", rec) end
     self.scanned = U.Now()
     return rec
@@ -296,6 +317,7 @@ function M:OnEnable()
     end)
     ns.On(self, "SYNC_BOUND", function() ns.After(40, function() M:AttuneSurvey() end) end)
     if ns.Sync.guildBucket then ns.After(40, function() M:AttuneSurvey() end) end
+    ns.Ticker(300, function() M:AttuneSurvey() end)
     local function rescan() ns.Debounce("attscan", 5, function() M:Scan() M:Refresh() end) end
     self:RegisterEvent("QUEST_TURNED_IN", rescan)
     self:RegisterEvent("UPDATE_FACTION", rescan)
@@ -305,7 +327,7 @@ function M:OnEnable()
     if ns.Sync.guildBucket then ns.After(15, function() M:Scan() end) end
 end
 
-ns.On(M, "STORE_CHANGED", function(_, store) if store == "prog" or store == "*" then M:Refresh() end end)
+ns.On(M, "STORE_CHANGED", function(_, store) if store == "prog" or store == "attheard" or store == "*" then M:Refresh() end end)
 
 ---------------------------------------------------------------------------
 -- Combined view per member

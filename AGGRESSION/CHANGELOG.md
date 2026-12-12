@@ -9,6 +9,10 @@
 - Officers, raid-lead ranks and each team's own leader/assistants can flip the toggle, edit the rosters and open **Team Settings** (name, leader, assistants, "only invite players on this roster").
 - **Attuned tab:** members who use the **Attune** addon now show up even if you don't have Attune and they don't have AGGRESSION. AGGRESSION asks Attune users for their data the same silent way Attune's own guild survey does, and picks up steps Attune shares when they complete. Cells read **Attuned**, **Not Attuned** or **Unknown** (no data yet). Partial or missing data is never shown as Not Attuned.
 - When the game drops part of a long sync message, the rest of that message is no longer sent (the receiver could only throw it away). The debug line for it now says what happened.
+- Attune data that one AGGRESSION user hears is shared with the rest of the guild's AGGRESSION users, so members stay known after they log off. Only one AGGRESSION user (the first by name who is online) asks Attune users automatically, every 30 minutes, because every ask makes each Attune user send back all their steps. **Refresh** on the Attuned tab still asks right away.
+- Raid Teams: a team party becomes a raid as soon as the first player joins; a team can't be named "123".
+- Code clean-up: removed unused 2.0 leftovers (old data tables, helper functions, activity sampling and the activity feed) and their saved data. Your settings, ticks, professions and window position are kept.
+- Attunement rescans no longer re-send unchanged data to the guild.
 - **Crafting Market removed** completely (tab, requests, notices, saved requests and the "Request a Craft" buttons on Professions).
 
 ## 2.4.2

@@ -8,7 +8,7 @@ local U = ns.U
 local DB = {}
 ns.DB = DB
 
-DB.SCHEMA = 4
+DB.SCHEMA = 5
 
 DB.globalDefaults = {
     settings = {
@@ -22,37 +22,20 @@ DB.globalDefaults = {
         notify = {             -- notification preferences by category
             summon = { toast = true, sound = "RAID_WARNING", chat = true },
             announce = { toast = true, sound = "IG_QUEST_LIST_COMPLETE", chat = true },
-            event = { toast = true, sound = "READY_CHECK", chat = true },
-            lfg = { toast = true, sound = "IG_MAINMENU_OPEN", chat = false },
-            assign = { toast = true, sound = "RAID_WARNING", chat = true },
-            supply = { toast = true, sound = "AUCTION_WINDOW_OPEN", chat = true },
-            reminder = { toast = true, sound = "READY_CHECK", chat = true },
-            officer = { toast = true, sound = "IG_QUEST_LIST_COMPLETE", chat = true },
         },
-        frame = { w = 1040, h = 660 },
-        dashboard = {},        -- widget key -> enabled
-        dashboardOrder = {},
+        frame = {},            -- window position
     },
     guilds = {},
     seenWelcome = false,
     errors = {},
     itemNames = {},            -- cached item names for offline display
-    customInstances = {},
     peersSeen = {},            -- name -> version (for version reporting)
 }
 
 DB.charDefaults = {
     created = 0,
     modules = {},
-    playtime = { total = 0, days = {} },
-    deaths = {},
-    reminders = {},
-    checklist = {},
-    shopping = {},
-    equipSets = {},
     profHistory = {},
-    readiness = { preset = "GENERIC", role = nil, custom = {} },
-    position = nil,
 }
 
 function DB:Init()
@@ -103,16 +86,21 @@ function DB:Migrate(db)
             if c.modules then c.modules.market = nil end
         end
     end
+    if db.schema < 5 then
+        -- Settings and per-character data from 2.0 features that no longer exist.
+        local st = db.global.settings
+        st.dashboard, st.dashboardOrder = nil, nil
+        if st.notify then for _, k in ipairs({ "event", "lfg", "assign", "supply", "reminder", "officer" }) do st.notify[k] = nil end end
+        if st.frame then st.frame.w, st.frame.h = nil, nil end
+        db.global.customInstances = nil
+        for _, c in pairs(db.chars or {}) do
+            for _, k in ipairs({ "playtime", "deaths", "reminders", "checklist", "shopping", "equipSets", "readiness", "position" }) do c[k] = nil end
+        end
+        for _, g in pairs(db.guilds) do
+            -- Unused activity samples from 2.0.
+            if g.meta then g.meta.activity, g.meta.daily = nil, nil end
+        end
+    end
     db.schema = DB.SCHEMA
 end
 
--- Wipes everything for this guild (keeps per-character data).
-function DB:ResetGuildData(gkey)
-    local db = _G[ns.SV]
-    if db.guilds[gkey] then db.guilds[gkey] = { stores = {}, meta = {} } end
-end
-
-function DB:ResetAll()
-    _G[ns.SV] = nil
-    ReloadUI()
-end

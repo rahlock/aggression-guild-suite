@@ -1,5 +1,5 @@
 -- AGGRESSION :: Core/Guild.lua
--- Guild roster cache, group roster cache, activity sampling and the permission model.
+-- Guild roster cache, group roster cache and the permission model.
 local _, ns = ...
 local U = ns.U
 local Guild = {}
@@ -22,7 +22,6 @@ function Guild:Init()
     self:OnGuildChanged()
     self:Request()
     ns.Ticker(60, function() Guild:Request() end)
-    ns.Ticker(900, function() Guild:SampleActivity() end)
     self:ScanGroup()
 end
 
@@ -131,45 +130,9 @@ function Guild:IsOnline(name)
     return nil
 end
 
-function Guild:OnlineMembers()
-    local out = {}
-    for _, m in pairs(self.members) do if m.online then out[#out + 1] = m end end
-    table.sort(out, function(a, b) return a.name < b.name end)
-    return out
-end
-
 function Guild:Name()
     local meta = ns.Sync:Meta()
     return (meta and meta.guildName) or (IsInGuild() and ns.Clean(GetGuildInfo("player"))) or "No Guild"
-end
-
-function Guild:RankNames()
-    local out = {}
-    local n = GuildControlGetNumRanks and GuildControlGetNumRanks() or 0
-    for i = 1, n do out[i - 1] = ns.Clean(GuildControlGetRankName(i), "Rank " .. (i - 1)) end
-    if n == 0 then for i = 0, 9 do out[i] = "Rank " .. i end end
-    return out, n
-end
-
----------------------------------------------------------------------------
--- Activity sampling (guild activity reports for officers)
----------------------------------------------------------------------------
-function Guild:SampleActivity()
-    if not IsInGuild() or not ns.Sync:Meta() then return end
-    local meta = ns.Sync:Meta()
-    meta.activity = meta.activity or {}
-    local t = date("*t")
-    local slot = ((t.wday - 1) * 24) + t.hour
-    local a = meta.activity[slot] or { 0, 0 }
-    a[1] = a[1] + self.numOnline
-    a[2] = a[2] + 1
-    meta.activity[slot] = a
-    meta.daily = meta.daily or {}
-    local day = date("%Y-%m-%d")
-    local dd = meta.daily[day] or { peak = 0, sum = 0, n = 0 }
-    dd.peak = math.max(dd.peak, self.numOnline)
-    dd.sum, dd.n = dd.sum + self.numOnline, dd.n + 1
-    meta.daily[day] = dd
 end
 
 ---------------------------------------------------------------------------
@@ -229,16 +192,6 @@ function Guild:GroupPeers()
     return out
 end
 
-function Guild:GroupMembers()
-    local out = {}
-    for _, g in pairs(self.group) do out[#out + 1] = g end
-    table.sort(out, function(a, b)
-        if a.subgroup ~= b.subgroup then return a.subgroup < b.subgroup end
-        return a.name < b.name
-    end)
-    return out
-end
-
 function Guild:IsGroupLeadOrAssist(name)
     local g = self.group[ns.FullName(name) or ""]
     return g and (g.leader or g.assist) or false
@@ -271,18 +224,6 @@ function Perm:IsRaidLead(name)
     local r = Guild:RankIndex(name)
     if r and r <= (self:Config().raidLeadRank or 2) then return true end
     return Guild:IsGroupLeadOrAssist(name)
-end
-
-function Perm:IsQuartermaster(name)
-    name = ns.FullName(name or ns.Me())
-    if self:IsOfficer(name) then return true end
-    local qms = self:Config().quartermasters or {}
-    for _, q in ipairs(qms) do if ns.FullName(q) == name then return true end end
-    return false
-end
-
-function Perm:IsGM(name)
-    return Guild:RankIndex(name or ns.Me()) == 0
 end
 
 -- Guild-wide configuration (permissions, quartermasters, etc). Officer-only writes.
@@ -318,21 +259,6 @@ function Presence:Publish(fields)
 end
 
 function Presence:Get(name) return ns.Sync:Get("presence", ns.FullName(name) or "") end
-
-function Presence:IsAvailable(name, key)
-    local p = self:Get(name)
-    return p and p.avail and p.avail[key] and ns.Guild:IsOnline(name) ~= false
-end
-
--- Names of online players with an availability flag set.
-function Presence:Who(key)
-    local out = {}
-    for _, p in ipairs(ns.Sync:All("presence")) do
-        if p.avail and p.avail[key] and ns.Guild:IsOnline(p.id) ~= false then out[#out + 1] = p.id end
-    end
-    table.sort(out)
-    return out
-end
 
 function Presence:SetAvailable(key, value)
     local mine = self:Mine()

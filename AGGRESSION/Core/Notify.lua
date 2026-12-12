@@ -1,6 +1,6 @@
 -- AGGRESSION :: Core/Notify.lua
 -- Notifications (toast + sound + chat line) honouring per-category preferences,
--- activity feed, safe chat sending and item tooltip providers.
+-- invites/whispers and item tooltip providers.
 local _, ns = ...
 local U = ns.U
 
@@ -28,51 +28,6 @@ function ns.Notify(category, title, text, opts)
     end
     if prefs.chat then ns.Print("|cffffffff" .. title .. "|r" .. (text and text ~= "" and (" - " .. text) or "")) end
     if prefs.sound and st.notifySounds ~= false then ns.PlaySoundKey(prefs.sound) end
-    ns.Emit("ACTIVITY", { t = U.Now(), cat = category, title = title, text = text })
-end
-
----------------------------------------------------------------------------
--- Activity feed (dashboard "current guild activities")
----------------------------------------------------------------------------
-ns.activity = {}
-ns.On(ns, "ACTIVITY", function(_, entry)
-    table.insert(ns.activity, 1, entry)
-    while #ns.activity > 40 do table.remove(ns.activity) end
-end)
-function ns.LogActivity(cat, title, text)
-    ns.Emit("ACTIVITY", { t = U.Now(), cat = cat, title = title, text = text })
-end
-
----------------------------------------------------------------------------
--- Chat sending (respects messaging lockdown; never errors)
----------------------------------------------------------------------------
-function ns.SendChat(msg, chatType, target)
-    if not msg or msg == "" then return false end
-    if ns.Comm:InLockdown() then
-        ns.Print("Chat is restricted right now (encounter in progress). Message not sent.")
-        return false
-    end
-    if chatType == "GUILD" and not IsInGuild() then return false end
-    if (chatType == "RAID" and not IsInRaid()) or (chatType == "PARTY" and not IsInGroup()) then return false end
-    if chatType == "GROUP" then
-        chatType = IsInRaid() and "RAID" or (IsInGroup() and "PARTY" or nil)
-        if not chatType then return false end
-    end
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    -- Chat messages are limited to 255 characters; split on spaces when longer.
-    local parts = {}
-    while #msg > 250 do
-        local cut = msg:sub(1, 250):match("^.*() ") or 250
-        parts[#parts + 1] = msg:sub(1, cut)
-        msg = msg:sub(cut + 1)
-    end
-    parts[#parts + 1] = msg
-    if chatType == "WHISPER" then target = ns.WhisperName(target) end
-    for _, p in ipairs(parts) do
-        local ok = pcall(send, p, chatType, nil, target)
-        if not ok then return false end
-    end
-    return true
 end
 
 ---------------------------------------------------------------------------

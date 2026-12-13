@@ -33,6 +33,7 @@ C_UnitAuras.GetAuraDataByIndex = function(unit, i)
   if type(n) == "table" then return { name = n[1], spellId = n[2] } end
   if n then return { name = n, spellId = 0 } end
 end
+function IsInInstance() return true, "raid" end
 __confirmed = nil
 function ConfirmReadyCheck(v) __confirmed = v end
 function GetReadyCheckStatus(u) return "waiting" end
@@ -288,6 +289,11 @@ a.run(W + ":Hide() AGGRESSION_API.db.global.settings.raidCheckAuto = false")
 a.fire("READY_CHECK", "Bravo-Smith", 30)
 check(not a.eval(W + ":IsShown()"), "stays closed when turned off")
 a.run("AGGRESSION_API.db.global.settings.raidCheckAuto = true")
+a.run(W + ":Hide() IsInInstance = function() return false, 'none' end")
+a.fire("READY_CHECK", "Alpha-Smith", 30)
+check(not a.eval(W + ":IsShown()"), "outside a dungeon or raid the Ready Check window doesn't pop up")
+a.fire("READY_CHECK_FINISHED")
+a.run("IsInInstance = function() return true, 'raid' end")
 
 print("== Ready Check tab, solo")
 b.run("AGGRESSION_API.UI:Open() AGGRESSION_API.UI:ShowPage('raidcheck')")

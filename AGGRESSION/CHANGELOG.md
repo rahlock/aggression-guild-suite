@@ -3,6 +3,7 @@
 ## 2.6.3
 - Summons: a request made by typing 123 in chat no longer shows "wants a summon to nil" in the pop-up; it says "typed 123 for a summon".
 - Ready Check: elixirs, flasks, Jujus, Blasted Lands buffs and other consumables someone has on are now recognised even when that item isn't in your game's item cache (e.g. a warlock checking a warrior's Elixir of Greater Strength). They're matched by the buff's spell id from Wowhead WoW Forever, so they show as on instead of "in bags" or missing.
+- Ready Check: the Ready Check window only pops up by itself inside a dungeon or raid. Elsewhere the ready check works as normal and the window is still on the Ready Check tab.
 - Summons: the "Summon request" pop-up is highlighted (purple border, stripe and a soft pulsing glow) so it stands out from other notices.
 
 ## 2.6.2

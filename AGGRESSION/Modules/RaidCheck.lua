@@ -1214,6 +1214,15 @@ function M:CompositionText(comp, s)
     return table.concat(parts, "     ")
 end
 
+-- Inside a dungeon or raid instance (the pop-up only opens there; out in the world a
+-- ready check doesn't need the whole buff window).
+function M.InInstance()
+    if not IsInInstance then return true end
+    local inside, kind = IsInInstance()
+    inside, kind = ns.Clean(inside, false), ns.Clean(kind)
+    return inside and (kind == "party" or kind == "raid") or false
+end
+
 -- My answer to the ready check.
 function M:Answer(ready)
     if type(ConfirmReadyCheck) == "function" then pcall(ConfirmReadyCheck, ready and 1 or nil) end
@@ -1301,7 +1310,7 @@ function M:OnReadyCheck(initiator, timeLeft)
     self:Publish()
     -- Pops up right away, unless the Ready Check tab is already open.
     local tabOpen = self.page and self.page.view and self.page.view:IsVisible()
-    if self:Settings().raidCheckAuto and not tabOpen then self:Open() else self:Refresh() end
+    if self:Settings().raidCheckAuto and not tabOpen and M.InInstance() then self:Open() else self:Refresh() end
 end
 
 function M:OnEnable()

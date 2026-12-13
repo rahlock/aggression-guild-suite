@@ -151,6 +151,29 @@ def main():
     lines.append("")
     lines.append("-- Off-hand items that count as the weapon enhancement when held (spellstones, firestones).")
     lines.append("ns.PrepHeldStones = { " + ", ".join("[%s] = true" % h for h in held) + " }")
+    # The buff each item gives (its Use: spell on Wowhead WoW Forever), so an active buff is
+    # recognised by spell id even when the item isn't in this client's item cache.
+    # Food is left out: its Use: spell is the eating aura, not the Well Fed buff.
+    spells = json.load(open(os.path.join(HERE, "prep_spells.json")))
+    foodIds = set()
+    for key, name, col, kind, names in GROUPS:
+        if key == "food":
+            for n in names:
+                for iid, _ in ids.get(n, []):
+                    foodIds.add(iid)
+    lines.append("")
+    lines.append("-- Buff spell each consumable applies (Wowhead WoW Forever): ns.PrepSpells[spellID] = { itemID, name }")
+    lines.append("ns.PrepSpells = {")
+    seen = set()
+    for iid in sorted(spells, key=int):
+        if int(iid) in foodIds:
+            continue
+        for sid, sname in spells[iid]:
+            if sid in seen:
+                continue
+            seen.add(sid)
+            lines.append("    [%d] = { %s, %s }," % (sid, iid, lua_str(sname)))
+    lines.append("}")
     open(OUT, "w").write("\n".join(lines) + "\n")
     print("wrote", OUT, "groups:", len(GROUPS), "not found (skipped):", missing)
 

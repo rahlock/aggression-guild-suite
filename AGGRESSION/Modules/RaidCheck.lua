@@ -120,6 +120,13 @@ function M:GroupBuffNames()
             end
         end
     end
+    -- The buff names Wowhead lists for each item, so a buff is recognised even when the
+    -- item isn't in this client's item cache (GetItemSpell gives nothing until it is).
+    for _, sp in pairs(ns.PrepSpells or {}) do
+        local pi = ns.PrepItems[sp[1]]
+        local set = pi and out[pi.g]
+        if set and sp[2] and not eating[sp[2]] and set[sp[2]] == nil then set[sp[2]] = sp[1] end
+    end
     -- Food: any "Well Fed" style buff counts, whatever food gave it.
     out.food = out.food or {}
     out.food["Well Fed"] = out.food["Well Fed"] or true
@@ -372,7 +379,7 @@ local function ScanAuras(unit)
         local ok, aura = pcall(getter, unit, i, "HELPFUL")
         if not ok or not aura then break end
         local id, name, icon = ns.Clean(aura.spellId), ns.Clean(aura.name), ns.Clean(aura.icon)
-        if id then ids[id] = true end
+        if id then ids[id] = true icons[id] = icon end
         if name then names[name] = true icons[name] = icon end
     end
     return ids, names, icons, true
@@ -402,6 +409,14 @@ function M:RowFor(m, comp)
                 row.active[key] = { name = n, icon = icons[n], item = type(id) == "number" and id or nil }
                 break
             end
+        end
+    end
+    -- ...and by spell id, which doesn't depend on names or the item cache at all.
+    for id in pairs(ids) do
+        local sp = ns.PrepSpells and ns.PrepSpells[id]
+        local pi = sp and ns.PrepItems[sp[1]]
+        if pi and not row.active[pi.g] then
+            row.active[pi.g] = { name = sp[2], icon = icons[id], item = sp[1] }
         end
     end
     for id in pairs(ids) do

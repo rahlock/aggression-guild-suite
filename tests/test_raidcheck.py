@@ -30,6 +30,7 @@ __auras = {}
 C_UnitAuras.GetAuraDataByIndex = function(unit, i)
   local list = __auras[unit] or {}
   local n = list[i]
+  if type(n) == "table" then return { name = n[1], spellId = n[2] } end
   if n then return { name = n, spellId = 0 } end
 end
 __confirmed = nil
@@ -109,6 +110,15 @@ strn = agi.replace("el_agility", "el_strength")
 a.run("__auras.raid2 = { 'Prayer of Fortitude', 'Flask of the Titans', 'Greater Agility', 'Elixir of the Grizzly' }")
 a.fire("READY_CHECK", "Alpha-Smith", 30)
 check(a.eval(strn + ".state") == "active", "Elixir of the Grizzly counts for the strength requirement (Juju Power on the list)")
+print("== buffs from items this client has never seen (not in the item cache)")
+a.run("__auras.raid2 = { 'Prayer of Fortitude', 'Flask of the Titans', { 'Greater Strength', 11405 }, { 'Something Renamed', 16329 } }")
+a.run("__itemSpells[9206] = nil __itemSpells[12460] = nil")
+a.fire("READY_CHECK", "Alpha-Smith", 30)
+check(a.eval(strn + ".state") == "active", "Greater Strength is seen as on by its spell id, without the item cached (%s)" % a.eval(strn + ".state"))
+check(a.eval(row("Bravo Smith") + ".active.el_attackpower ~= nil"), "Juju Might is seen as on by spell id even if the buff's name differs")
+a.run("__auras.raid2 = { 'Prayer of Fortitude', 'Greater Strength' }")
+a.fire("READY_CHECK", "Alpha-Smith", 30)
+check(a.eval(strn + ".state") == "active", "and by the buff name Wowhead gives, when the id can't be read")
 # back to the original setup
 b.run("C_Item.GetItemCount = function(id) if id == 13452 then return 6 end if id == 20452 then return 10 end return 0 end")
 b.run(RC + ":Publish()"); net.pump(20)

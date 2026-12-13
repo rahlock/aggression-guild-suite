@@ -197,6 +197,22 @@ function UI:Toast(spec)
     local text = UI:Text(f, spec.text or "", "smallHighlight")
     text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
     text:SetPoint("RIGHT", -10, 0)
+    -- spec.highlight = { r, g, b }: a coloured border, a stripe on the left and a soft
+    -- pulsing glow, so important notices (summon requests) stand out.
+    local hl = spec.highlight
+    if hl then
+        f:SetBackdropBorderColor(hl[1], hl[2], hl[3], 1)
+        f.glow = f:CreateTexture(nil, "BORDER")
+        f.glow:SetPoint("TOPLEFT", 3, -3)
+        f.glow:SetPoint("BOTTOMRIGHT", -3, 3)
+        f.glow:SetColorTexture(hl[1], hl[2], hl[3], 1)
+        f.glow:SetAlpha(0.25)
+        f.stripe = f:CreateTexture(nil, "ARTWORK")
+        f.stripe:SetPoint("TOPLEFT", 3, -3)
+        f.stripe:SetPoint("BOTTOMLEFT", 3, 3)
+        f.stripe:SetWidth(3)
+        f.stripe:SetColorTexture(hl[1], hl[2], hl[3], 1)
+    end
     f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local function remove()
         f:Hide()
@@ -208,7 +224,12 @@ function UI:Toast(spec)
         if btn == "LeftButton" and spec.onClick then ns.Try("toast", spec.onClick) end
     end)
     f.born = GetTime()
+    f.shown = f.born
     f:SetScript("OnUpdate", function(self)
+        if self.glow then
+            -- gentle pulse while it's on screen
+            self.glow:SetAlpha(0.12 + 0.13 * (0.5 + 0.5 * math.sin((GetTime() - self.shown) * 4)))
+        end
         if self:IsMouseOver() then self.born = GetTime() return end
         if GetTime() - self.born > (spec.duration or 8) then remove() end
     end)

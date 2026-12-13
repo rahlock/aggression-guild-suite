@@ -24,7 +24,7 @@ function ns.Notify(category, title, text, opts)
     local prefs = ns.db.global.settings.notify[category] or { toast = true, chat = true, sound = "none" }
     local st = ns.db.global.settings
     if prefs.toast and st.notifyToasts ~= false and ns.UI and ns.UI.Toast then
-        ns.UI:Toast({ title = title, text = text, icon = opts.icon, color = opts.color, onClick = opts.onClick })
+        ns.UI:Toast({ title = title, text = text, icon = opts.icon, color = opts.color, onClick = opts.onClick, highlight = opts.highlight })
     end
     if prefs.chat then ns.Print("|cffffffff" .. title .. "|r" .. (text and text ~= "" and (" - " .. text) or "")) end
     if prefs.sound and st.notifySounds ~= false then ns.PlaySoundKey(prefs.sound) end

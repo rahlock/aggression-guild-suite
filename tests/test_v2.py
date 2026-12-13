@@ -196,6 +196,14 @@ a.run("__chatlog = {}")
 a.run("""AGGRESSION_API.Emit("STORE_CHANGED", "summon", { id = "chatx", chat = true, ow = "Marco Rogue", status = "open", t = 1 }, nil, "Bravo Smith")""")
 log = " ".join(str(l) for l in a.chat())
 check("nil" not in log and "Marco Rogue typed 123 for a summon" in log, "a synced 123 request says 'typed 123', not 'to nil' (%s)" % log[-80:])
+a.run("""__specs = {} local orig = AGGRESSION_API.UI.Toast
+AGGRESSION_API.UI.Toast = function(self, spec) __specs[#__specs + 1] = spec __lastToast = orig(self, spec) return __lastToast end""")
+a.run("""AGGRESSION_API.Emit("STORE_CHANGED", "summon", { id = "chaty", ow = "Echo Smith", dest = "Molten Core", status = "open", t = 1 }, nil, "Echo Smith")""")
+check(a.eval("__specs[#__specs].highlight ~= nil") and a.eval("__lastToast.glow ~= nil and __lastToast.stripe ~= nil"), "summon pop-up is highlighted")
+a1 = a.eval("__lastToast.glow:GetAlpha()"); a.advance(0.4); a.run("__lastToast:GetScript('OnUpdate')(__lastToast, 0.4)")
+check(a.eval("__lastToast.glow:GetAlpha()") != a1, "and its glow pulses")
+a.run("AGGRESSION_API.UI:Toast({ title = 'x', text = 'y' }) __plain = __specs[#__specs]")
+check(a.eval("__lastToast.glow") is None, "other pop-ups stay plain")
 for txt in ("1234", "agg", "agg is the best", "who needs 123", "aggro"):
     check(not a.eval("AGGRESSION_API.modules.summons.IsChatRequest(%r)" % txt), "'%s' is not a request" % txt)
 for x in (a, b):

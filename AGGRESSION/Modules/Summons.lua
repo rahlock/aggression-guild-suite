@@ -24,6 +24,9 @@ local STATUS_COLOR = {
 }
 M.STATUS_TEXT = STATUS_TEXT
 
+-- Summon request pop-ups glow in warlock purple.
+M.HIGHLIGHT = { 0.64, 0.42, 1.0 }
+
 Sync:DefineStore("summon", {
     scope = "guild", alsoGroup = true, maxAge = 7 * 86400,
     authority = function(sender, new, old)
@@ -230,7 +233,7 @@ function M:FromChat(sender)
     if not Sync:Put("summon", rec, true) then return end
     if M:IsWarlock() and not ns.IsMe(name) and UnitLevel("player") >= 20 then
         ns.Notify("summon", "Summon request", ns.Short(name) .. " typed 123 for a summon",
-            { icon = "Interface\\Icons\\Spell_Shadow_Twilight", onClick = function() UI:Open("summons") end })
+            { icon = "Interface\\Icons\\Spell_Shadow_Twilight", highlight = M.HIGHLIGHT, onClick = function() UI:Open("summons") end })
     end
 end
 
@@ -300,7 +303,7 @@ ns.On(M, "STORE_CHANGED", function(_, store, rec, old, sender)
             or rec.chat and (ns.Short(rec.ow) .. " typed 123 for a summon")
             or (ns.Short(rec.ow) .. " wants a summon")
         ns.Notify("summon", "Summon request", text,
-            { icon = "Interface\\Icons\\Spell_Shadow_Twilight", onClick = function() UI:Open("summons") end })
+            { icon = "Interface\\Icons\\Spell_Shadow_Twilight", highlight = M.HIGHLIGHT, onClick = function() UI:Open("summons") end })
     end
     if rec.ow == ns.Me() and old and old.status ~= rec.status then
         if rec.status == "claimed" then

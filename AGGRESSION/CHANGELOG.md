@@ -2,6 +2,7 @@
 
 ## 2.6.3
 - Summons: a request made by typing 123 in chat no longer shows "wants a summon to nil" in the pop-up; it says "typed 123 for a summon".
+- Summons: the "Summon request" pop-up is highlighted (purple border, stripe and a soft pulsing glow) so it stands out from other notices.
 
 ## 2.6.2
 - No more "No player named ... is currently playing" spam: AGGRESSION no longer keeps sending sync whispers to someone who just logged off, skips players the guild list shows offline, and hides that line when it was caused by its own background whisper (your own whispers still show it).

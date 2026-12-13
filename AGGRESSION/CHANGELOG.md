@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.2
+- No more "No player named ... is currently playing" spam: AGGRESSION no longer keeps sending sync whispers to someone who just logged off, skips players the guild list shows offline, and hides that line when it was caused by its own background whisper (your own whispers still show it).
+- Raid Teams only arranges raid groups in a 10-man raid. In a 20- or 40-man raid nobody is moved.
+
 ## 2.6.1
 - Countdown logo fades out smoothly over the last 4 seconds and is gone at 0, instead of staying until the pull.
 - Ready Check: **Countdown 15** now starts your boss-mod pull timer when you use one: BigWigs (`/pull 15`) or DBM (`/dbm pull 15`), so everyone gets the pull bar and sounds. Without either it is WoW's own countdown, as before.

@@ -113,6 +113,29 @@ check(sent == [], "ordinary guild chat sends no team messages")
 a.run("AGGRESSION_API.modules.attunements:Scan()"); a.drain_outbox()
 a.run("AGGRESSION_API.modules.attunements:Scan()"); a.advance(2)
 check(not [x for x in a.drain_outbox() if x["prefix"].startswith("AGG")], "rescanning unchanged attunements sends nothing")
+print("== whispers to players who went offline")
+x = Client("Alpha", "WARLOCK", 0, R, pre=PRE + "__filters = {} function ChatFrame_AddMessageEventFilter(ev, f) __filters[ev] = f end")
+C = "AGGRESSION_API.Comm"
+x.drain_outbox()
+x.run(C + ":Send('PUTS', { s = 'prof', rs = { string.rep('x', 900) } }, 'WHISPER', 'Bravo Smith', true)")
+x.advance(0.3)
+first = [m_ for m_ in x.drain_outbox() if m_["dist"] == "WHISPER"]
+check(len(first) >= 1, "whisper starts going out (%d parts)" % len(first))
+hide = x.eval("__filters.CHAT_MSG_SYSTEM(nil, 'CHAT_MSG_SYSTEM', \"No player named 'Bravo-Smith' is currently playing.\")")
+check(hide is True, "the game's 'no player named' line is hidden for our addon whisper")
+x.advance(10)
+check(not [m_ for m_ in x.drain_outbox() if m_["dist"] == "WHISPER"], "the rest of that message is dropped, not sent again and again")
+x.run(C + ":Send('HI', { v = 1 }, 'WHISPER', 'Bravo Smith')"); x.advance(2)
+check(not [m_ for m_ in x.drain_outbox() if m_["dist"] == "WHISPER"], "no more whispers to them for a while")
+check(x.eval("__filters.CHAT_MSG_SYSTEM(nil, 'CHAT_MSG_SYSTEM', \"No player named 'Zed-Smith' is currently playing.\")") is not True,
+      "the line still shows for names we didn't whisper (your own whispers)")
+x.run("__roster[2].online = false"); x.fire("GUILD_ROSTER_UPDATE"); x.advance(2); x.drain_outbox()
+x.run(C + ":Send('HI', { v = 1 }, 'WHISPER', 'Bravo Smith')"); x.advance(2)
+check(not [m_ for m_ in x.drain_outbox() if m_["dist"] == "WHISPER"], "players the guild list shows offline aren't whispered")
+x.run(C + ":Send('HI', { v = 1 }, 'WHISPER', 'Marco Smith')"); x.advance(2)
+check([m_ for m_ in x.drain_outbox() if m_["dist"] == "WHISPER"], "online players still are")
+check(not errs(x), "no errors %s" % errs(x)[:2])
+
 for x in (a, m, r, r2):
     check(not errs(x), "%s: no errors %s" % (x.name, errs(x)[:2]))
 

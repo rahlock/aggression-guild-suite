@@ -297,6 +297,14 @@ settle(m)
 check("Echo=1" in subs(m), "nothing is moved in combat")
 m.run("__combat = false"); m.fire("PLAYER_REGEN_ENABLED"); settle(m)
 check("Echo=2" in subs(m), "moved after combat")
+m.run("""__group = { raid1 = { name = 'Marco', last = 'Smith', subgroup = 1 }, raid2 = { name = 'Echo', last = 'Smith', subgroup = 1 },
+            raid3 = { name = 'Golf', last = 'Smith', subgroup = 3 } }
+for i = 4, 20 do __group['raid' .. i] = { name = 'Big' .. i, last = 'Smith', subgroup = 2 + (i % 3) } end""")
+settle(m)
+check(subs(m).startswith("Marco=1,Echo=1,Golf=3"), "a 20-man raid is never rearranged (%s)" % subs(m)[:40])
+for i in range(21, 41): m.run("__group['raid%d'] = { name = 'Huge%d', last = 'Smith', subgroup = 5 }" % (i, i))
+settle(m)
+check(subs(m).startswith("Marco=1,Echo=1,Golf=3"), "nor a 40-man raid")
 m.run("__inGroup = false __player.raid = false __group = {}"); m.fire("GROUP_ROSTER_UPDATE"); m.advance(2)
 check(m.eval(TM + ".activeTeam") is None, "leaving the group forgets the team")
 

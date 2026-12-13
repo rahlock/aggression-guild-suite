@@ -45,6 +45,63 @@ local function Bucket(prefix)
     return b
 end
 
+---------------------------------------------------------------------------
+-- Offline whisper targets. Whispering an addon message to someone who just logged off
+-- makes the game print "No player named ... is currently playing" once per message part.
+-- We skip players the guild roster shows offline, and when the game says someone isn't
+-- online we drop what is still queued for them and hide that line (only for names we
+-- addon-whispered in the last few seconds, so your own whispers still show it).
+---------------------------------------------------------------------------
+Comm.whispered = {}      -- lower-case short name -> time of our last addon whisper
+Comm.gone = {}           -- lower-case short name -> time the game said they're offline
+Comm.GONE_FOR = 60
+
+local function Key(name)
+    return (tostring(name or ""):gsub("[%s%-]+", "-"):lower())
+end
+Comm.Key = Key
+
+function Comm:Offline(target)
+    local gone = self.gone[Key(target)]
+    local p = self.peers[ns.FullName(target) or ""]
+    local seen = p and p.seen
+    -- Heard from them since the game said they were gone: they're back.
+    if gone and not (seen and seen > gone) and U.Now() - gone < self.GONE_FOR then return true end
+    -- The roster can lag behind someone logging in: anyone we heard from lately is online.
+    if seen and U.Now() - seen < 120 then return false end
+    if ns.Guild and ns.Guild.IsOnline and ns.Guild:IsOnline(target) == false then return true end
+    return false
+end
+
+function Comm:PurgeTarget(target)
+    local k = Key(target)
+    for _, q in pairs(queues) do
+        for i = #q, 1, -1 do
+            if q[i].dist == "WHISPER" and Key(q[i].target) == k then
+                table.remove(q, i)
+                self.stats.dropped = self.stats.dropped + 1
+            end
+        end
+    end
+end
+
+local function NotFoundPattern()
+    local fmt = ERR_CHAT_PLAYER_NOT_FOUND_S or "No player named '%s' is currently playing."
+    return "^" .. fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)") .. "$"
+end
+
+-- true when this system line is the game telling us an addon whisper had nobody to go to.
+function Comm:OnNotFound(text)
+    if type(text) ~= "string" or ns.IsSecret(text) then return false end
+    local who = text:match(NotFoundPattern())
+    if not who then return false end
+    local k = Key(who)
+    self.gone[k] = U.Now()
+    self:PurgeTarget(who)
+    local sent = self.whispered[k]
+    return sent ~= nil and U.Now() - sent < 10
+end
+
 function Comm:Init()
     if self.ready then return end
     self.ready = true
@@ -56,6 +113,12 @@ function Comm:Init()
         if Comm.ALL[prefix] then Comm:OnReceive(prefix, text, dist, sender) end
     end)
     self.ticker = ns.Ticker(0.25, function() Comm:Pump() end)
+    if ChatFrame_AddMessageEventFilter then
+        ChatFrame_AddMessageEventFilter("CHAT_MSG_SYSTEM", function(_, _, text)
+            local ok, hide = pcall(Comm.OnNotFound, Comm, text)
+            if ok and hide then return true end
+        end)
+    end
     ns.Ticker(300, function() Comm:PrunePeers() end)
 end
 
@@ -167,8 +230,15 @@ function Comm:Pump()
         local b = Bucket(prefix)
         while #q > 0 and b.tokens >= 1 do
             local m = q[1]
-            if not self:CanUse(m.dist) then
+            if not self:CanUse(m.dist) or (m.dist == "WHISPER" and self:Offline(m.target)) then
+                -- Nobody to send it to: drop it (whole message) without bothering the game,
+                -- which would print "No player named ... is currently playing" for each part.
                 table.remove(q, 1)
+                self.stats.dropped = self.stats.dropped + 1
+                while m.group and q[1] and q[1].group == m.group do
+                    table.remove(q, 1)
+                    self.stats.dropped = self.stats.dropped + 1
+                end
             else
                 local r = RawSend(prefix, m.text, m.dist, m.target)
                 if r == "retry" then
@@ -182,6 +252,7 @@ function Comm:Pump()
                 end
                 table.remove(q, 1)
                 b.tokens = b.tokens - 1
+                if r == "ok" and m.dist == "WHISPER" then self.whispered[Key(m.target)] = U.Now() end
                 if r == "ok" then
                     self.stats.sent = self.stats.sent + 1
                     self.stats.bytesOut = self.stats.bytesOut + #m.text

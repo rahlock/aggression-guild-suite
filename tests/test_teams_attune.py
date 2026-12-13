@@ -287,6 +287,11 @@ __group = { raid1 = { name = 'Marco', last = 'Smith', subgroup = 1 }, raid2 = { 
             raid3 = { name = 'Golf', last = 'Smith', subgroup = 2 }, raid4 = { name = 'Stranger', last = 'Smith', subgroup = 2 } }""")
 m.run("%s.activeTeam = 't1'" % TM)
 settle(m)
+check(subs(m) == "Marco=1,Echo=1,Golf=2,Stranger=2", "a raid leader without officer rank moves nobody (%s)" % subs(m))
+check(not m.errors(), "and gets no errors")
+# Marco is promoted to officer.
+m.ns.Perm.IsOfficer = lambda *a: True
+settle(m)
 check(subs(m) == "Marco=1,Echo=2,Golf=1,Stranger=2", "Echo (Group 2) and Golf (Group 1) are moved to their groups (%s)" % subs(m))
 m.run("""__group = { raid1 = { name = 'Marco', last = 'Smith', subgroup = 1 }, raid2 = { name = 'Echo', last = 'Smith', subgroup = 1 } }
 for i = 3, 7 do __group['raid' .. i] = { name = 'Extra' .. i, last = 'Smith', subgroup = 2 } end""")

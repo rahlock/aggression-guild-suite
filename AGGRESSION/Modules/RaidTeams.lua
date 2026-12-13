@@ -345,6 +345,8 @@ function M:ArrangeRaid()
     if not IsInRaid() or InCombatLockdown() then return false end
     -- Only a 10-man raid is a team raid: never shuffle a 20- or 40-man raid.
     if (GetNumGroupMembers() or 0) > M.SIZE then return false end
+    -- Only officers / GM move people, and only when they can actually do it.
+    if not self:CanManage(nil, ns.Me()) then return false end
     if not (ns.Clean(UnitIsGroupLeader("player"), false) or ns.Clean(UnitIsGroupAssistant and UnitIsGroupAssistant("player"), false)) then return false end
     local t = self:RaidTeam()
     if not t then return false end

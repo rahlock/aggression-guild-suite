@@ -2,7 +2,7 @@
 
 ## 2.6.2
 - No more "No player named ... is currently playing" spam: AGGRESSION no longer keeps sending sync whispers to someone who just logged off, skips players the guild list shows offline, and hides that line when it was caused by its own background whisper (your own whispers still show it).
-- Raid Teams only arranges raid groups in a 10-man raid. In a 20- or 40-man raid nobody is moved.
+- Raid Teams only arranges raid groups in a 10-man raid. In a 20- or 40-man raid nobody is moved, and only officers / GM move anyone, so members without officer rank no longer get errors from it.
 
 ## 2.6.1
 - Countdown logo fades out smoothly over the last 4 seconds and is gone at 0, instead of staying until the pull.

@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.6.3
+- Summons: a request made by typing 123 in chat no longer shows "wants a summon to nil" in the pop-up; it says "typed 123 for a summon".
+
 ## 2.6.2
 - No more "No player named ... is currently playing" spam: AGGRESSION no longer keeps sending sync whispers to someone who just logged off, skips players the guild list shows offline, and hides that line when it was caused by its own background whisper (your own whispers still show it).
 - Raid Teams: moving players into raid group 1 / 2 is now an option per team (Team Settings, off by default). When on, it only happens in a 10-man raid. In a 20- or 40-man raid nobody is moved, and only officers / GM move anyone, so members without officer rank no longer get errors from it.

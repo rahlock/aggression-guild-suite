@@ -191,6 +191,11 @@ check(a.eval("AGGRESSION_API.modules.summons:ActiveFor('Krb Shot') ~= nil"), "12
 a.fire("CHAT_MSG_RAID", "123", "Alpha-Smith"); a.advance(1)
 check(a.eval("AGGRESSION_API.modules.summons:ActiveFor('Alpha Smith') ~= nil"), "123 in raid chat works")
 a.run("AGGRESSION_API.Guild.group = {}")
+# A 123 request that reaches a warlock through sync (they didn't see the chat line).
+a.run("__chatlog = {}")
+a.run("""AGGRESSION_API.Emit("STORE_CHANGED", "summon", { id = "chatx", chat = true, ow = "Marco Rogue", status = "open", t = 1 }, nil, "Bravo Smith")""")
+log = " ".join(str(l) for l in a.chat())
+check("nil" not in log and "Marco Rogue typed 123 for a summon" in log, "a synced 123 request says 'typed 123', not 'to nil' (%s)" % log[-80:])
 for txt in ("1234", "agg", "agg is the best", "who needs 123", "aggro"):
     check(not a.eval("AGGRESSION_API.modules.summons.IsChatRequest(%r)" % txt), "'%s' is not a request" % txt)
 for x in (a, b):

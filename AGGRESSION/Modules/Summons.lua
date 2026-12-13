@@ -295,12 +295,16 @@ ns.On(M, "STORE_CHANGED", function(_, store, rec, old, sender)
     M:Refresh()
     if store ~= "summon" or not sender or not rec or rec.del then return end
     if not old and rec.status == "open" and M:IsWarlock() and UnitLevel("player") >= 20 then
-        ns.Notify("summon", "Summon request", ns.Short(rec.ow) .. " wants a summon to " .. tostring(rec.dest),
+        -- Requests made by typing 123 in chat have no destination.
+        local text = (rec.dest and rec.dest ~= "") and (ns.Short(rec.ow) .. " wants a summon to " .. rec.dest)
+            or rec.chat and (ns.Short(rec.ow) .. " typed 123 for a summon")
+            or (ns.Short(rec.ow) .. " wants a summon")
+        ns.Notify("summon", "Summon request", text,
             { icon = "Interface\\Icons\\Spell_Shadow_Twilight", onClick = function() UI:Open("summons") end })
     end
     if rec.ow == ns.Me() and old and old.status ~= rec.status then
         if rec.status == "claimed" then
-            ns.Notify("summon", "Summon accepted", ns.Short(rec.claimer) .. " will summon you" .. (rec.dest and (" to " .. rec.dest) or ""))
+            ns.Notify("summon", "Summon accepted", ns.Short(rec.claimer) .. " will summon you" .. ((rec.dest and rec.dest ~= "") and (" to " .. rec.dest) or ""))
         elseif rec.status == "summoning" then
             ns.Notify("summon", "Summoning now", "Accept the summon from " .. ns.Short(rec.claimer))
         end

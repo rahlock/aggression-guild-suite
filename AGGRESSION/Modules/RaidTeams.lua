@@ -121,6 +121,8 @@ function M:Team(id)
     t.assists = U.Copy((r and r.assists) or {})
     t.on = (r and r.on) and true or false
     t.rosterOnly = (r and r.rosterOnly) and true or false
+    -- Moving joiners into raid group 1 / 2 is off unless an officer turns it on.
+    t.arrange = (r and r.arrange) and true or false
     return t
 end
 
@@ -163,7 +165,8 @@ end })
 
 function M:Save(t)
     local rec = { id = t.id, v = 2, name = t.name, leader = t.leader, assists = t.assists, g1 = t.g1, g2 = t.g2,
-        on = t.on and true or false, rosterOnly = t.rosterOnly and true or false }
+        on = t.on and true or false, rosterOnly = t.rosterOnly and true or false,
+        arrange = t.arrange and true or false }
     return Sync:Put("teams", rec)
 end
 
@@ -349,7 +352,7 @@ function M:ArrangeRaid()
     if not self:CanManage(nil, ns.Me()) then return false end
     if not (ns.Clean(UnitIsGroupLeader("player"), false) or ns.Clean(UnitIsGroupAssistant and UnitIsGroupAssistant("player"), false)) then return false end
     local t = self:RaidTeam()
-    if not t then return false end
+    if not t or not t.arrange then return false end
     local members, count = {}, {}
     for i = 1, GetNumGroupMembers() or 0 do
         local _, _, sub = GetRaidRosterInfo(i)
@@ -778,7 +781,8 @@ function M:RefreshPage(page)
     local l = self.log[t.id]
     page.last:SetText(l and ("Last: " .. l.text .. "  " .. U.FormatAgo(l.t)) or "")
     page.help:SetText("Players type |cffffd100" .. t.name .. "|r in guild chat. If invites are ON, the leader's AGGRESSION invites them; "
-        .. "they don't need the addon. When they join they're moved into raid group 1 or 2 to match this sheet. " .. (can and "Drag members from the list into a group; drag a player back to the list to remove them. Right-click a player to make them leader." or ""))
+        .. "they don't need the addon. "
+        .. (t.arrange and "When they join they're moved into raid group 1 or 2 to match this sheet. " or "Moving players into their raid group is off (Team Settings). ") .. (can and "Drag members from the list into a group; drag a player back to the list to remove them. Right-click a player to make them leader." or ""))
     page.list:SetData(self:ListRows(page))
 end
 
@@ -796,8 +800,9 @@ function M:EditDialog(id)
             { key = "leader", label = "Raid leader (sends the invites)", required = true },
             { key = "assists", label = "Assistants who may also invite (comma separated)" },
             { key = "rosterOnly", label = "Only invite players on this roster", type = "check" },
+            { key = "arrange", label = "Move players into raid group 1 / 2 to match the sheet (10-man raids only)", type = "check" },
         },
-        values = { name = t.name, leader = t.leader, assists = table.concat(t.assists, ", "), rosterOnly = t.rosterOnly },
+        values = { name = t.name, leader = t.leader, assists = table.concat(t.assists, ", "), rosterOnly = t.rosterOnly, arrange = t.arrange },
         onSubmit = function(v)
             local name = U.Trim(v.name or "")
             if #name < 3 or name == "123" then return "Pick a longer team name (players type it in guild chat)." end
@@ -805,6 +810,7 @@ function M:EditDialog(id)
                 if other.id ~= id and Low(other.name) == Low(name) then return "Another team already uses that name." end
             end
             t.name, t.leader, t.assists, t.rosterOnly = name, U.Trim(v.leader or ""), SplitNames(v.assists), v.rosterOnly
+            t.arrange = v.arrange and true or false
             local ok, err = M:Save(t)
             if not ok then return err or "Could not save." end
             M:Refresh()

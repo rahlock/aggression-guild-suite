@@ -292,6 +292,11 @@ check(not m.errors(), "and gets no errors")
 # Marco is promoted to officer.
 m.ns.Perm.IsOfficer = lambda *a: True
 settle(m)
+check(m.eval("%s:Team('t1').arrange" % TM) is False, "moving players is off by default")
+check(subs(m) == "Marco=1,Echo=1,Golf=2,Stranger=2", "so even an officer moves nobody (%s)" % subs(m))
+m.run("local t = %s:Team('t1') t.arrange = true %s:Save(t)" % (TM, TM))
+check(m.eval("%s:Team('t1').arrange" % TM) is True, "the option is saved")
+settle(m)
 check(subs(m) == "Marco=1,Echo=2,Golf=1,Stranger=2", "Echo (Group 2) and Golf (Group 1) are moved to their groups (%s)" % subs(m))
 m.run("""__group = { raid1 = { name = 'Marco', last = 'Smith', subgroup = 1 }, raid2 = { name = 'Echo', last = 'Smith', subgroup = 1 } }
 for i = 3, 7 do __group['raid' .. i] = { name = 'Extra' .. i, last = 'Smith', subgroup = 2 } end""")

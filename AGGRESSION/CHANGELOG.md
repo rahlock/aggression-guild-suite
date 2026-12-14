@@ -2,6 +2,7 @@
 
 ## 2.6.4
 - Item tooltips: the "Crafted by" names no longer keep switching while you hover an item. They're always in the same order: online first, then highest skill, then by name.
+- Options: new "Show "Crafted by" on item tooltips" setting (on by default) to turn the AGGRESSION lines on item tooltips off.
 - Item tooltips: with the test copy (/aggr) loaded next to AGGRESSION, the tooltip no longer shows a second AGGRESSION block from the test copy.
 
 ## 2.6.3

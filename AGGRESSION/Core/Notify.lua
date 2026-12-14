@@ -43,6 +43,9 @@ local function Augment(tooltip, itemID)
     -- The test copy stays quiet when the real AGGRESSION is loaded too, so the tooltip
     -- doesn't get a second block from the test copy's own (separate) data.
     if ns.TEST and AGGRESSION_API then return end
+    -- Options: "Show "Crafted by" on item tooltips".
+    local st = ns.db.global and ns.db.global.settings
+    if st and st.itemTooltip == false then return end
     local added = false
     for _, p in ipairs(ItemTip.providers) do
         if not p.owner.isModule or p.owner.enabled then

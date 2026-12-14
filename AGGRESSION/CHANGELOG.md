@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.4
+- Item tooltips: the "Crafted by" names no longer keep switching while you hover an item. They're always in the same order: online first, then highest skill, then by name.
+- Item tooltips: with the test copy (/aggr) loaded next to AGGRESSION, the tooltip no longer shows a second AGGRESSION block from the test copy.
+
 ## 2.6.3
 - Summons: a request made by typing 123 in chat no longer shows "wants a summon to nil" in the pop-up; it says "typed 123 for a summon".
 - Ready Check: elixirs, flasks, Jujus, Blasted Lands buffs and other consumables someone has on are now recognised even when that item isn't in your game's item cache (e.g. a warlock checking a warrior's Elixir of Greater Strength). They're matched by the buff's spell id from Wowhead WoW Forever, so they show as on instead of "in bags" or missing.

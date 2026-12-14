@@ -168,6 +168,12 @@ check(b2.eval('#AGGRESSION_API.modules.consumes:List("WARRIOR:FURY")') == 22, "l
 check(b2.eval("AGGRESSION_API.modules.members:MainOf('Delta Smith')") == "Charlie Smith", "alt links survive a reload")
 check(not errs(b2), "reloaded client clean")
 
+
+TIP = """__tip = {} 
+GameTooltip.AddLine = function(_, t) __tip[#__tip + 1] = tostring(t) end
+GameTooltip.AddDoubleLine = function(_, l, r) __tip[#__tip + 1] = tostring(l) .. ' = ' .. tostring(r) end
+for _, fn in ipairs(__tipCalls) do fn(GameTooltip, { id = %d }) end
+"""
 print("== test build (/aggr) next to live (/agg)")
 build = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "AGGRESSION_Test")
 subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "make_test.py"), build], check=True, capture_output=True)
@@ -193,6 +199,20 @@ live.run("AGGRESSION_API.modules.attunements.lastSurvey = nil AGGRESSION_TEST_AP
 live.drain_outbox()
 live.run("AGGRESSION_API.Attunements:AttuneSurvey(true) AGGRESSION_TEST_API.Attunements:AttuneSurvey(true)")
 check(len([m for m in live.drain_outbox() if m["prefix"] == "Attune_Channel"]) == 1, "only one Attune survey with both copies loaded")
+prof = "AGGRESSION_API.Sync:Records('prof')"
+live.run("""local M = AGGRESSION_API.modules.professions
+local recs = AGGRESSION_API.Sync:Records('prof')
+local idx = M:Index()
+idx.byItem[9999] = { { name = 'Zulu Smith', skill = 300 }, { name = 'Alpha Smith', skill = 300 }, { name = 'Mike Smith', skill = 300 },
+  { name = 'Bravo Smith', skill = 300 }, { name = 'Kilo Smith', skill = 300 }, { name = 'Lima Smith', skill = 300 }, { name = 'Oscar Smith', skill = 250 } }
+M.Index = function() return idx end""")
+lines = []
+for _ in range(6):
+    live.run(TIP % 9999)
+    lines.append([live.eval("__tip[%d]" % i) for i in range(1, live.eval("#__tip") + 1)])
+check(all(l == lines[0] for l in lines), "the 'Crafted by' names stay the same each time the tooltip refreshes (%s)" % lines[0][-1:])
+check(sum(1 for l in lines[0] if "AGGRESSION" in l) == 1, "only one AGGRESSION block with the test copy loaded too (%s)" % lines[0])
+check("+2" in lines[0][-1], "shows 5 names and +2")
 check(not errs(live) and not errs(live, "AGGRESSION_TEST_API"), "both copies run together without errors %s" % (errs(live) + errs(live, "AGGRESSION_TEST_API"))[:3])
 check(not errs(a) and not errs(b), "no runtime errors overall %s" % (errs(a) + errs(b))[:3])
 print("\n%d failure(s)" % len(FAILS)); sys.exit(1 if FAILS else 0)

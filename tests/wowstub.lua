@@ -345,7 +345,8 @@ function DoReadyCheck() end
 function SetRaidTarget() end
 function GetReadyCheckStatus() return "ready" end
 function UnitHealth() return 1 end
-TooltipDataProcessor = { AddTooltipPostCall = function() end }
+__tipCalls = {}
+TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) __tipCalls[#__tipCalls + 1] = fn end }
 Enum.TooltipDataType = { Item = 0 }
 function IsShiftKeyDown() return false end
 function GetPetHappiness() return 3 end

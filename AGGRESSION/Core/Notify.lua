@@ -40,12 +40,15 @@ function ItemTip:Register(owner, fn) self.providers[#self.providers + 1] = { own
 
 local function Augment(tooltip, itemID)
     if not itemID or ns.IsSecret(itemID) or not ns.db then return end
+    -- The test copy stays quiet when the real AGGRESSION is loaded too, so the tooltip
+    -- doesn't get a second block from the test copy's own (separate) data.
+    if ns.TEST and AGGRESSION_API then return end
     local added = false
     for _, p in ipairs(ItemTip.providers) do
         if not p.owner.isModule or p.owner.enabled then
             local ok, lines = pcall(p.fn, itemID)
             if ok and lines and #lines > 0 then
-                if not added then tooltip:AddLine(" ") tooltip:AddLine("|cffffd100AGGRESSION|r") added = true end
+                if not added then tooltip:AddLine(" ") tooltip:AddLine("|cffffd100" .. ns.title .. "|r") added = true end
                 for _, l in ipairs(lines) do
                     if type(l) == "table" then tooltip:AddDoubleLine(l[1], l[2], 0.75, 0.75, 0.78, 1, 1, 1)
                     else tooltip:AddLine(l, 0.85, 0.85, 0.88, true) end

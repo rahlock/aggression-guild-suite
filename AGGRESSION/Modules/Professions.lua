@@ -115,11 +115,15 @@ function M:Index()
 end
 
 function M:CraftersOfItem(itemID)
-    local list = self:Index().byItem[tonumber(itemID) or 0] or {}
+    local list = {}
+    for i, c in ipairs(self:Index().byItem[tonumber(itemID) or 0] or {}) do list[i] = c end
+    -- Online first, then highest skill, then by name, so the order is always the same
+    -- (ties used to come out in a different order each time the tooltip refreshed).
     table.sort(list, function(a, b)
         local ao, bo = ns.Guild:IsOnline(a.name) and 1 or 0, ns.Guild:IsOnline(b.name) and 1 or 0
         if ao ~= bo then return ao > bo end
-        return (a.skill or 0) > (b.skill or 0)
+        if (a.skill or 0) ~= (b.skill or 0) then return (a.skill or 0) > (b.skill or 0) end
+        return tostring(a.name) < tostring(b.name)
     end)
     return list
 end

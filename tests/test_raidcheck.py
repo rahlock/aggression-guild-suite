@@ -137,6 +137,21 @@ check(not a.eval(row("Delta Smith") + ".food"), "a player still eating (aura 'Fo
 a.run("__auras.raid4 = {} __itemSpells[13935] = nil")
 a.fire("READY_CHECK_FINISHED")
 
+print("== my own row is always first and stands out")
+a.run("__group.raid1.subgroup = 4")   # me (Alpha) in group 4, after everyone else
+a.fire("GROUP_ROSTER_UPDATE"); a.advance(2)
+a.run(RC + ":Open() " + RC + ":Refresh()")
+check(a.eval(RC + ".rows[1].name") == "Alpha Smith", "I'm at the top even in a later raid group (%s)" % a.eval(RC + ".rows[1].name"))
+order = [a.eval(RC + ".rows[%d].name" % i) for i in range(2, a.eval("#" + RC + ".rows") + 1)]
+check(order == ["Bravo Smith", "Charlie Smith", "Delta Smith"], "everyone else keeps raid-group order (%s)" % order)
+check(a.eval(W + ".rowFrames[1].meEdge:IsShown()") is True and a.eval(W + ".rowFrames[2].meEdge:IsShown()") is False, "my row has the gold stripe, others don't")
+a.fire("READY_CHECK", "Bravo-Smith", 30); a.run(RC + ":Refresh()")
+a.fire("READY_CHECK_CONFIRM", "raid2", True); a.run(RC + ":Refresh()")
+check(a.eval(RC + ".rows[1].name") == "Alpha Smith", "and stays at the top when ready answers come in")
+a.fire("READY_CHECK_FINISHED")
+a.run("__group.raid1.subgroup = 1")
+a.fire("GROUP_ROSTER_UPDATE"); a.advance(2)
+
 print("== weapon column shows each weapon item carried")
 a.run("C_Item.GetItemCount = function(id) if id == 13603 then return 1 end if id == 13701 then return 1 end if id == 20750 then return 4 end return 0 end")
 a.run("AGGRESSION_API.char.consumeSel = { class = 'WARLOCK', role = AGGRESSION_API.Consumes.ROLES.WARLOCK[1] }")

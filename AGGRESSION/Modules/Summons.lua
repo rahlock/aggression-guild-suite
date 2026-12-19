@@ -27,6 +27,173 @@ M.STATUS_TEXT = STATUS_TEXT
 -- Summon request pop-ups glow in warlock purple.
 M.HIGHLIGHT = { 0.64, 0.42, 1.0 }
 
+---------------------------------------------------------------------------
+-- Highlighting the player who asked. When a summon request pops up, that player's row
+-- on the Summons tab and their raid / party frame light up in the same purple, until the
+-- request is taken by another warlock, finished, cancelled or HIGHLIGHT_FOR runs out.
+--
+-- Raid frames are protected, so we never change them: we only lay a frame of our own
+-- (no secure template, mouse-transparent) over the one that shows that player, the same
+-- way WeakAuras' glows work. That is safe in and out of combat. The frame is found by
+-- the unit it shows (frame.unit or its "unit" attribute) compared with UnitIsUnit, never
+-- by its name or position, and checked again every half second, so a recycled frame that
+-- now shows someone else loses the highlight straight away.
+---------------------------------------------------------------------------
+M.HIGHLIGHT_FOR = 120
+M.lit = {}          -- full name -> time the highlight ends
+
+-- Frames to look through when LibGetFrame isn't loaded (it is with WeakAuras, and
+-- knows most raid-frame addons). %d is filled in from 1 up.
+M.FRAME_NAMES = {
+    "CompactRaidFrame%d",                              -- Blizzard raid frames (one list)
+    "CompactRaidGroup%dMember%d",                      -- Blizzard raid frames (by group)
+    "CompactPartyFrameMember%d", "PartyMemberFrame%d", -- Blizzard party frames
+    "ElvUF_Raid1Group%dUnitButton%d", "ElvUF_Raid2Group%dUnitButton%d", "ElvUF_Raid3Group%dUnitButton%d",
+    "ElvUF_RaidGroup%dUnitButton%d", "ElvUF_PartyGroup1UnitButton%d",                  -- ElvUI
+    "Grid2LayoutHeader%dUnitButton%d",                                                -- Grid2
+    "CellRaidFrameHeader%dUnitButton%d", "CellPartyFrameHeaderUnitButton%d",          -- Cell
+    "Vd%dH%d",                                                                        -- VuhDo
+    "HealBot_Action_HealUnit%d",                                                      -- HealBot
+    "pfRaid%d", "pfGroup%d",                                                          -- pfUI
+}
+
+function M:Highlight(name)
+    name = ns.FullName(name)
+    if not name or ns.IsMe(name) then return end
+    self.lit[name] = GetTime() + self.HIGHLIGHT_FOR
+    self:UpdateHighlights()
+end
+
+function M:Unhighlight(name)
+    name = ns.FullName(name)
+    if name and self.lit[name] then
+        self.lit[name] = nil
+        self:UpdateHighlights()
+    end
+end
+
+-- Should this player be lit up right now?
+function M:IsHighlighted(name)
+    local untilT = name and self.lit[name]
+    if not untilT then return false end
+    if GetTime() > untilT then return false end
+    local r = self:ActiveFor(name)
+    if not r then return false end
+    -- still waiting, or I'm the one summoning them
+    return r.status == "open" or r.claimer == ns.Me()
+end
+
+local function UnitOfFrame(f)
+    local u = f.unit or (f.GetAttribute and f:GetAttribute("unit"))
+    if type(u) ~= "string" or ns.IsSecret(u) then return nil end
+    return u
+end
+
+local function ShowsUnit(f, unit)
+    if not f or not f.IsVisible or not f:IsVisible() then return false end
+    local u = UnitOfFrame(f)
+    if not u then return false end
+    local ok, same = pcall(UnitIsUnit, u, unit)
+    return ok and ns.Clean(same, false) and true or false
+end
+
+-- The visible frames showing this unit (usually one; two if two raid-frame addons are on).
+function M:FramesFor(unit)
+    local out, seen = {}, {}
+    local function add(f) if f and not seen[f] and ShowsUnit(f, unit) then seen[f] = true out[#out + 1] = f end end
+    local LGF = LibStub and LibStub("LibGetFrame-1.0", true)
+    if LGF and LGF.GetUnitFrame then
+        local ok, f = pcall(LGF.GetUnitFrame, unit, { ignorePlayerFrame = true, ignoreTargetFrame = true,
+            ignoreTargettargetFrame = true, ignorePartyTargetFrame = true, ignoreFocusFrame = true, returnAll = false })
+        if ok then add(f) end
+    end
+    for _, pat in ipairs(self.FRAME_NAMES) do
+        local _, n = pat:gsub("%%d", "")
+        if n == 1 then
+            for i = 1, 80 do add(_G[pat:format(i)]) end
+        else
+            -- some addons put the whole raid under one header, so up to 40 per header
+            for g = 1, 8 do for i = 1, 40 do add(_G[pat:format(g, i)]) end end
+        end
+    end
+    return out
+end
+
+M.glows = {}
+local function Glow(i)
+    local g = M.glows[i]
+    if g then return g end
+    g = CreateFrame("Frame", nil, UIParent)
+    g:EnableMouse(false)
+    local c = M.HIGHLIGHT
+    g.fill = g:CreateTexture(nil, "OVERLAY")
+    g.fill:SetAllPoints()
+    g.fill:SetColorTexture(c[1], c[2], c[3], 1)
+    g.fill:SetBlendMode("ADD")
+    g.edges = {}
+    for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 2 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 2 },
+                         { "TOPLEFT", "BOTTOMLEFT", 2, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 2, nil } }) do
+        local t = g:CreateTexture(nil, "OVERLAY", nil, 1)
+        t:SetColorTexture(c[1], c[2], c[3], 1)
+        t:SetPoint(e[1])
+        t:SetPoint(e[2])
+        if e[3] then t:SetWidth(e[3]) else t:SetHeight(e[4]) end
+        g.edges[#g.edges + 1] = t
+    end
+    g:SetScript("OnUpdate", function(self)
+        self.fill:SetAlpha(0.10 + 0.12 * (0.5 + 0.5 * math.sin(GetTime() * 5)))
+    end)
+    g:Hide()
+    M.glows[i] = g
+    return g
+end
+
+-- Puts a glow over the raid frame of every lit-up player, and takes away the rest.
+function M:UpdateHighlights()
+    local n, any = 0, false
+    for name, untilT in pairs(self.lit) do
+        if GetTime() > untilT or not self:ActiveFor(name) then
+            self.lit[name] = nil
+        elseif self:IsHighlighted(name) then
+            any = true
+            local g = ns.Guild.group and ns.Guild.group[name]
+            if g and g.unit then
+                for _, f in ipairs(self:FramesFor(g.unit)) do
+                    n = n + 1
+                    local glow = Glow(n)
+                    glow.target, glow.who = f, name
+                    glow:ClearAllPoints()
+                    glow:SetAllPoints(f)
+                    glow:SetFrameStrata(f:GetFrameStrata())
+                    glow:SetFrameLevel(math.min(10000, (f:GetFrameLevel() or 1) + 20))
+                    glow:Show()
+                end
+            end
+        end
+    end
+    for i = n + 1, #self.glows do
+        local glow = self.glows[i]
+        glow:Hide()
+        glow:ClearAllPoints()
+        glow.target, glow.who = nil, nil
+    end
+    -- keep checking while anything is lit (frames get reused and players move around)
+    if any and not self.hlTicker then
+        self.hlTicker = ns.Ticker(0.5, function() M:UpdateHighlights() end)
+    elseif not any and self.hlTicker then
+        self.hlTicker:Cancel()
+        self.hlTicker = nil
+    end
+    if self.page and self.page:IsVisible() and self.page.list then
+        local was = self.litShown or ""
+        local now = {}
+        for name in pairs(self.lit) do if self:IsHighlighted(name) then now[#now + 1] = name end end
+        table.sort(now)
+        now = table.concat(now, ",")
+        if now ~= was then self.litShown = now self.page.list:Render() end
+    end
+end
+
 Sync:DefineStore("summon", {
     scope = "guild", alsoGroup = true, maxAge = 7 * 86400,
     authority = function(sender, new, old)
@@ -234,6 +401,7 @@ function M:FromChat(sender)
     if M:IsWarlock() and not ns.IsMe(name) and UnitLevel("player") >= 20 then
         ns.Notify("summon", "Summon request", ns.Short(name) .. " typed 123 for a summon",
             { icon = "Interface\\Icons\\Spell_Shadow_Twilight", highlight = M.HIGHLIGHT, onClick = function() UI:Open("summons") end })
+        M:Highlight(name)
     end
 end
 
@@ -253,7 +421,10 @@ end
 function M:OnEnable()
     self:RegisterEvent("PLAYER_REGEN_DISABLED", function() M:HideOverlays() end)
     self:RegisterEvent("PLAYER_REGEN_ENABLED", function() M:PlaceOverlays() end)
-    ns.On(self, "GROUP_UPDATED", function() M:Refresh() end)
+    ns.On(self, "GROUP_UPDATED", function()
+        M:Refresh()
+        if next(M.lit) then M:UpdateHighlights() end
+    end)
     -- "123" in guild, party or raid chat
     for _, ev in ipairs({ "CHAT_MSG_GUILD", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER" }) do
         self:RegisterEvent(ev, function(_, _, text, sender)
@@ -296,6 +467,7 @@ end
 ns.On(M, "STORE_CHANGED", function(_, store, rec, old, sender)
     if store ~= "summon" and store ~= "*" then return end
     M:Refresh()
+    if next(M.lit) then M:UpdateHighlights() end
     if store ~= "summon" or not sender or not rec or rec.del then return end
     if not old and rec.status == "open" and M:IsWarlock() and UnitLevel("player") >= 20 then
         -- Requests made by typing 123 in chat have no destination.
@@ -304,6 +476,7 @@ ns.On(M, "STORE_CHANGED", function(_, store, rec, old, sender)
             or (ns.Short(rec.ow) .. " wants a summon")
         ns.Notify("summon", "Summon request", text,
             { icon = "Interface\\Icons\\Spell_Shadow_Twilight", highlight = M.HIGHLIGHT, onClick = function() UI:Open("summons") end })
+        M:Highlight(rec.ow)
     end
     if rec.ow == ns.Me() and old and old.status ~= rec.status then
         if rec.status == "claimed" then
@@ -407,6 +580,7 @@ function M:BuildPage(page)
         { key = "act", title = "", width = 150, actions = function(r) return M:RowActions(r) end },
     }, {
         defaultSort = "t", emptyText = "Nobody needs a summon right now.",
+        rowTint = function(r) if M:IsHighlighted(r.ow) then return M.HIGHLIGHT end end,
         tooltip = function(r)
             local lines = { { "Where they are", M:LocationOf(r) or "Unknown" },
                 { "Going to", (r.dest and r.dest ~= "") and r.dest or "Not said" }, { "Asked", U.FormatAgo(r.t) } }
@@ -422,6 +596,9 @@ function M:BuildPage(page)
                 items[#items + 1] = { text = "Invite to group", func = function() ns.Invite(r.ow) end }
             end
             for _, a in ipairs(M:RowActions(r)) do items[#items + 1] = { text = a[1], func = function() a[2](r) end } end
+            if M:IsHighlighted(r.ow) then
+                items[#items + 1] = { text = "Stop highlighting", func = function() M:Unhighlight(r.ow) end }
+            end
             return items
         end,
     })

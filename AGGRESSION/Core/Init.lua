@@ -196,6 +196,18 @@ function ns.FullName(name)
     return name
 end
 
+-- Whether a value from another player can be used as a character name: a short string of
+-- letters (any alphabet), with single spaces, hyphens or apostrophes between them. Anything
+-- else (control characters, slashes, digits, punctuation) is never a real character name,
+-- so it is refused before it reaches a macro, an invite or the screen.
+function ns.ValidName(name)
+    if type(name) ~= "string" or ns.IsSecret(name) then return false end
+    if #name < 2 or #name > 64 then return false end
+    if name:find("^[%s%-']") or name:find("[%s%-']$") then return false end
+    local letters = name:gsub("[ %-']", "")
+    return letters ~= "" and not letters:find("[^%a\128-\255]")
+end
+
 -- Name as the chat / invite / whisper APIs want it.
 function ns.WhisperName(name)
     name = ns.FullName(name)

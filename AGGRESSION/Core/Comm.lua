@@ -32,6 +32,9 @@ local buckets = {}
 local queues = {}        -- prefix -> list of { dist, target, text }
 Comm._queues = queues
 local buffers = {}       -- reassembly: key -> { parts }
+-- A message is at most as long as a full send queue (see Send); anything longer, or one
+-- whose parts stop coming, is thrown away so it can't grow without end.
+local MAX_PARTS, PART_TIMEOUT = 400, 60
 
 local function Bucket(prefix)
     local b = buckets[prefix]
@@ -119,7 +122,7 @@ function Comm:Init()
             if ok and hide then return true end
         end)
     end
-    ns.Ticker(300, function() Comm:PrunePeers() end)
+    ns.Ticker(300, function() Comm:PrunePeers() Comm:PruneBuffers() end)
 end
 
 ---------------------------------------------------------------------------
@@ -290,6 +293,11 @@ function Comm:OnReceive(prefix, text, dist, sender)
     elseif tag == "M" or tag == "L" then
         local buf = buffers[key]
         if not buf then return end -- missed the start, drop
+        if #buf >= MAX_PARTS or GetTime() - buf.t > PART_TIMEOUT then
+            buffers[key] = nil
+            self.stats.dropped = self.stats.dropped + 1
+            return
+        end
         buf[#buf + 1] = body
         buf.t = GetTime()
         if tag == "M" then return end
@@ -331,6 +339,13 @@ function Comm:NotePeer(name, ver, proto, class)
         ns.Print("A newer version of AGGRESSION (" .. ver .. ") is used by " .. ns.ColorName(name) .. ". You have " .. ns.version .. ".")
     end
     ns.Emit("PEERS_CHANGED")
+end
+
+function Comm:PruneBuffers()
+    local now = GetTime()
+    for key, buf in pairs(buffers) do
+        if now - (buf.t or 0) > PART_TIMEOUT then buffers[key] = nil end
+    end
 end
 
 function Comm:PrunePeers()

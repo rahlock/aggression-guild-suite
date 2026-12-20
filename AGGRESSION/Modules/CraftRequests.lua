@@ -19,7 +19,15 @@ M.ACTIVE = { open = true, accepted = true }
 -- Requests: { id, ow, item, prof, qty, crafter (optional), note, status, claimer, t, closed }
 -- Owners create, change and cancel their own; a crafter may accept an open request meant
 -- for them (or for anyone) and then finish or release it; officers may tidy up anything.
-Sync:DefineStore("craft", { scope = "guild", maxAge = 14 * 86400, authority = function(sender, new, old)
+local V = Sync.V
+local CRAFT_STATUS = { open = true, accepted = true, done = true, cancelled = true }
+Sync:DefineStore("craft", { scope = "guild", maxAge = 14 * 86400,
+    fields = {
+        ow = V.name, item = V.str(120), prof = V.key, qty = V.int(1, 1000), crafter = V.nameOrFalse,
+        note = V.str(200), status = V.oneOf(CRAFT_STATUS), claimer = V.nameOrFalse, t = V.num, closed = V.num,
+    },
+    check = function(r) return r.ow ~= nil and r.status ~= nil end,
+    authority = function(sender, new, old)
     if ns.Perm:IsOfficer(sender) then return true end
     local owner = (old and old.ow) or new.ow
     if new.ow ~= owner then return false end

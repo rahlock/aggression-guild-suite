@@ -5,6 +5,16 @@
 - Summons: when a summon request pops up, that player is highlighted in purple: their row on the Summons tab, and their raid or party frame (a purple border and soft glow laid over it). Several requests light up several players, each on their own frame. The highlight goes away when the request is done, cancelled or taken by another warlock, or after 2 minutes; right-click the row and pick "Stop highlighting" to clear it sooner.
 - Works with Blizzard's raid and party frames, ElvUI, Grid2, Cell, VuhDo, HealBot and pfUI, and with any raid-frame addon LibGetFrame knows (it comes with WeakAuras). The raid frames themselves are never changed: AGGRESSION only lays its own see-through frame on top, so nothing breaks or gets blocked in combat. If the player's frame isn't on screen, only the Summons tab row is highlighted.
 
+## 2.6.5
+Security and stability update. Everyone in the guild should update, officers first.
+- Summons: the **Summon** button only ever targets a raid or party member, or a player with a normal character name. "123" summon requests are only taken from guild members and people in your group.
+- Shared guild data is checked more carefully before it's saved. Officer-only settings (consumable lists, permissions, raid teams, and alt links or profession entries an officer made for someone) are only taken from officers.
+- If your own data ever reaches someone in the wrong form, AGGRESSION sends your real data again so it's put right for everyone online.
+- A damaged record from another player can no longer break the Professions, Attuned, Summons or Crafting tabs or the item tooltips. Damaged records saved by earlier versions are cleaned up automatically.
+- Addon messages use less memory.
+- After a login with nobody online to sync from, the next sync fetches everything instead of only recent changes.
+- Until your officers update, alt links and profession entries made by officers may take a little longer to reach players who just joined.
+
 ## 2.6.4
 - Item tooltips: the "Crafted by" names no longer keep switching while you hover an item. They're always in the same order: online first, then highest skill, then by name.
 - Options: new "Show "Crafted by" on item tooltips" setting (on by default) to turn the AGGRESSION lines on item tooltips off.

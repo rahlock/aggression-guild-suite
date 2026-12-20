@@ -194,13 +194,23 @@ function M:UpdateHighlights()
     end
 end
 
+local V = Sync.V
 Sync:DefineStore("summon", {
     scope = "guild", alsoGroup = true, maxAge = 7 * 86400,
+    fields = {
+        ow = V.name, class = V.str(20), dest = V.str(120), loc = V.str(120), zone = V.str(120),
+        t = V.num, expires = V.num, status = V.oneOf(STATUS_TEXT), chat = V.bool,
+        claimer = V.nameOrFalse, claimedAt = V.num, closed = V.num, summonedAt = V.num,
+    },
+    check = function(r) return r.ow ~= nil and r.status ~= nil end,
     authority = function(sender, new, old)
+        -- A "123" request is only for a guild member or someone in my group.
+        if new.chat and not new.del and not (ns.Guild:Get(new.ow) or ns.Guild:InMyGroup(new.ow)) then return false end
         if ns.Perm:IsRaidLead(sender) then return true end
         -- Requests made in guild chat ("123") belong to nobody with the addon, so any
-        -- guild member may add or update them, and a new one may replace a finished one.
-        if old and old.chat then return true end
+        -- guild member may add or update them (keeping the player it was made for), and a
+        -- new one may replace a finished one.
+        if old and old.chat then return new.ow == old.ow end
         if new.chat and (not old or not ACTIVE[old.status]) then return true end
         local owner = (old and old.ow) or new.ow
         if owner == sender then return true end
@@ -333,6 +343,23 @@ function M:HideOverlays()
     end
 end
 
+-- The macro behind "Summon". Requests come from other players, so the macro is built only
+-- from a group unit token ("raid3", "party2") or, for someone not in the group yet, from a
+-- name that is nothing but letters. Anything else gets no macro (the click still accepts the
+-- request and invites them).
+local UNIT_TOKEN = { "^raid%d+$", "^party%d+$", "^player$" }
+function M.TargetMacro(name)
+    local g = type(name) == "string" and ns.Guild.group[name]
+    local unit = g and g.unit
+    if type(unit) == "string" then
+        for _, pat in ipairs(UNIT_TOKEN) do
+            if unit:find(pat) then return "/target " .. unit end
+        end
+    end
+    if ns.ValidName(name) then return "/target " .. name end
+    return nil
+end
+
 function M:PlaceOverlays()
     if InCombatLockdown() then return end
     self:HideOverlays()
@@ -347,8 +374,7 @@ function M:PlaceOverlays()
                     if btn:IsShown() and btn.actText == M.ACT.summon and r then
                         n = n + 1
                         local o = Overlay(n)
-                        local g = ns.Guild.group[r.ow]
-                        o:SetAttribute("macrotext", "/target " .. ((g and g.unit) or r.ow))
+                        o:SetAttribute("macrotext", M.TargetMacro(r.ow))
                         o.who, o.under = ns.Short(r.ow), btn
                         o.onPre = function() M:SummonClick(r.id) end
                         o:SetAllPoints(btn)

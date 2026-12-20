@@ -23,6 +23,7 @@ Includes everything planned for 2.7.0, which was never released on its own. Ever
 - Shared data is no longer lost when the game briefly blocks addon messages (for example inside an instance): AGGRESSION waits and sends it again.
 - The raid-frame highlight costs almost nothing and keeps working in combat.
 - With the test copy (/aggr) loaded next to AGGRESSION, a summon request pops up and glows once, not twice.
+- Options: the Ready Check setting is now called "Pop up the Ready Check window in dungeons and raids", so it fits in the Options window at every scale.
 
 ## 2.6.5
 Security and stability update. Everyone in the guild should update, officers first.

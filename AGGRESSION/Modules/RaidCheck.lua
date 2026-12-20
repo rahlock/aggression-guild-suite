@@ -844,6 +844,14 @@ function M:BuildPage(page)
         local scale = math.min(BASE, math.max(0.5, w / NEED))
         c:SetScale(scale)
         c:SetSize(w / scale, h / scale)
+        -- After a resize: re-fit the rows and move the secure buttons (not every frame of the drag).
+        if c.grid then
+            ns.Debounce("raidcheck-resize", 0.2, function()
+                if not page:IsVisible() then return end
+                M:RenderRows(c)
+                if not InCombatLockdown() then M:PlaceSecure() end
+            end)
+        end
     end
     size()
     page:HookScript("OnSizeChanged", size)

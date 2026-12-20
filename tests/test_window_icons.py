@@ -12,6 +12,7 @@ def errs(c, api="AGGRESSION_API"):
 
 R = [("Alpha", "WARLOCK", 0, True), ("Bravo", "WARRIOR", 3, True), ("Charlie", "PRIEST", 4, True), ("Delta", "ROGUE", 4, False)]
 a = Client("Alpha", "WARLOCK", 0, R)
+a.run("UIParent:SetSize(1920, 1080)")
 net = Network([a]); net.pump(10)
 check(not errs(a), "boot without errors")
 M = "AGGRESSION_API.modules.members"
@@ -44,7 +45,9 @@ check(not errs(a), "members page renders %s" % errs(a)[:2])
 print("== resize")
 F = "AGGRESSION_API.UI.main"
 check(a.eval(F + ".sizeGrip ~= nil"), "size grip in the corner")
-check(a.eval(F + ":GetWidth()") == 840 and a.eval(F + ":GetHeight()") == 540, "normal size by default")
+# The stub gives every frame 400 px; real tabs are about 90 px wide.
+a.run("local f = %s for _, t in ipairs(f.tabs) do t:SetWidth(90) end f:SetSize(840, 540) AGGRESSION_API.UI:FitMainSize()" % F)
+check(a.eval(F + ":GetWidth()") == 840 and a.eval(F + ":GetHeight()") == 540, "normal size fits the limits")
 a.run("local f = %s local g = f.sizeGrip g:GetScript('OnMouseDown')(g, 'LeftButton') f:SetSize(1000, 600) g:GetScript('OnMouseUp')(g, 'LeftButton')" % F)
 sz = a.eval("AGGRESSION_API.db.global.settings.frame.size")
 check(sz is not None and sz[1] == 1000 and sz[2] == 600, "new size saved")
@@ -58,6 +61,12 @@ check(not errs(a), "Ready Check builds at the smallest size %s" % errs(a)[:2])
 a.run("AGGRESSION_API.UI:ShowPage('teams')")
 check(not errs(a), "Raid Teams builds at the smallest size %s" % errs(a)[:2])
 
+print("== screen and tab limits")
+a.run("local f = %s f:SetSize(1400, 900) UIParent:SetSize(1024, 768) f:SetScale(1.2) AGGRESSION_API.UI:FitMainSize()" % F)
+check(a.eval(F + ":GetHeight()") <= 640 and a.eval(F + ":GetWidth()") <= 854, "never bigger than the screen at 120%% scale (%sx%s)" % (a.eval(F + ":GetWidth()"), a.eval(F + ":GetHeight()")))
+a.run("local f = %s f:SetScale(1) UIParent:SetSize(1920, 1080) for _, t in ipairs(f.tabs) do t:SetWidth(120) end f:SetSize(800, 440) AGGRESSION_API.UI:FitMainSize()" % F)
+check(a.eval(F + ":GetWidth()") >= 8 * 120 - 7 * 16 + 12 + 24 - 1, "never narrower than the tab row (%s)" % a.eval(F + ":GetWidth()"))
+
 print("== reset and saved data")
 a.run("AGGRESSION_API.UI:OptionsDialog()")
 a.run("AGGRESSION_API.db.global.settings.frame.size = { 1000, 600 }")
@@ -70,10 +79,11 @@ check(a.eval("AGGRESSION_API.db.global.settings.frame.size") is None and a.eval(
 
 # A damaged or hand-edited saved size must not break the window.
 for bad in ("{ 'x', 'y' }", "'big'", "{ 99999, -5 }", "{ 0/0, 600 }"):
-    b = Client("Alpha", "WARLOCK", 0, R, pre="AGGRESSION_DB = nil")
-    b.run("AGGRESSION_API.db.global.settings.frame.size = %s" % bad)
+    b = Client("Alpha", "WARLOCK", 0, R, pre="AGGRESSION_DB = nil PanelTemplates_TabResize = function(t) t:SetWidth(90) end")
+    b.run("UIParent:SetSize(1920, 1080) AGGRESSION_API.db.global.settings.frame.size = %s" % bad)
     b.run("SlashCmdList.AGGRESSION('')")
     w, h = b.eval("AGGRESSION_API.UI.main:GetWidth()"), b.eval("AGGRESSION_API.UI.main:GetHeight()")
-    check(not b.errors() and 800 <= w <= 1400 and 440 <= h <= 900, "saved size %s -> %sx%s" % (bad, w, h))
+    expect = {"{ 'x', 'y' }": (840, 540), "'big'": (840, 540), "{ 99999, -5 }": (1400, 440), "{ 0/0, 600 }": (840, 540)}[bad]
+    check(not b.errors() and (w, h) == expect, "saved size %s -> %sx%s" % (bad, w, h))
 
 print("%d failure(s)" % len(FAILS))

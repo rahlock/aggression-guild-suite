@@ -724,7 +724,10 @@ function UI:Table(parent, cols, opts)
                         local tex = r.icons and r.icons[ci]
                         if tex then
                             local path, coords, look
-                            if not row.header then path, coords, look = c.icon(row) end
+                            if not row.header then
+                                local ok, p1, p2, p3 = pcall(c.icon, row)
+                                if ok then path, coords, look = p1, p2, p3 end
+                            end
                             if path then
                                 tex:SetTexture(path)
                                 if coords then tex:SetTexCoord(coords[1], coords[2], coords[3], coords[4]) else tex:SetTexCoord(0, 1, 0, 1) end
@@ -737,6 +740,8 @@ function UI:Table(parent, cols, opts)
                                 pad = tex:GetWidth() + 4
                             else
                                 tex:Hide()
+                                -- keep the text in line with the rows that have an icon
+                                if not row.header then pad = tex:GetWidth() + 4 end
                             end
                         end
                         fs:ClearAllPoints()

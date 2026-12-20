@@ -43,6 +43,40 @@ local function SaveSize(f)
     ns.db.global.settings.frame.size = (w == WIDTH and h == HEIGHT) and nil or { w, h }
 end
 
+-- Limits for this screen and scale: never taller or wider than the screen (so the grip stays
+-- reachable), and never narrower than the row of tabs along the bottom.
+local function Bounds(f)
+    local sc = f:GetScale() or 1
+    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+    local maxW, maxH = MAX_W, MAX_H
+    if type(sw) == "number" and sw > 0 and sc > 0 then maxW = math.min(maxW, math.floor(sw / sc)) end
+    if type(sh) == "number" and sh > 0 and sc > 0 then maxH = math.min(maxH, math.floor(sh / sc)) end
+    local minW = MIN_W
+    if f.tabs then
+        local total, n = 12, 0
+        for _, tab in ipairs(f.tabs) do
+            if tab:IsShown() then
+                n = n + 1
+                total = total + (tab:GetWidth() or 0) + ((n > 1) and ((tab.LeftActive or tab.fallback) and 3 or -16) or 0)
+            end
+        end
+        minW = math.max(minW, math.ceil(total + 24))
+    end
+    minW = math.min(minW, MAX_W)
+    return minW, MIN_H, math.max(minW, maxW), math.max(MIN_H, maxH)
+end
+
+-- Keeps the window inside the limits (after a scale or screen change, or the tab row grew).
+function UI:FitMainSize()
+    local f = self.main
+    if not f then return end
+    local minW, minH, maxW, maxH = Bounds(f)
+    if f.SetResizeBounds then f:SetResizeBounds(minW, minH, maxW, maxH) end
+    local w, h = f:GetWidth() or WIDTH, f:GetHeight() or HEIGHT
+    local nw, nh = U.Clamp(w, minW, maxW), U.Clamp(h, minH, maxH)
+    if nw ~= w or nh ~= h then f:SetSize(nw, nh) end
+end
+
 -- Size grip in the bottom-right corner (SetResizable / SetResizeBounds / StartSizing: VERIFIED).
 local function AddSizeGrip(f)
     if not (f.SetResizable and f.StartSizing) then return end
@@ -57,6 +91,7 @@ local function AddSizeGrip(f)
     grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
     grip:SetScript("OnMouseDown", function(_, btn)
         if btn ~= "LeftButton" then return end
+        UI:FitMainSize()
         f.sizing = true
         f:StartSizing("BOTTOMRIGHT")
     end)
@@ -161,6 +196,7 @@ function UI:CreateMainFrame()
 
     f:SetScript("OnShow", function()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_OPEN or 839)
+        UI:FitMainSize()
         UI:UpdateHeader()
         UI:ShowPage(UI.current or ns.char.lastTab or "members")
     end)
@@ -235,6 +271,7 @@ function UI:LayoutTabs()
             prev = tab
         end
     end
+    self:FitMainSize()
     -- Rank changed while an officer-only page was open: go back to Members.
     if f:IsShown() and self.current and not self:TabAllowed(self.current) then self:ShowPage("members") end
 end
@@ -333,7 +370,7 @@ function UI:OptionsDialog()
     for _, v in ipairs({ 0.8, 0.9, 1, 1.1, 1.2 }) do scales[#scales + 1] = { value = v, text = math.floor(v * 100 + 0.5) .. "%" } end
     local dd = UI:Dropdown(f, 90, scales, s.scale or 1, function(_, v)
         s.scale = v
-        if UI.main then UI.main:SetScale(v) end
+        if UI.main then UI.main:SetScale(v) UI:FitMainSize() end
     end)
     dd:SetPoint("LEFT", lbl, "RIGHT", 24, 0)
     y = y - 40

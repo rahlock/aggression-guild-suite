@@ -156,7 +156,7 @@ check(b.eval("%s.avail:IsShown()" % SP) is False, "non-warlocks do not get the '
 b.run(SP + '.dest:SetValue("")')
 b.run("AGGRESSION_API.modules.summons:DoRequest(%s)" % SP)
 check(b.eval("AGGRESSION_API.modules.summons:MyRequest()") is None, "empty destination is refused")
-check("type 123 in guild, party or raid chat" in b.eval(SP + ".mine:GetText()"), "one-line hint for members")
+check("type 123 in guild chat" in b.eval(SP + ".mine:GetText()"), "one-line hint for members")
 check(b.eval("#AGGRESSION_API.modules.summons:Places()") >= 7, "quick-pick list of places")
 
 print("== summons from guild chat (123 / agg)")
@@ -184,10 +184,16 @@ gsay("123!", "Charlie-Smith"); net.pump(4)
 check(b.eval("AGGRESSION_API.modules.summons:ActiveFor('Charlie Smith') ~= nil"), "'123' does")
 gsay("123", "Delta-Smith"); net.pump(4)
 check(b.eval("AGGRESSION_API.modules.summons:ActiveFor('Delta Smith') ~= nil"), "a new 123 after a finished summon asks again")
-# party chat from someone in my group who isn't in the guild
+# only guild chat counts: say, yell, party, raid, whispers and public channels are ignored
 a.run("""AGGRESSION_API.Guild.group = { ["Krb Shot"] = { name = "Krb Shot", unit = "party1", class = "HUNTER" } }""")
-a.fire("CHAT_MSG_PARTY", "123", "Krb-Shot"); a.advance(1)
-check(a.eval("AGGRESSION_API.modules.summons:ActiveFor('Krb Shot') ~= nil"), "123 in party chat works, even for someone outside the guild")
+for ev in ("CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID",
+           "CHAT_MSG_RAID_LEADER", "CHAT_MSG_CHANNEL", "CHAT_MSG_WHISPER", "CHAT_MSG_OFFICER", "CHAT_MSG_INSTANCE_CHAT"):
+    a.fire(ev, "123", "Krb-Shot"); a.advance(0.2)
+    check(a.eval("AGGRESSION_API.modules.summons:ActiveFor('Krb Shot') == nil"), "123 in %s is ignored" % ev)
+a.run("__chatlog = {}")
+a.fire("CHAT_MSG_GUILD", "123", "Krb-Shot"); a.advance(1)
+check(a.eval("AGGRESSION_API.modules.summons:ActiveFor('Krb Shot') ~= nil"), "123 in guild chat from someone in my party works")
+check(len([l for l in a.chat() if "Krb Shot typed 123" in str(l)]) == 1, "and the warlock gets one notice")
 print("== summon request lights up the player (Summons tab row and raid frame)")
 SM = "AGGRESSION_API.modules.summons"
 a.run("""function UnitIsUnit(x, y) return x == y end
@@ -207,7 +213,7 @@ a.advance(0.6)
 check(a.eval(SM + ".glows[1].target == CompactPartyFrameMember2"), "when frames are reused the glow follows Krb, not the old frame")
 # a second request
 a.run("""AGGRESSION_API.Guild.group["Zed Shot"] = { name = "Zed Shot", unit = "party3", class = "HUNTER" }""")
-a.fire("CHAT_MSG_PARTY", "123", "Zed-Shot"); a.advance(0.6)
+a.fire("CHAT_MSG_GUILD", "123", "Zed-Shot"); a.advance(0.6)
 lit = a.eval("(function() local o = {} for i, g in ipairs(%s.glows) do if g:IsShown() then o[#o+1] = g.who end end table.sort(o) return table.concat(o, ',') end)()" % SM)
 check(lit == "Krb Shot,Zed Shot", "two requests: both players are lit, each on their own frame (%s)" % lit)
 check(a.eval("(function() for _, g in ipairs(%s.glows) do if g.who == 'Zed Shot' then return g.target == CompactPartyFrameMember3 end end end)()" % SM), "Zed's glow is on Zed's frame")
@@ -233,8 +239,34 @@ check(a.eval(SM + ":IsHighlighted('Zed Shot')") is False and not a.eval("(functi
 check(a.eval(SM + ".hlTicker") is None, "and stops checking")
 check(not errs(a), "no errors %s" % errs(a)[:2])
 a.fire("CHAT_MSG_RAID", "123", "Alpha-Smith"); a.advance(1)
-check(a.eval("AGGRESSION_API.modules.summons:ActiveFor('Alpha Smith') ~= nil"), "123 in raid chat works")
+check(a.eval("AGGRESSION_API.modules.summons:ActiveFor('Alpha Smith') == nil"), "123 in raid chat is ignored")
 a.run("AGGRESSION_API.Guild.group = {}")
+for i in (1, 2, 3): a.run("CompactPartyFrameMember%d:Hide()" % i)
+
+print("== 123 again, outside a party, Blizzard's own party frames")
+def notices(c, who): return len([l for l in c.chat() if (who + " typed 123") in str(l)])
+a.run("for _, r in ipairs(%s:Active()) do %s:Cancel(r.id) end __chatlog = {}" % (SM, SM))
+a.fire("CHAT_MSG_GUILD", "123", "Charlie-Smith"); a.advance(0.5)
+check(notices(a, "Charlie Smith") == 1, "not in my group: the guild 123 still pops up")
+check(a.eval(SM + ":IsHighlighted('Charlie Smith')") is True and not a.eval("(function() for _, g in ipairs(%s.glows) do if g:IsShown() then return true end end end)()" % SM),
+      "with no frame to light up, only the Summons row is highlighted, without errors")
+for _ in range(5): a.fire("CHAT_MSG_GUILD", "123", "Charlie-Smith"); a.advance(1)
+check(notices(a, "Charlie Smith") == 1, "typing 123 again and again within a minute doesn't spam")
+a.advance(60); a.fire("CHAT_MSG_GUILD", "123", "Charlie-Smith"); a.advance(0.5)
+check(notices(a, "Charlie Smith") == 2, "still waiting a minute later: 123 again reminds the warlock")
+check(a.eval("#AGGRESSION_API.Sync:All('summon', function(r) return r.ow == 'Charlie Smith' end)") == 1, "still one request")
+a.run("local r = %s:ActiveFor('Charlie Smith') r.claimer = 'Alpha Smith' r.status = 'claimed'" % SM)
+a.advance(61); a.fire("CHAT_MSG_GUILD", "123", "Charlie-Smith"); a.advance(0.5)
+check(notices(a, "Charlie Smith") == 2, "once a warlock has taken it, 123 again says nothing new")
+# Forever's default party frames have no global name: PartyFrame.MemberFrame1..4
+a.run("""PartyFrame = CreateFrame("Frame", "PartyFrame", UIParent) PartyFrame:Show()
+for i = 1, 4 do local f = CreateFrame("Button", nil, PartyFrame) f.unit = "party" .. i f:Show() PartyFrame["MemberFrame" .. i] = f end
+AGGRESSION_API.Guild.group = { ["Fox Smith"] = { name = "Fox Smith", unit = "party2", class = "MAGE" } }""")
+a.fire("CHAT_MSG_GUILD", "123", "Fox-Smith"); a.advance(0.6)
+check(a.eval("(function() for _, g in ipairs(%s.glows) do if g:IsShown() and g.target == PartyFrame.MemberFrame2 then return true end end end)()" % SM),
+      "the glow sits on Blizzard's own party frame for that player")
+check(not errs(a), "no errors %s" % errs(a)[:2])
+a.run("AGGRESSION_API.Guild.group = {} PartyFrame = nil")
 # A 123 request that reaches a warlock through sync (they didn't see the chat line).
 a.run("__chatlog = {}")
 a.run("""AGGRESSION_API.Emit("STORE_CHANGED", "summon", { id = "chatx", chat = true, ow = "Marco Rogue", status = "open", t = 1 }, nil, "Bravo Smith")""")

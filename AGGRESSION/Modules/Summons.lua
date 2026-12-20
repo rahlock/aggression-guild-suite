@@ -400,7 +400,8 @@ M.alerted = {}      -- full name -> GetTime() of their last pop-up
 function M.Shadowed() return ns.TEST and _G.AGGRESSION_API ~= nil end
 
 function M:Alert(name, text, force)
-    if self.Shadowed() or not self:IsWarlock() or ns.IsMe(name) then return end
+    name = type(name) == "string" and ns.FullName(name)
+    if not name or self.Shadowed() or not self:IsWarlock() or ns.IsMe(name) then return end
     if ns.Clean(UnitLevel("player"), 0) < 20 then return end
     local now, last = GetTime(), self.alerted[name]
     if not force and last and now - last < self.REPEAT_GAP then return end

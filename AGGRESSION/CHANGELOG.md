@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.8.0
+Everyone in the guild should update: the sync fix works fully once the players you sync from have 2.8.0 too.
+
+### Fixes, security and sync
+- **Shared data no longer goes missing after a sync.** Before, AGGRESSION counted a sync as done as soon as it asked for the data, so records lost on the way (for example a big professions sync on first login) were never asked for again. Now a sync only counts as done once everything has arrived; if something is missing it asks again by itself.
+- Big syncs are sent at the pace the game allows instead of all at once, so the send queue no longer overflows and throws data away.
+- "Sync now" also lists the data that is still syncing.
+
 ## 2.7.1
 Includes everything planned for 2.7.0, which was never released on its own. Everyone in the guild should update.
 

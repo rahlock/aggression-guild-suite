@@ -158,7 +158,13 @@ function M:CanManage(t, name)
     return ns.Perm:IsOfficer(name or ns.Me())
 end
 
-Sync:DefineStore("teams", { scope = "guild", strictRelay = true, authority = function(sender, new, old)
+local V = Sync.V
+Sync:DefineStore("teams", { scope = "guild", strictRelay = true,
+    fields = {
+        v = V.num, name = V.str(60), leader = V.str(64), assists = V.list(V.str(64), 40),
+        g1 = V.list(V.str(64), 10), g2 = V.list(V.str(64), 10), on = V.bool, rosterOnly = V.bool, arrange = V.bool,
+    },
+    authority = function(sender, new, old)
     -- Checked against the sender's live guild rank on every client that receives it.
     return Default(new.id) ~= nil and M:CanManage(nil, sender)
 end })

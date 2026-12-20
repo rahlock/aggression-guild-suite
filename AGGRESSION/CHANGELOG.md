@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.5
+Security update. Everyone in the guild should update.
+- Summons: the **Summon** button only ever targets a raid or party member, or a player by a plain character name. Summon requests with a name that isn't a real character name are ignored, and "123" requests are only accepted for guild members and people in your group.
+- Shared data is checked much more strictly. Data passed on during sync is only taken from the member you asked for it, and officer-only data (consumable lists, permission settings, raid teams, alt links and profession entries an officer made for someone) is only taken from an officer. If someone passes on data in your name that you didn't write, AGGRESSION sends your real data again so it's put right for everyone online.
+- Every shared record is checked for the right shape and size before it is saved. A broken record from another player can no longer break the Professions, Attuned, Summons or Crafting tabs or the item tooltips, and broken records saved by earlier versions are cleaned up automatically.
+- Very long or unfinished addon messages are thrown away instead of being kept in memory.
+- After a login with nobody online to sync from, the next sync fetches everything instead of only recent changes.
+
 ## 2.6.4
 - Item tooltips: the "Crafted by" names no longer keep switching while you hover an item. They're always in the same order: online first, then highest skill, then by name.
 - Options: new "Show "Crafted by" on item tooltips" setting (on by default) to turn the AGGRESSION lines on item tooltips off.

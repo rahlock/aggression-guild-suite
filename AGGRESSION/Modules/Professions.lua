@@ -12,7 +12,15 @@ local M = ns:NewModule("professions", {
 })
 ns.Professions = M
 
-Sync:DefineStore("prof", { scope = "guild", bulk = true, authority = function(sender, new, old)
+local V = Sync.V
+Sync:DefineStore("prof", { scope = "guild", bulk = true, maxSize = 64 * 1024,
+    fields = {
+        prof = V.key, recipes = V.list(V.str(400), 1500), skill = V.num, max = V.num, spec = V.str(64),
+        class = V.str(20), level = V.num, manual = V.bool, scanned = V.num, auto = V.bool,
+    },
+    -- id is "<owner>:<profession>"
+    check = function(r) return r.ow ~= nil and r.prof ~= nil and r.id == r.ow .. ":" .. tostring(r.prof) end,
+    authority = function(sender, new, old)
     if Sync.Auth.Owner(sender, new, old) then return true end
     -- Officers may enter professions by hand for members who do not run AGGRESSION.
     return ns.Perm:IsOfficer(sender) and new.manual and (not old or old.manual) and true or false

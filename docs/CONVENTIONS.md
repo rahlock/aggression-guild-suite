@@ -40,6 +40,10 @@
     ("Wowhead: spell 433"). Lines are long (724 lines > 120 chars).
 15. **Live/test isolation**: anything global or persistent must branch on `ns.TEST` / use `ns.G`, `ns.SV`, and the
     Comm prefix (Init.lua:9-12, Comm.lua:13).
+16. **Defer to the live copy**: anything that acts on the world or pops up (pop-ups, sounds, logos, invites, raid
+    conversion or moves, surveys, secure buttons) returns early when `ns.DeferToLive("<module key>")` is true. It is
+    only ever true in the test copy while the live copy is loaded with that module on. `ns.Notify` already does this
+    (the test copy keeps only its chat line).
 
 ---
 

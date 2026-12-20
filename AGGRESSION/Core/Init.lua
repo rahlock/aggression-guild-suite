@@ -24,6 +24,19 @@ end
 -- Expose a single, deliberately small global for debugging and other addons.
 if ns.TEST then AGGRESSION_TEST_API = ns else AGGRESSION_API = ns end
 
+-- Live and test copies loaded together: anything that acts on the world or pops up
+-- (pop-ups, sounds, the countdown logo, invites, raid moves, surveys) is done by the live
+-- copy only. True in the test copy when the live AGGRESSION is loaded and, if a module
+-- key is given, has that module enabled. Always false in the live copy.
+function ns.DeferToLive(moduleKey)
+    if not ns.TEST then return false end
+    local live = _G.AGGRESSION_API
+    if type(live) ~= "table" or live == ns then return false end
+    if not moduleKey then return true end
+    local m = type(live.modules) == "table" and live.modules[moduleKey]
+    return type(m) == "table" and m.enabled == true
+end
+
 ---------------------------------------------------------------------------
 -- Secret-value guards (WoW Forever runs Midnight's secret value rules)
 ---------------------------------------------------------------------------

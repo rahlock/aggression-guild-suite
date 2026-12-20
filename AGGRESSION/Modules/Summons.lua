@@ -1,8 +1,8 @@
 -- AGGRESSION :: Modules/Summons.lua
 -- Simple summon board: members ask for a summon, warlocks accept and complete it.
 -- Requests sync to every guild member running AGGRESSION.
--- Anyone can also ask by typing "123" in guild, party or raid chat, with or
--- without AGGRESSION: every AGGRESSION member who sees the message adds the request to
+-- Anyone can also ask by typing "123" in guild chat, with or without AGGRESSION
+-- (only guild chat: say, yell, party, raid and public channels are ignored): every AGGRESSION member who sees the message adds the request to
 -- their own board (all with the same id, so it appears once).
 local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
@@ -101,6 +101,12 @@ end
 function M:FramesFor(unit)
     local out, seen = {}, {}
     local function add(f) if f and not seen[f] and ShowsUnit(f, unit) then seen[f] = true out[#out + 1] = f end end
+    -- Blizzard's own party frames have no global name on Forever: PartyFrame keeps them
+    -- in a pool and sets PartyFrame.MemberFrame1..4 (Blizzard_UnitFrame/Shared/PartyFrame.lua).
+    local pf = _G.PartyFrame
+    if type(pf) == "table" then
+        for i = 1, 4 do add(pf["MemberFrame" .. i]) end
+    end
     local LGF = LibStub and LibStub("LibGetFrame-1.0", true)
     if LGF and LGF.GetUnitFrame then
         local ok, f = pcall(LGF.GetUnitFrame, unit, { ignorePlayerFrame = true, ignoreTargetFrame = true,
@@ -396,7 +402,7 @@ function M:SummonClick(id)
 end
 
 ---------------------------------------------------------------------------
--- Chat: "123" on its own in guild, party or raid chat asks for a summon.
+-- Chat: "123" on its own in guild chat asks for a summon.
 ---------------------------------------------------------------------------
 function M.IsChatRequest(text)
     if type(text) ~= "string" or ns.IsSecret(text) then return false end
@@ -408,9 +414,38 @@ function M:ActiveFor(name)
     for _, r in ipairs(self:Active()) do if r.ow == name then return r end end
 end
 
+-- Warlocks get one pop-up per player at a time. A player who types 123 again while still
+-- waiting reminds them, but no more than once every REPEAT_GAP seconds.
+M.REPEAT_GAP = 60
+M.alerted = {}      -- full name -> GetTime() of their last pop-up
+
+-- With the test copy loaded next to AGGRESSION, only AGGRESSION shows the pop-up and the
+-- frame glow, so nothing appears twice.
+function M.Shadowed() return ns.TEST and _G.AGGRESSION_API ~= nil end
+
+function M:Alert(name, text, force)
+    name = type(name) == "string" and ns.FullName(name)
+    if not name or self.Shadowed() or not self:IsWarlock() or ns.IsMe(name) then return end
+    if ns.Clean(UnitLevel("player"), 0) < 20 then return end
+    local now, last = GetTime(), self.alerted[name]
+    if not force and last and now - last < self.REPEAT_GAP then return end
+    self.alerted[name] = now
+    ns.Notify("summon", "Summon request", text,
+        { icon = "Interface\\Icons\\Spell_Shadow_Twilight", highlight = M.HIGHLIGHT, onClick = function() UI:Open("summons") end })
+    self:Highlight(name)
+end
+
 function M:FromChat(sender)
     local name = ns.FullName(sender)
-    if not name or name == "" or self:ActiveFor(name) then return end
+    if not name or name == "" then return end
+    local cur = self:ActiveFor(name)
+    if cur then
+        -- Already waiting: remind the warlocks, unless one of them has taken it.
+        if cur.status == "open" and not cur.claimer then
+            self:Alert(name, ns.Short(name) .. " typed 123 for a summon")
+        end
+        return
+    end
     -- guild members, or anyone in my party / raid
     local m = ns.Guild:Get(name) or (ns.Guild.group and ns.Guild.group[name])
     if not m then return end
@@ -422,11 +457,7 @@ function M:FromChat(sender)
     -- Every AGGRESSION member online sees the same message and writes the same record,
     -- so it is stored without broadcasting it.
     if not Sync:Put("summon", rec, true) then return end
-    if M:IsWarlock() and not ns.IsMe(name) and UnitLevel("player") >= 20 then
-        ns.Notify("summon", "Summon request", ns.Short(name) .. " typed 123 for a summon",
-            { icon = "Interface\\Icons\\Spell_Shadow_Twilight", highlight = M.HIGHLIGHT, onClick = function() UI:Open("summons") end })
-        M:Highlight(name)
-    end
+    self:Alert(name, ns.Short(name) .. " typed 123 for a summon", true)
 end
 
 -- Where the player is: their own update, else the guild roster zone.
@@ -449,12 +480,11 @@ function M:OnEnable()
         M:Refresh()
         if next(M.lit) then M:UpdateHighlights() end
     end)
-    -- "123" in guild, party or raid chat
-    for _, ev in ipairs({ "CHAT_MSG_GUILD", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER" }) do
-        self:RegisterEvent(ev, function(_, _, text, sender)
-            if M.IsChatRequest(text) then ns.Try("summon-chat", M.FromChat, M, sender) end
-        end)
-    end
+    -- "123" in guild chat only, so a 123 in say, yell, party, raid or a public channel
+    -- doesn't pop up for anyone.
+    self:RegisterEvent("CHAT_MSG_GUILD", function(_, _, text, sender)
+        if M.IsChatRequest(text) then ns.Try("summon-chat", M.FromChat, M, sender) end
+    end)
     self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, _, unit, _, spellID)
         if unit ~= "player" or ns.IsSecret(spellID) then return end
         if spellID == ns.Data.SPELL_RITUAL_OF_SUMMONING then
@@ -493,14 +523,12 @@ ns.On(M, "STORE_CHANGED", function(_, store, rec, old, sender)
     M:Refresh()
     if next(M.lit) then M:UpdateHighlights() end
     if store ~= "summon" or not sender or not rec or rec.del then return end
-    if not old and rec.status == "open" and M:IsWarlock() and UnitLevel("player") >= 20 then
+    if not old and rec.status == "open" then
         -- Requests made by typing 123 in chat have no destination.
         local text = (rec.dest and rec.dest ~= "") and (ns.Short(rec.ow) .. " wants a summon to " .. rec.dest)
             or rec.chat and (ns.Short(rec.ow) .. " typed 123 for a summon")
             or (ns.Short(rec.ow) .. " wants a summon")
-        ns.Notify("summon", "Summon request", text,
-            { icon = "Interface\\Icons\\Spell_Shadow_Twilight", highlight = M.HIGHLIGHT, onClick = function() UI:Open("summons") end })
-        M:Highlight(rec.ow)
+        M:Alert(rec.ow, text, true)
     end
     if rec.ow == ns.Me() and old and old.status ~= rec.status then
         if rec.status == "claimed" then
@@ -706,7 +734,7 @@ function M:RefreshPage(page)
             page.mine:SetText(T:Wrap("gold", waiting .. (waiting == 1 and " player needs" or " players need") .. " a summon.")
                 .. " |cffbfbfbfClick Summon to target them, cast Ritual of Summoning, then click Done.|r")
         else
-            page.mine:SetText("|cffbfbfbfNeed a summon? Pick a place and click Request Summon, or type 123 in guild, party or raid chat.|r")
+            page.mine:SetText("|cffbfbfbfNeed a summon? Pick a place and click Request Summon, or type 123 in guild chat.|r")
         end
         if not page.dest:HasFocus() and page.dest:GetValue() == "" then
             local z = self:GroupLeaderZone()

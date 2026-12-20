@@ -8,6 +8,10 @@ Security and sync update. Everyone in the guild should update.
 - Shared data is no longer lost when the game briefly blocks addon messages (for example inside an instance): AGGRESSION waits and sends it again. Messages for someone who has just logged off are dropped straight away.
 
 ## 2.7.0
+- Summons: typing `123` asks for a summon in **guild chat only**. A 123 in say, yell, party, raid or a public channel no longer adds a request or pops up for warlocks.
+- Summons: typing `123` again while you're still waiting now reminds the warlocks (at most once a minute per player) instead of doing nothing. Once a warlock has taken the request, a repeat stays quiet.
+- Summons: the purple glow now also shows on Blizzard's default party frames. Before, it only found them with "Raid-Style Party Frames" turned on. Outside a party the pop-up still appears; only the Summons tab row is highlighted.
+- Summons: with the test copy (/aggr) loaded next to AGGRESSION, a summon request pops up and glows once, not twice.
 - Ready Check: your own character is always at the top of the list, with a gold stripe and a light gold background, whatever raid group you're in and however the answers come in. Everyone else keeps the raid-group order.
 - Summons: when a summon request pops up, that player is highlighted in purple: their row on the Summons tab, and their raid or party frame (a purple border and soft glow laid over it). Several requests light up several players, each on their own frame. The highlight goes away when the request is done, cancelled or taken by another warlock, or after 2 minutes; right-click the row and pick "Stop highlighting" to clear it sooner.
 - Works with Blizzard's raid and party frames, ElvUI, Grid2, Cell, VuhDo, HealBot and pfUI, and with any raid-frame addon LibGetFrame knows (it comes with WeakAuras). The raid frames themselves are never changed: AGGRESSION only lays its own see-through frame on top, so nothing breaks or gets blocked in combat. If the player's frame isn't on screen, only the Summons tab row is highlighted.

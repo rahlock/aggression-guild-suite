@@ -63,7 +63,7 @@ Later-defined modules used only at runtime: Professions→CraftRequests (`Profes
 
 | Module key | File | order | Store(s) owned | Comm handlers | Main WoW events | Depends on (runtime) |
 |---|---|---|---|---|---|---|
-| summons | Summons.lua | 10 | `summon` (guild, alsoGroup, 7 d) | – | CHAT_MSG_GUILD/PARTY*/RAID*, UNIT_SPELLCAST_SUCCEEDED, CONFIRM_SUMMON, ZONE_CHANGED_NEW_AREA, PLAYER_ENTERING_WORLD, REGEN_* | Sync, Guild, Perm, Presence, Player, Notify, UI.Table internals |
+| summons | Summons.lua | 10 | `summon` (guild, alsoGroup, 7 d) | – | CHAT_MSG_GUILD ("123", guild chat only), UNIT_SPELLCAST_SUCCEEDED, CONFIRM_SUMMON, ZONE_CHANGED_NEW_AREA, PLAYER_ENTERING_WORLD, REGEN_* | Sync, Guild, Perm, Presence, Player, Notify, UI.Table internals |
 | attunements | Attunements.lua | 20 | `prog`, `attheard` (90 d) | raw `Attune_Channel` prefix (not through Comm) | CHAT_MSG_ADDON, QUEST_TURNED_IN, UPDATE_FACTION, PLAYER_LEVEL_UP, BANKFRAME_OPENED | Sync, Comm (responder, lockdown), Guild, Player, `_G.Attune_DB`, `_G.AGGRESSION_API` |
 | professions | Professions.lua | 30 | `prof` (bulk) | – | TRADE_SKILL_*, CRAFT_SHOW, SKILL_LINES_CHANGED, CHAT_MSG_SKILL | Sync, Guild, Perm, Player, Data, RecipeData, CraftRequests, ItemTooltip |
 | craft | CraftRequests.lua | 31 | `craft` (14 d) | – | GET_ITEM_INFO_RECEIVED | Sync, Professions (index, mats, search), Notify |

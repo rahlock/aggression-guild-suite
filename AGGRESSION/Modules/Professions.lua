@@ -204,8 +204,10 @@ end
 -- those recipes aren't mine and must never be shared as mine. UNVERIFIED on Forever, so
 -- every function is feature-checked.
 local function ViewingOther()
-    local TS = C_TradeSkillUI
-    for _, f in ipairs({ TS and TS.IsTradeSkillLinked, TS and TS.IsTradeSkillGuild, TS and TS.IsNPCCrafting, IsTradeSkillLinked }) do
+    local TS = C_TradeSkillUI or {}
+    -- A list with gaps would stop ipairs early, so missing functions are tested in the loop.
+    local checks = { TS.IsTradeSkillLinked or false, TS.IsTradeSkillGuild or false, TS.IsNPCCrafting or false, IsTradeSkillLinked or false }
+    for _, f in ipairs(checks) do
         if type(f) == "function" then
             local ok, yes = pcall(f)
             if ok and yes and not ns.IsSecret(yes) then return true end

@@ -72,7 +72,10 @@ b.run("C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionName
       "C_TradeSkillUI.IsTradeSkillLinked = function() return true end")
 b.run("AGGRESSION_API.modules.professions:ScanTradeSkill()")
 check(b.eval("#" + rec + ".recipes") == 2 and b.eval(rec + ".skill") == 275, "a linked profession window is not shared as mine")
-b.run("C_TradeSkillUI.IsTradeSkillLinked = nil")
+b.run("C_TradeSkillUI.IsTradeSkillLinked = nil C_TradeSkillUI.IsTradeSkillGuild = function() return true end")
+b.run("AGGRESSION_API.modules.professions:ScanTradeSkill()")
+check(b.eval("#" + rec + ".recipes") == 2, "nor a guild profession window, when the first check doesn't exist")
+b.run("C_TradeSkillUI.IsTradeSkillGuild = nil")
 
 check(not errs(b), "no errors %s" % errs(b)[:3])
 print("\n%d failure(s)" % len(FAILS))

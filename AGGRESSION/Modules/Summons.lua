@@ -32,12 +32,19 @@ M.HIGHLIGHT = { 0.64, 0.42, 1.0 }
 -- on the Summons tab and their raid / party frame light up in the same purple, until the
 -- request is taken by another warlock, finished, cancelled or HIGHLIGHT_FOR runs out.
 --
--- Raid frames are protected, so we never change them: we only lay a frame of our own
--- (no secure template, mouse-transparent) over the one that shows that player, the same
--- way WeakAuras' glows work. That is safe in and out of combat. The frame is found by
--- the unit it shows (frame.unit or its "unit" attribute) compared with UnitIsUnit, never
--- by its name or position, and checked again every half second, so a recycled frame that
--- now shows someone else loses the highlight straight away.
+-- Raid frames are protected, so we never change them, never anchor to them and never
+-- parent to them. Our glow is a plain mouse-transparent frame on UIParent, placed by
+-- copying the raid frame's position (GetLeft/GetBottom/GetWidth/GetHeight, guarded
+-- against secret values). Nothing of ours is ever tied to a protected frame, so moving,
+-- showing or hiding the glow can't be blocked in combat. The frame is found by the unit
+-- it shows (frame.unit or its "unit" attribute) compared with UnitIsUnit, never by its
+-- name or position, and checked again every half second, so a recycled frame that now
+-- shows someone else loses the highlight straight away.
+--
+-- Cost: the named frames below are looked up once into M.frameCache, and looked up
+-- again only when the group changes, or (at most every RESCAN_EVERY seconds) when a lit
+-- player has no visible frame in the cache. Each pattern stops at the first few missing
+-- numbers, so a full scan is a few hundred lookups instead of thousands per tick.
 ---------------------------------------------------------------------------
 M.HIGHLIGHT_FOR = 120
 M.lit = {}          -- full name -> time the highlight ends
@@ -56,6 +63,10 @@ M.FRAME_NAMES = {
     "HealBot_Action_HealUnit%d",                                                      -- HealBot
     "pfRaid%d", "pfGroup%d",                                                          -- pfUI
 }
+M.RESCAN_EVERY = 0.5   -- seconds between rescans while a lit player has no frame
+local MAX_INDEX = 80   -- highest number tried for one-number names
+local MAX_PER_GROUP = 40
+local GAP = 3          -- give up on a list after this many missing numbers in a row
 
 function M:Highlight(name)
     name = ns.FullName(name)
@@ -93,8 +104,45 @@ local function ShowsUnit(f, unit)
     if not f or not f.IsVisible or not f:IsVisible() then return false end
     local u = UnitOfFrame(f)
     if not u then return false end
+    if u == unit then return true end
     local ok, same = pcall(UnitIsUnit, u, unit)
     return ok and ns.Clean(same, false) and true or false
+end
+
+-- Collects every named raid / party frame that exists right now into M.frameCache.
+-- Frames that don't exist are skipped; each list stops after GAP missing numbers.
+function M:ScanFrames()
+    local out, seen = {}, {}
+    local function add(f)
+        if type(f) == "table" and not seen[f] and f.IsVisible then seen[f] = true out[#out + 1] = f end
+    end
+    local function list(fmt, g, max)
+        local miss = 0
+        for i = 1, max do
+            local f = g and _G[fmt:format(g, i)] or (not g and _G[fmt:format(i)])
+            if f then miss = 0 add(f) else
+                miss = miss + 1
+                if miss >= GAP then break end
+            end
+        end
+    end
+    for _, pat in ipairs(self.FRAME_NAMES) do
+        local _, n = pat:gsub("%%d", "")
+        if n == 1 then
+            list(pat, nil, MAX_INDEX)
+        else
+            -- some addons put the whole raid under one header, so up to 40 per header
+            for g = 1, 8 do list(pat, g, MAX_PER_GROUP) end
+        end
+    end
+    self.frameCache = out
+    self.scannedAt = GetTime()
+    return out
+end
+
+-- Forget the cached frames (the group changed, so frames may have been made or reused).
+function M:ForgetFrames()
+    self.frameCache = nil
 end
 
 -- The visible frames showing this unit (usually one; two if two raid-frame addons are on).
@@ -113,16 +161,47 @@ function M:FramesFor(unit)
             ignoreTargettargetFrame = true, ignorePartyTargetFrame = true, ignoreFocusFrame = true, returnAll = false })
         if ok then add(f) end
     end
-    for _, pat in ipairs(self.FRAME_NAMES) do
-        local _, n = pat:gsub("%%d", "")
-        if n == 1 then
-            for i = 1, 80 do add(_G[pat:format(i)]) end
-        else
-            -- some addons put the whole raid under one header, so up to 40 per header
-            for g = 1, 8 do for i = 1, 40 do add(_G[pat:format(g, i)]) end end
-        end
-    end
+    for _, f in ipairs(self.frameCache or self:ScanFrames()) do add(f) end
     return out
+end
+
+-- A plain number from a frame's geometry, or nil when it is missing or secret.
+local function Num(f, method)
+    local fn = f[method]
+    if not fn then return nil end
+    local ok, v = pcall(fn, f)
+    v = ok and ns.Clean(v) or nil
+    return type(v) == "number" and v or nil
+end
+
+-- Puts the glow where its target frame is, in UIParent's coordinates. Returns false
+-- when the target's position can't be read (missing or secret), so the caller hides it.
+local function Place(g)
+    local f = g.target
+    local l, b = Num(f, "GetLeft"), Num(f, "GetBottom")
+    local w, h = Num(f, "GetWidth"), Num(f, "GetHeight")
+    local fs, us = Num(f, "GetEffectiveScale"), Num(UIParent, "GetEffectiveScale")
+    if not (l and b and w and h and fs and us) or us == 0 then return false end
+    local k = fs / us
+    l, b, w, h = l * k, b * k, w * k, h * k
+    if l ~= g.pl or b ~= g.pb or w ~= g.pw or h ~= g.ph then
+        g.pl, g.pb, g.pw, g.ph = l, b, w, h
+        g:ClearAllPoints()
+        g:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l, b)
+        g:SetSize(w, h)
+    end
+    return true
+end
+
+-- Draw order: above the raid frame it covers. Read once per target, secret-guarded.
+local STRATA = { BACKGROUND = true, LOW = true, MEDIUM = true, HIGH = true, DIALOG = true }
+local function Layer(g)
+    local f = g.target
+    local ok, s = pcall(f.GetFrameStrata, f)
+    s = ok and ns.Clean(s) or nil
+    g:SetFrameStrata(STRATA[s] and s or "MEDIUM")
+    local lvl = Num(f, "GetFrameLevel") or 1
+    g:SetFrameLevel(math.max(1, math.min(10000, math.floor(lvl) + 20)))
 end
 
 M.glows = {}
@@ -146,41 +225,77 @@ local function Glow(i)
         if e[3] then t:SetWidth(e[3]) else t:SetHeight(e[4]) end
         g.edges[#g.edges + 1] = t
     end
-    g:SetScript("OnUpdate", function(self)
+    g.since = 0
+    g:SetScript("OnUpdate", function(self, elapsed)
         self.fill:SetAlpha(0.10 + 0.12 * (0.5 + 0.5 * math.sin(GetTime() * 5)))
+        -- follow the raid frame if it moves between checks (a few reads, 10 times a second)
+        self.since = self.since + (elapsed or 0)
+        if self.since < 0.1 then return end
+        self.since = 0
+        if not self.target or not self.target:IsVisible() or not Place(self) then self:Hide() end
     end)
     g:Hide()
     M.glows[i] = g
     return g
 end
 
+-- With the live AGGRESSION loaded next to the test copy, the live copy draws the glow
+-- for anyone it already lights up, so the two don't stack on the same frame.
+local function LiveLights(name)
+    if not ns.TEST then return false end
+    local live = AGGRESSION_API and AGGRESSION_API.modules and AGGRESSION_API.modules.summons
+    if type(live) ~= "table" or live == M or type(live.IsHighlighted) ~= "function" then return false end
+    local ok, on = pcall(live.IsHighlighted, live, name)
+    return ok and on == true
+end
+
 -- Puts a glow over the raid frame of every lit-up player, and takes away the rest.
 function M:UpdateHighlights()
-    local n, any = 0, false
+    local now = GetTime()
+    local want = {}     -- { name, unit } of players that should get a frame glow
+    local any = false
     for name, untilT in pairs(self.lit) do
-        if GetTime() > untilT or not self:ActiveFor(name) then
+        if now > untilT or not self:ActiveFor(name) then
             self.lit[name] = nil
         elseif self:IsHighlighted(name) then
             any = true
             local g = ns.Guild.group and ns.Guild.group[name]
-            if g and g.unit then
-                for _, f in ipairs(self:FramesFor(g.unit)) do
-                    n = n + 1
-                    local glow = Glow(n)
-                    glow.target, glow.who = f, name
-                    glow:ClearAllPoints()
-                    glow:SetAllPoints(f)
-                    glow:SetFrameStrata(f:GetFrameStrata())
-                    glow:SetFrameLevel(math.min(10000, (f:GetFrameLevel() or 1) + 20))
-                    glow:Show()
-                end
+            if g and type(g.unit) == "string" and not LiveLights(name) then want[#want + 1] = { name, g.unit } end
+        end
+    end
+    -- A lit player with no visible frame in the cache: frames may have been made since
+    -- the last scan. Rescan, but not more often than RESCAN_EVERY.
+    local found = {}
+    local missing = false
+    for i, w in ipairs(want) do
+        found[i] = self:FramesFor(w[2])
+        if #found[i] == 0 then missing = true end
+    end
+    if missing and (not self.scannedAt or now - self.scannedAt >= self.RESCAN_EVERY - 0.001) then
+        self:ScanFrames()
+        for i, w in ipairs(want) do
+            if #found[i] == 0 then found[i] = self:FramesFor(w[2]) end
+        end
+    end
+    local n = 0
+    for i, w in ipairs(want) do
+        for _, f in ipairs(found[i]) do
+            local glow = Glow(n + 1)
+            local moved = glow.target ~= f
+            glow.target, glow.who = f, w[1]
+            if moved then glow.pl = nil Layer(glow) end
+            if Place(glow) then
+                n = n + 1
+                glow:Show()
+            else
+                glow:Hide()
+                glow.target, glow.who = nil, nil
             end
         end
     end
     for i = n + 1, #self.glows do
         local glow = self.glows[i]
         glow:Hide()
-        glow:ClearAllPoints()
         glow.target, glow.who = nil, nil
     end
     -- keep checking while anything is lit (frames get reused and players move around)
@@ -192,11 +307,11 @@ function M:UpdateHighlights()
     end
     if self.page and self.page:IsVisible() and self.page.list then
         local was = self.litShown or ""
-        local now = {}
-        for name in pairs(self.lit) do if self:IsHighlighted(name) then now[#now + 1] = name end end
-        table.sort(now)
-        now = table.concat(now, ",")
-        if now ~= was then self.litShown = now self.page.list:Render() end
+        local cur = {}
+        for name in pairs(self.lit) do if self:IsHighlighted(name) then cur[#cur + 1] = name end end
+        table.sort(cur)
+        cur = table.concat(cur, ",")
+        if cur ~= was then self.litShown = cur self.page.list:Render() end
     end
 end
 
@@ -419,13 +534,18 @@ end
 M.REPEAT_GAP = 60
 M.alerted = {}      -- full name -> GetTime() of their last pop-up
 
--- With the test copy loaded next to AGGRESSION, only AGGRESSION shows the pop-up and the
--- frame glow, so nothing appears twice.
+-- With the test copy loaded next to AGGRESSION, only AGGRESSION shows the pop-up, so it
+-- doesn't appear twice. The test copy still lights up the row on its own Summons tab; the
+-- frame glow is left to AGGRESSION (see LiveLights).
 function M.Shadowed() return ns.TEST and _G.AGGRESSION_API ~= nil end
 
 function M:Alert(name, text, force)
     name = type(name) == "string" and ns.FullName(name)
-    if not name or self.Shadowed() or not self:IsWarlock() or ns.IsMe(name) then return end
+    if not name or not self:IsWarlock() or ns.IsMe(name) then return end
+    if self.Shadowed() then
+        if ns.Clean(UnitLevel("player"), 0) >= 20 then self:Highlight(name) end
+        return
+    end
     if ns.Clean(UnitLevel("player"), 0) < 20 then return end
     local now, last = GetTime(), self.alerted[name]
     if not force and last and now - last < self.REPEAT_GAP then return end
@@ -477,6 +597,7 @@ function M:OnEnable()
     self:RegisterEvent("PLAYER_REGEN_DISABLED", function() M:HideOverlays() end)
     self:RegisterEvent("PLAYER_REGEN_ENABLED", function() M:PlaceOverlays() end)
     ns.On(self, "GROUP_UPDATED", function()
+        M:ForgetFrames()
         M:Refresh()
         if next(M.lit) then M:UpdateHighlights() end
     end)

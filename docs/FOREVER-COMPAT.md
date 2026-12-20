@@ -189,7 +189,7 @@ Minimap button:
 - The exact whisper, invite and `/target` name format ("First-Last" vs "First Last") for players outside the group.
 - Whether `SendAddonMessage` returns 11 inside instances outside encounters while `InChatMessagingLockdown()` is false (R2), and Forever's exact addon-message throttle numbers.
 - Whether the `skillLevel=0` observation from `C_TradeSkillUI` still holds on the current build (B3).
-- Whether `GetFrameStrata` on raid frames is secret in practice (R8).
+- Whether `GetFrameStrata` on raid frames is secret in practice (R8). Since D9 the glow reads strata, level and geometry (`GetLeft`, `GetBottom`, `GetWidth`, `GetHeight`, `GetEffectiveScale`) from raid frames behind `ns.Clean` and falls back (MEDIUM strata, or no glow) when they are secret. Reading geometry of protected frames from addon code is LIKELY allowed in combat; check in game.
 - The secrecy of other players' auras when out of combat inside raids.
 - Whether `UICheckButtonTemplate`, `InputBoxTemplate`, `SearchBoxTemplate` and `GameTooltipTemplate` are defined on Forever. Their defining file was not fetched; they are only seen inherited by Blizzard XML, and the UI works per CL.
 - Minimap button placement on the reskinned Camelot minimap.

@@ -6,12 +6,14 @@
 - Works with Blizzard's raid and party frames, ElvUI, Grid2, Cell, VuhDo, HealBot and pfUI, and with any raid-frame addon LibGetFrame knows (it comes with WeakAuras). The raid frames themselves are never changed: AGGRESSION only lays its own see-through frame on top, so nothing breaks or gets blocked in combat. If the player's frame isn't on screen, only the Summons tab row is highlighted.
 
 ## 2.6.5
-Security update. Everyone in the guild should update.
-- Summons: the **Summon** button only ever targets a raid or party member, or a player by a plain character name. Summon requests with a name that isn't a real character name are ignored, and "123" requests are only accepted for guild members and people in your group.
-- Shared data is checked much more strictly. Data passed on during sync is only taken from the member you asked for it, and officer-only data (consumable lists, permission settings, raid teams, alt links and profession entries an officer made for someone) is only taken from an officer. If someone passes on data in your name that you didn't write, AGGRESSION sends your real data again so it's put right for everyone online.
-- Every shared record is checked for the right shape and size before it is saved. A broken record from another player can no longer break the Professions, Attuned, Summons or Crafting tabs or the item tooltips, and broken records saved by earlier versions are cleaned up automatically.
-- Very long or unfinished addon messages are thrown away instead of being kept in memory.
+Security and stability update. Everyone in the guild should update, officers first.
+- Summons: the **Summon** button only ever targets a raid or party member, or a player with a normal character name. "123" summon requests are only taken from guild members and people in your group.
+- Shared guild data is checked more carefully before it's saved. Officer-only settings (consumable lists, permissions, raid teams, and alt links or profession entries an officer made for someone) are only taken from officers.
+- If your own data ever reaches someone in the wrong form, AGGRESSION sends your real data again so it's put right for everyone online.
+- A damaged record from another player can no longer break the Professions, Attuned, Summons or Crafting tabs or the item tooltips. Damaged records saved by earlier versions are cleaned up automatically.
+- Addon messages use less memory.
 - After a login with nobody online to sync from, the next sync fetches everything instead of only recent changes.
+- Until your officers update, alt links and profession entries made by officers may take a little longer to reach players who just joined.
 
 ## 2.6.4
 - Item tooltips: the "Crafted by" names no longer keep switching while you hover an item. They're always in the same order: online first, then highest skill, then by name.

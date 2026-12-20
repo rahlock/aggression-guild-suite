@@ -325,7 +325,8 @@ ns.Comm:RegisterHandler("TEAMINV", function(sender, d)
         if msg ~= "" then ns.Print(msg) end
     end
     if fromLead and (M:IsLeader(t, ns.Me()) or M:IsAssist(t, ns.Me())) and d.res then
-        M.log[t.id] = { text = ns.Short(sender) .. ": " .. ns.SafeText(d.note or d.msg or d.res, 200), t = U.Now() }
+        M.log[t.id] = { text = ns.Short(sender) .. ": " .. ns.SafeText((type(d.note) == "string" and d.note) or (type(d.msg) == "string" and d.msg)
+            or (type(d.res) == "string" and d.res) or "?", 200), t = U.Now() }
         M:Refresh()
     end
 end)

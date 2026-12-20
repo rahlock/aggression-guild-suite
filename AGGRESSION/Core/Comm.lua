@@ -38,11 +38,15 @@ local MAX_PARTS, PART_TIMEOUT = 400, 60
 -- Messages are only taken from guild members and people in my group. One from someone the
 -- rosters don't know yet (they just joined, or the roster hasn't loaded) waits this long
 -- for a roster update, within these limits, and is then thrown away.
-local HOLD_FOR, HOLD_MAX, HOLD_BYTES = 30, 100, 64 * 1024
+-- Longer than the 60 s roster poll; one sender may only use a small share of the room.
+local HOLD_FOR, HOLD_MAX, HOLD_BYTES = 90, 100, 64 * 1024
+local HOLD_PER_SENDER, HOLD_BYTES_PER_SENDER = 10, 16 * 1024
 local held, heldBytes = {}, 0
 Comm._held = held
--- Pause after the game refuses a send because addon messages are locked down right now.
-local LOCKDOWN_PAUSE = 5
+-- Pause for a channel after the game refuses a send on it because addon messages are locked
+-- down there right now; a part still refused after LOCKDOWN_GIVE_UP seconds is dropped.
+local LOCKDOWN_PAUSE, LOCKDOWN_GIVE_UP = 5, 600
+Comm.distPaused = {}     -- dist -> GetTime() until which sends on it wait
 
 local function Bucket(prefix)
     local b = buckets[prefix]
@@ -196,13 +200,13 @@ function Comm:Send(msgType, data, dist, target, bulk)
     self.msgSeq = (self.msgSeq or 0) + 1
     local group = self.msgSeq
     if #text <= max then
-        q[#q + 1] = { dist = dist, target = target, text = "S" .. text }
+        q[#q + 1] = { dist = dist, target = target, text = "S" .. text, at = GetTime() }
     else
         local n = math.ceil(#text / max)
         for i = 1, n do
             local chunk = text:sub((i - 1) * max + 1, i * max)
             local tag = (i == 1) and "F" or (i == n and "L" or "M")
-            q[#q + 1] = { dist = dist, target = target, text = tag .. chunk, group = group }
+            q[#q + 1] = { dist = dist, target = target, text = tag .. chunk, group = group, at = GetTime() }
         end
     end
     -- Guard against runaway queues (e.g. long lockdowns): keep the newest 400 parts,
@@ -260,14 +264,19 @@ function Comm:Pump()
                     table.remove(q, 1)
                     self.stats.dropped = self.stats.dropped + 1
                 end
+            elseif (self.distPaused[m.dist] or 0) > GetTime() then
+                -- That channel is locked down for now; this prefix waits, the others go on.
+                break
             else
                 local r = RawSend(prefix, m.text, m.dist, m.target)
-                if r == "lockdown" then
-                    -- Messages are blocked here for now (an instance or encounter): keep the
-                    -- queue as it is and try again later instead of losing it.
-                    self.pausedUntil = GetTime() + LOCKDOWN_PAUSE
+                if r == "lockdown" and GetTime() - (m.at or GetTime()) > LOCKDOWN_GIVE_UP then
+                    r = "drop"
+                elseif r == "lockdown" then
+                    -- Messages are blocked on this channel for now (an instance or encounter):
+                    -- keep the part and try again later instead of losing it.
+                    self.distPaused[m.dist] = GetTime() + LOCKDOWN_PAUSE
                     self.stats.lockdownDeferrals = self.stats.lockdownDeferrals + 1
-                    return
+                    break
                 end
                 if r == "offline" and m.dist == "WHISPER" then
                     self.gone[Key(m.target)] = U.Now()
@@ -360,24 +369,50 @@ function Comm:Dispatch(sender, env, dist, bytes)
     if h then ns.Try("comm:" .. env.t, h, sender, env.d, dist, env.p) end
 end
 
+local function DropHeld(i)
+    heldBytes = heldBytes - held[i].bytes
+    table.remove(held, i)
+    Comm.stats.unknown = (Comm.stats.unknown or 0) + 1
+end
+
 function Comm:Hold(sender, env, dist, bytes)
     self:ExpireHeld()
-    if #held >= HOLD_MAX or heldBytes + bytes > HOLD_BYTES then
-        self.stats.unknown = (self.stats.unknown or 0) + 1
-        return
+    if bytes > HOLD_BYTES_PER_SENDER then self.stats.unknown = (self.stats.unknown or 0) + 1 return end
+    -- Each sender gets a small share: their own oldest message makes room for a new one.
+    local n, nb, first = 0, 0, nil
+    for i, m in ipairs(held) do
+        if m.sender == sender then n, nb, first = n + 1, nb + m.bytes, first or i end
+    end
+    while first and (n >= HOLD_PER_SENDER or nb + bytes > HOLD_BYTES_PER_SENDER) do
+        nb = nb - held[first].bytes
+        n = n - 1
+        DropHeld(first)
+        first = nil
+        for i, m in ipairs(held) do if m.sender == sender then first = i break end end
+    end
+    -- Still full: the sender holding the most gives up their oldest message.
+    while #held > 0 and (#held >= HOLD_MAX or heldBytes + bytes > HOLD_BYTES) do
+        local count, top = {}, nil
+        for _, m in ipairs(held) do
+            count[m.sender] = (count[m.sender] or 0) + m.bytes
+            if not top or count[m.sender] > count[top] then top = m.sender end
+        end
+        for i, m in ipairs(held) do if m.sender == top then DropHeld(i) break end end
     end
     held[#held + 1] = { sender = sender, env = env, dist = dist, bytes = bytes, t = GetTime() }
     heldBytes = heldBytes + bytes
+    -- Someone the roster doesn't know may have just joined: ask for a fresh roster.
+    local now = GetTime()
+    if not self.rosterAsked or now - self.rosterAsked > 10 then
+        self.rosterAsked = now
+        if ns.Guild and ns.Guild.Request then ns.Guild:Request() end
+    end
 end
 
 function Comm:ExpireHeld()
     local now = GetTime()
     for i = #held, 1, -1 do
-        if now - held[i].t > HOLD_FOR then
-            heldBytes = heldBytes - held[i].bytes
-            table.remove(held, i)
-            self.stats.unknown = (self.stats.unknown or 0) + 1
-        end
+        if now - held[i].t > HOLD_FOR then DropHeld(i) end
     end
 end
 

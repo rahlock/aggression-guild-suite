@@ -673,11 +673,16 @@ ns.Comm:RegisterHandler("SREQ", function(sender, d)
     Sync:ServeRequest(sender, d.s, d.o)
 end)
 
-ns.Comm:RegisterHandler("GHELLO", function(sender)
-    if not ns.Guild:InMyGroup(sender) then return end
+local function OnGroupHello(sender, retried)
+    if not ns.Guild:InMyGroup(sender) then
+        -- My own group list may not have caught up with their joining yet.
+        if not retried then ns.After(1.5, function() OnGroupHello(sender, true) end) end
+        return
+    end
     ns.Guild:NoteGroupPeer(sender)
     ns.After(0.5 + math.random(), function() Sync:ServeGroup(sender) end)
-end)
+end
+ns.Comm:RegisterHandler("GHELLO", function(sender) OnGroupHello(sender) end)
 
 ns.On(ns, "ROSTER_UPDATED", function() if #Sync.pending > 0 then Sync:RetryPending() end end)
 ns.On(ns, "LOGIN", function()

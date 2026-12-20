@@ -188,6 +188,50 @@ check(b.eval("AGGRESSION_API.modules.summons:ActiveFor('Delta Smith') ~= nil"), 
 a.run("""AGGRESSION_API.Guild.group = { ["Krb Shot"] = { name = "Krb Shot", unit = "party1", class = "HUNTER" } }""")
 a.fire("CHAT_MSG_PARTY", "123", "Krb-Shot"); a.advance(1)
 check(a.eval("AGGRESSION_API.modules.summons:ActiveFor('Krb Shot') ~= nil"), "123 in party chat works, even for someone outside the guild")
+print("== summon request lights up the player (Summons tab row and raid frame)")
+SM = "AGGRESSION_API.modules.summons"
+a.run("""function UnitIsUnit(x, y) return x == y end
+for i = 1, 3 do local f = CreateFrame("Button", "CompactPartyFrameMember" .. i, UIParent) f.unit = "party" .. i f:Show() end""")
+check(a.eval(SM + ":IsHighlighted('Krb Shot')") is True, "the 123 notice lit up Krb")
+a.advance(0.6)
+check(a.eval(SM + ".glows[1] and " + SM + ".glows[1]:IsShown() and " + SM + ".glows[1].target == CompactPartyFrameMember1"),
+      "a glow sits over Krb's party frame")
+check(a.eval("#" + SM + ":FramesFor('party1')") == 1, "only the frame showing Krb")
+a.run('AGGRESSION_API.UI:Open() AGGRESSION_API.UI:ShowPage("summons") %s:RefreshPage(%s)' % (SM, SP))
+tint = a.eval("""(function() local t = %s.list t:Render() for _, r in ipairs(t.rows) do
+  if r.data and r.data.ow == 'Krb Shot' then return r.tint:IsShown() end end end)()""" % SP)
+check(tint is True, "Krb's row on the Summons tab is highlighted")
+# frames get reused: the same frame now shows someone else
+a.run("CompactPartyFrameMember1.unit = 'party2' CompactPartyFrameMember2.unit = 'party1'")
+a.advance(0.6)
+check(a.eval(SM + ".glows[1].target == CompactPartyFrameMember2"), "when frames are reused the glow follows Krb, not the old frame")
+# a second request
+a.run("""AGGRESSION_API.Guild.group["Zed Shot"] = { name = "Zed Shot", unit = "party3", class = "HUNTER" }""")
+a.fire("CHAT_MSG_PARTY", "123", "Zed-Shot"); a.advance(0.6)
+lit = a.eval("(function() local o = {} for i, g in ipairs(%s.glows) do if g:IsShown() then o[#o+1] = g.who end end table.sort(o) return table.concat(o, ',') end)()" % SM)
+check(lit == "Krb Shot,Zed Shot", "two requests: both players are lit, each on their own frame (%s)" % lit)
+check(a.eval("(function() for _, g in ipairs(%s.glows) do if g.who == 'Zed Shot' then return g.target == CompactPartyFrameMember3 end end end)()" % SM), "Zed's glow is on Zed's frame")
+# another warlock takes Krb's request
+a.run("local r = %s:ActiveFor('Krb Shot') r.claimer = 'Other Lock' r.status = 'claimed' AGGRESSION_API.Emit('STORE_CHANGED', 'summon', r, r, 'Other Lock')" % SM)
+a.advance(0.6)
+lit = a.eval("(function() local o = {} for i, g in ipairs(%s.glows) do if g:IsShown() then o[#o+1] = g.who end end return table.concat(o, ',') end)()" % SM)
+check(lit == "Zed Shot", "taken by another warlock: Krb's highlight goes away, Zed's stays (%s)" % lit)
+# hidden raid frames: no glow, but the row still lights up
+a.run("CompactPartyFrameMember3:Hide()"); a.advance(0.6)
+check(not a.eval("(function() for _, g in ipairs(%s.glows) do if g:IsShown() then return true end end end)()" % SM), "no glow when Zed's frame isn't shown")
+check(a.eval(SM + ":IsHighlighted('Zed Shot')") is True, "but Zed is still highlighted on the Summons tab")
+# a raid-frame addon through LibGetFrame
+a.run("""__lgfFrame = CreateFrame("Button", "SomeAddonUnitButton", UIParent) __lgfFrame.unit = "party3" __lgfFrame:Show()
+LibStub = function(name) if name == "LibGetFrame-1.0" then return { GetUnitFrame = function(u) if u == "party3" then return __lgfFrame end end } end end""")
+a.advance(0.6)
+check(a.eval("(function() for _, g in ipairs(%s.glows) do if g:IsShown() and g.target == __lgfFrame then return true end end end)()" % SM), "raid-frame addons found through LibGetFrame get the glow too")
+a.run("LibStub = nil")
+# times out
+a.advance(130)
+check(a.eval(SM + ":IsHighlighted('Zed Shot')") is False and not a.eval("(function() for _, g in ipairs(%s.glows) do if g:IsShown() then return true end end end)()" % SM),
+      "the highlight goes away after 2 minutes")
+check(a.eval(SM + ".hlTicker") is None, "and stops checking")
+check(not errs(a), "no errors %s" % errs(a)[:2])
 a.fire("CHAT_MSG_RAID", "123", "Alpha-Smith"); a.advance(1)
 check(a.eval("AGGRESSION_API.modules.summons:ActiveFor('Alpha Smith') ~= nil"), "123 in raid chat works")
 a.run("AGGRESSION_API.Guild.group = {}")

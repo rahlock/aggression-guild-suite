@@ -23,7 +23,7 @@ The window has these tabs along the bottom: Members, Professions, Crafting, Cons
   Only a message that is exactly `123` counts.
 - Warlocks see **Player, Where they are, Going to, Status** and press **Summon**: it takes the
   request, invites the player if needed and targets them, so you can cast Ritual of Summoning.
-  Then press **Done** (or **Let Go** to give it back). Warlocks can also clear requests made in chat.
+  Then press **Done** to end the request. Warlocks can also clear requests made in chat.
 - Warlocks can tick **I can summon**; the Warlocks list on the right shows who is
   Ready / Online / Offline.
 - Casting Ritual of Summoning marks the request "Being summoned"; for AGGRESSION users,

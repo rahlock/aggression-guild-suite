@@ -284,8 +284,6 @@ function M:Accept(id)
     return rec
 end
 
-function M:Release(id) return Sync:Update("summon", id, { status = "open", claimer = false }) end
-
 function M:Complete(id)
     local rec = Sync:Update("summon", id, { status = "done", closed = U.Now() })
     return rec
@@ -491,7 +489,7 @@ end)
 -- UI
 ---------------------------------------------------------------------------
 -- Button labels in the list (kept as plain words so new players know what each does).
-M.ACT = { summon = "Summon", done = "Done", release = "Let Go", cancel = "Cancel" }
+M.ACT = { summon = "Summon", done = "Done", cancel = "Cancel" }
 
 function M:RowActions(r)
     local acts = {}
@@ -503,7 +501,6 @@ function M:RowActions(r)
     if r.claimer == me then
         if r.ow ~= me then acts[#acts + 1] = { M.ACT.summon, function() M:SummonClick(r.id) end } end
         acts[#acts + 1] = { M.ACT.done, function() M:Complete(r.id) end }
-        acts[#acts + 1] = { M.ACT.release, function() M:Release(r.id) end }
     elseif self:IsWarlock() and st == "open" and r.ow ~= me then
         acts[#acts + 1] = { M.ACT.summon, function() M:SummonClick(r.id) end }
     end

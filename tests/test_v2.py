@@ -123,7 +123,7 @@ net.pump(10)
 check(b.eval('AGGRESSION_API.modules.summons:MyRequest().claimer') == "Alpha Smith", "clicking Summon takes the request, synced to requester")
 check(any("Summon accepted" in l for l in b.chat()), "requester notified when accepted")
 check(a.eval("__invited") is not None, "Summon invites the player to my group (%s)" % a.eval("__invited"))
-check(actions(a, SP) == "Summon,Done,Let Go", "after taking it: Summon, Done, Let Go (%s)" % actions(a, SP))
+check(actions(a, SP) == "Summon,Done", "after taking it: Summon, Done, no Let Go (%s)" % actions(a, SP))
 # Bravo joins my party: Summon now targets their party unit
 a.run("""AGGRESSION_API.Guild.group = { ["Alpha Smith"] = { name = "Alpha Smith", unit = "player" },
   ["Bravo Smith"] = { name = "Bravo Smith", unit = "party1" } }

@@ -82,14 +82,27 @@ end
 ---------------------------------------------------------------------------
 -- Auras (only meaningful out of combat; secret aura data is skipped)
 ---------------------------------------------------------------------------
+-- Whether auras are secret right now (combat, encounters): reading them by index then
+-- raises errors on Forever (docs/FOREVER-COMPAT.md, rule 3). C_Secrets is VERIFIED present.
+function P.AurasSecret()
+    if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+        local ok, secret = pcall(C_Secrets.ShouldAurasBeSecret)
+        if ok and secret ~= false and secret ~= nil then return true end
+    end
+    return false
+end
+
+-- ids, names, readable. Nothing is read while auras are secret, and a read that fails
+-- counts as unreadable.
 function P:Auras(unit)
     unit = unit or "player"
     local ids, names = {}, {}
     local getter = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
-    if not getter then return ids, names, false end
+    if not getter or P.AurasSecret() then return ids, names, false end
     for i = 1, 60 do
         local ok, aura = pcall(getter, unit, i, "HELPFUL")
-        if not ok or not aura then break end
+        if not ok then return {}, {}, false end
+        if not aura then break end
         local id, name = ns.Clean(aura.spellId), ns.Clean(aura.name)
         if id then ids[id] = true end
         if name then names[name] = true end

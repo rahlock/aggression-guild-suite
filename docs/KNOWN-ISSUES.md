@@ -8,9 +8,7 @@
 - None open.
 
 ## Medium
-- **Aura reads in combat.** On Forever, auras read by index are secret in combat; the scan catches the error but still reports its data as valid, so the Ready Check can show everyone missing everything. Gate on `C_Secrets.ShouldAurasBeSecret()`. Client.
-- **`GetItemSpell` does not exist on Forever** (`Modules/RaidCheck.lua:113,275`); use `C_Item.GetItemSpell`.
-- **Ready / Not Ready buttons** call `ConfirmReadyCheck` (reached only through a deprecation shim) and then always hide Blizzard's ready-check frame, so a blocked answer is lost while the grid shows "ready". Client.
+- **Ready / Not Ready buttons** call `C_PartyInfo.ConfirmReadyCheck` from an addon button, which may be blocked on Forever (`HasRestrictions`). Since 2.7.2 Blizzard's frame stays up until the game confirms the answer, so nothing is lost, but whether the buttons work at all still has to be checked. Client.
 - **Live and test copies together** both open the Ready Check window and countdown logo, both notify, and both run raid auto-arrange, which can undo each other's swaps. Needs one "defer to live copy" helper. Until then, don't run both in a real raid.
 - **Professions index rebuild** costs 50–380 ms after every roster update; **Ready Check window** rebuilds all rows per record, per aura change and every second, with no debounce.
 - **2.7.0 raid-frame glow** (Summons): the cost and combat problems found by the audit are fixed (frame cache, no anchoring to raid frames, secret-value guards; see DECISIONS D9). Still to check in game: the glow lines up with raid and party frames at different UI and raid-frame scales, shows in combat with no ADDON_ACTION_BLOCKED, and appears once with live and test copies loaded. Frame lists that skip numbers (HealBot, VuhDo unverified) would miss frames after a gap of 3. Client.

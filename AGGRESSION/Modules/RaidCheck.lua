@@ -91,9 +91,19 @@ end
 -- Preparation groups (RaidCheckData.lua): items that do the same job. Any item in a
 -- group counts, so a player is never marked missing for picking a different but equally
 -- valid option (Mongoose vs Greater Agility, Baked Salmon vs Nightfin Soup, oil vs stone).
--- Buff groups are recognised by the spell each item casts (GetItemSpell), which the game
+-- Buff groups are recognised by the spell each item casts (ItemSpell below), which the game
 -- gives in the player's own language.
 ---------------------------------------------------------------------------
+-- The spell an item casts, in the player's language. The global GetItemSpell is gone on
+-- Forever; C_Item.GetItemSpell (VERIFIED, docs/FOREVER-COMPAT.md) returns name, id.
+local function ItemSpell(id)
+    local f = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    if not f then return nil end
+    local ok, name = pcall(f, id)
+    if ok and type(name) == "string" and not ns.IsSecret(name) then return name end
+end
+M.ItemSpell = ItemSpell
+
 local pendingItems = 0
 local groupBuffNames
 local lastBuild = 0
@@ -115,8 +125,8 @@ function M:GroupBuffNames()
         if g.kind == "buff" then
             out[key] = {}
             for _, id in ipairs(g.items) do
-                local name = GetItemSpell and GetItemSpell(id)
-                if type(name) == "string" and not ns.IsSecret(name) then
+                local name = ItemSpell(id)
+                if name then
                     if not eating[name] then out[key][name] = id end
                 else
                     pend = pend + 1
@@ -126,7 +136,7 @@ function M:GroupBuffNames()
         end
     end
     -- The buff names Wowhead lists for each item, so a buff is recognised even when the
-    -- item isn't in this client's item cache (GetItemSpell gives nothing until it is).
+    -- item isn't in this client's item cache (ItemSpell gives nothing until it is).
     for _, sp in pairs(ns.PrepSpells or {}) do
         local pi = ns.PrepItems[sp[1]]
         local set = pi and out[pi.g]
@@ -277,8 +287,8 @@ function M.AppliedWeaponItems()
         for _, id in ipairs(g and g.items or {}) do
             local pi = ns.PrepItems[id]
             local names = { pi and pi.n }
-            local spell = GetItemSpell and GetItemSpell(id)
-            if type(spell) == "string" and not ns.IsSecret(spell) then names[#names + 1] = spell end
+            local spell = ItemSpell(id)
+            if spell then names[#names + 1] = spell end
             if held == id then applied[id] = true end
             for _, n in ipairs(names) do
                 if n and auraNames[n] then applied[id] = true end
@@ -378,18 +388,34 @@ function M:Counts(b, comp)
     return not b.optional and (comp[b.class] or 0) > 0
 end
 
--- Buffs on a unit: spell ids, names, and the icon of each name.
+-- Whether auras are secret right now (see Player.lua).
+function M.AurasSecret() return P.AurasSecret() end
+
+-- The last full read of each unit's buffs, used while they can't be read.
+local lastAuras = {}
+M._lastAuras = lastAuras
+
+-- Buffs on a unit: spell ids, names, the icon of each name, and whether this is a fresh
+-- read. When auras are secret (or a read fails) the last good read is returned with
+-- readable = false, so the window shows "can't be read" instead of everyone missing all.
 local function ScanAuras(unit)
-    local ids, names, icons = {}, {}, {}
     local getter = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
-    if not getter then return ids, names, icons, false end
+    local function Last()
+        local l = lastAuras[unit]
+        if l then return l.ids, l.names, l.icons, false end
+        return {}, {}, {}, false
+    end
+    if not getter or M.AurasSecret() then return Last() end
+    local ids, names, icons = {}, {}, {}
     for i = 1, 60 do
         local ok, aura = pcall(getter, unit, i, "HELPFUL")
-        if not ok or not aura then break end
+        if not ok then return Last() end
+        if not aura then break end
         local id, name, icon = ns.Clean(aura.spellId), ns.Clean(aura.name), ns.Clean(aura.icon)
         if id then ids[id] = true icons[id] = icon end
         if name then names[name] = true icons[name] = icon end
     end
+    lastAuras[unit] = { ids = ids, names = names, icons = icons }
     return ids, names, icons, true
 end
 
@@ -1254,11 +1280,32 @@ function M.InInstance()
     return inside and (kind == "party" or kind == "raid") or false
 end
 
--- My answer to the ready check.
+-- My answer to the ready check. C_PartyInfo.ConfirmReadyCheck is used first; the global
+-- is only a deprecation shim to it on Forever. Whether an addon button may call it is
+-- UNVERIFIED (FOREVER-COMPAT R1), and a blocked call can't be caught, so Blizzard's own
+-- ready-check frame is only hidden, and my row only changes, once the game confirms the
+-- answer (READY_CHECK_CONFIRM for me). Until then the player can still answer there.
+M.ANSWER_WAIT = 10
 function M:Answer(ready)
-    if type(ConfirmReadyCheck) == "function" then pcall(ConfirmReadyCheck, ready and 1 or nil) end
-    if ReadyCheckFrame and ReadyCheckFrame.Hide then pcall(ReadyCheckFrame.Hide, ReadyCheckFrame) end
-    self.ready[ns.Me()] = ready and "ready" or "notready"
+    local modern = C_PartyInfo and C_PartyInfo.ConfirmReadyCheck
+    local f = modern or ConfirmReadyCheck
+    if type(f) ~= "function" then return end
+    self.answering = { ready = ready and true or false, t = GetTime() }
+    if modern then pcall(f, ready and true or false) else pcall(f, ready and 1 or nil) end
+    self:Refresh()
+end
+
+-- The game confirmed someone's answer; when it is mine and I just answered from our
+-- window, Blizzard's frame isn't needed any more.
+function M:OnConfirm(name, isReady)
+    self.ready[name] = isReady and "ready" or "notready"
+    if name == ns.Me() then
+        local a = self.answering
+        self.answering = nil
+        if a and GetTime() - a.t <= self.ANSWER_WAIT and ReadyCheckFrame and ReadyCheckFrame.Hide then
+            pcall(ReadyCheckFrame.Hide, ReadyCheckFrame)
+        end
+    end
     self:Refresh()
 end
 
@@ -1350,10 +1397,7 @@ function M:OnEnable()
     end)
     self:RegisterEvent("READY_CHECK_CONFIRM", function(_, _, unit, isReady)
         local name = NameOf(unit)
-        if name then
-            M.ready[name] = ns.Clean(isReady) and "ready" or "notready"
-            M:Refresh()
-        end
+        if name then M:OnConfirm(name, ns.Clean(isReady) and true or false) end
     end)
     self:RegisterEvent("READY_CHECK_FINISHED", function()
         for name, st in pairs(M.ready) do if st == "waiting" then M.ready[name] = "notready" end end

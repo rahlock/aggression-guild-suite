@@ -34,7 +34,13 @@ local M = ns:NewModule("attunements", {
 })
 ns.Attunements = M
 
-Sync:DefineStore("prog", { scope = "guild", authority = function(sender, new) return new.id == sender end })
+local V = Sync.V
+Sync:DefineStore("prog", { scope = "guild", idIsOwner = true,
+    fields = {
+        att = V.map(V.str(20), V.bool, 20), rep = V.map(V.key, V.list(V.num, 3), 20),
+        ap = V.map(V.str(20), V.num, 20), class = V.str(20), level = V.num,
+    },
+    authority = function(sender, new) return new.id == sender end })
 
 -- Raid columns. quests: completing any counts; items: owning any counts.
 -- attune: Attune addon IDs (any complete counts); endStep: Attune "End" step keys.
@@ -89,7 +95,8 @@ end
 -- record: { id = name, done = { [step] = 1 }, complete = true after a full survey reply,
 --           t = when last heard, class, level }
 -- Attunement steps only ever get completed, so records are merged (never shrink).
-Sync:DefineStore("attheard", { scope = "guild", maxAge = 90 * 86400,
+Sync:DefineStore("attheard", { scope = "guild", maxAge = 90 * 86400, idIsOwner = true,
+    fields = { done = V.map(V.key, V.scalar, 400), complete = V.bool, t = V.num, class = V.str(20), level = V.num },
     authority = function(sender, new) return type(new.done) == "table" and new.id ~= sender end })
 
 function M:HeardToon(name)

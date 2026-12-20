@@ -1,10 +1,32 @@
 # Changelog
 
+## 2.7.1
+Security and sync update. Everyone in the guild should update.
+- AGGRESSION only listens to guild members and people in your group. Messages from anyone else are ignored, so they can no longer show up in your chat, count as AGGRESSION users or be saved. Someone who just joined the guild is heard as soon as the guild list shows them.
+- Text other players write (summon destinations, craft notes, team messages and the like) is shown as plain text: colour codes, links, icons and line breaks typed into it are removed before it is saved or shown. Notes saved by earlier versions are cleaned up automatically.
+- The sync greeting sent to the whole guild no longer says anything about officer-only data.
+- Shared data is no longer lost when the game briefly blocks addon messages (for example inside an instance): AGGRESSION waits and sends it again. Messages for someone who has just logged off are dropped straight away.
+
 ## 2.7.0
+- Summons: typing `123` asks for a summon in **guild chat only**. A 123 in say, yell, party, raid or a public channel no longer adds a request or pops up for warlocks.
+- Summons: typing `123` again while you're still waiting now reminds the warlocks (at most once a minute per player) instead of doing nothing. Once a warlock has taken the request, a repeat stays quiet.
+- Summons: the purple glow now also shows on Blizzard's default party frames. Before, it only found them with "Raid-Style Party Frames" turned on. Outside a party the pop-up still appears; only the Summons tab row is highlighted.
+- Summons: with the test copy (/aggr) loaded next to AGGRESSION, a summon request pops up and glows once, not twice.
 - Ready Check: your own character is always at the top of the list, with a gold stripe and a light gold background, whatever raid group you're in and however the answers come in. Everyone else keeps the raid-group order.
 - Summons: when a summon request pops up, that player is highlighted in purple: their row on the Summons tab, and their raid or party frame (a purple border and soft glow laid over it). Several requests light up several players, each on their own frame. The highlight goes away when the request is done, cancelled or taken by another warlock, or after 2 minutes; right-click the row and pick "Stop highlighting" to clear it sooner.
 - Works with Blizzard's raid and party frames, ElvUI, Grid2, Cell, VuhDo, HealBot and pfUI, and with any raid-frame addon LibGetFrame knows (it comes with WeakAuras). The raid frames themselves are never changed: AGGRESSION only lays its own see-through frame on top, so nothing breaks or gets blocked in combat. If the player's frame isn't on screen, only the Summons tab row is highlighted.
 - The raid-frame highlight is cheap: AGGRESSION remembers where the raid frames are instead of searching for thousands of frame names twice a second, and the purple frame is placed over the raid frame without being attached to it, so it keeps working in combat. With the test copy loaded too, only one highlight is drawn.
+- Summons: the **Let Go** button is gone. A warlock who took a request now just presses **Done** to end it. If they took it but can't summon, the requester can press **Cancel** and ask again, and raid leads (or any warlock, for a request typed as 123 in chat) can still clear it.
+
+## 2.6.5
+Security and stability update. Everyone in the guild should update, officers first.
+- Summons: the **Summon** button only ever targets a raid or party member, or a player with a normal character name. "123" summon requests are only taken from guild members and people in your group.
+- Shared guild data is checked more carefully before it's saved. Officer-only settings (consumable lists, permissions, raid teams, and alt links or profession entries an officer made for someone) are only taken from officers.
+- If your own data ever reaches someone in the wrong form, AGGRESSION sends your real data again so it's put right for everyone online.
+- A damaged record from another player can no longer break the Professions, Attuned, Summons or Crafting tabs or the item tooltips. Damaged records saved by earlier versions are cleaned up automatically.
+- Addon messages use less memory.
+- After a login with nobody online to sync from, the next sync fetches everything instead of only recent changes.
+- Until your officers update, alt links and profession entries made by officers may take a little longer to reach players who just joined.
 
 ## 2.6.4
 - Item tooltips: the "Crafted by" names no longer keep switching while you hover an item. They're always in the same order: online first, then highest skill, then by name.

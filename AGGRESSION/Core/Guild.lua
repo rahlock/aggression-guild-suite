@@ -237,8 +237,11 @@ function Perm:OfficerRanks()
 end
 ns.On(ns, "ROSTER_UPDATED", function() Perm.officerRanks = nil end)
 
+-- While Sync checks whether a relayed record would also be allowed from a plain member,
+-- Perm.demoted names that player: they count as neither officer nor raid lead.
 function Perm:IsOfficer(name)
     name = name or ns.Me()
+    if self.demoted and name == self.demoted then return false end
     local r = Guild:RankIndex(name)
     if r == nil then return false end
     if r == 0 then return true end
@@ -249,6 +252,7 @@ end
 
 function Perm:IsRaidLead(name)
     name = name or ns.Me()
+    if self.demoted and name == self.demoted then return false end
     if self:IsOfficer(name) then return true end
     local r = Guild:RankIndex(name)
     if r and r <= (self:Config().raidLeadRank or 2) then return true end
@@ -256,7 +260,10 @@ function Perm:IsRaidLead(name)
 end
 
 -- Guild-wide configuration (permissions, quartermasters, etc). Officer-only writes.
-ns.Sync:DefineStore("config", { scope = "guild", strictRelay = true, authority = function(sender) return Perm:IsOfficer(sender) end })
+local V = ns.Sync.V
+ns.Sync:DefineStore("config", { scope = "guild", strictRelay = true,
+    fields = { officerRank = V.int(0, 20), raidLeadRank = V.int(0, 20) },
+    authority = function(sender) return Perm:IsOfficer(sender) end })
 
 ---------------------------------------------------------------------------
 -- Presence: small per-player status record (availability flags, zone, class info).
@@ -264,7 +271,8 @@ ns.Sync:DefineStore("config", { scope = "guild", strictRelay = true, authority =
 ---------------------------------------------------------------------------
 local Presence = {}
 ns.Presence = Presence
-ns.Sync:DefineStore("presence", { scope = "guild", maxAge = 3600, alsoGroup = true,
+ns.Sync:DefineStore("presence", { scope = "guild", maxAge = 3600, alsoGroup = true, idIsOwner = true,
+    fields = { avail = V.map(V.str(40), V.scalar, 40), class = V.str(20), level = V.num, zone = V.str(100), ver = V.str(40) },
     authority = function(sender, new) return new.id == sender end })
 
 function Presence:Mine()

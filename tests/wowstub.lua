@@ -121,6 +121,31 @@ function Frame:GetHeight() return self.__h or 300 end
 function Frame:GetSize() return self:GetWidth(), self:GetHeight() end
 function Frame:GetPoint() return "CENTER", UIParent, "CENTER", 0, 0 end
 function Frame:GetCenter() return 500, 400 end
+function Frame:GetLeft() return self.__left or 100 end
+function Frame:GetBottom() return self.__bottom or 100 end
+-- Anchors are recorded so tests can check that nothing is tied to a protected frame.
+-- Like the client, moving a frame that is anchored to a protected frame fails in combat.
+local function anchoredToProtected(self)
+    for _, p in ipairs(self.__points or {}) do
+        if type(p) == "table" and p.__protected then return true end
+    end
+    return false
+end
+function Frame:SetPoint(point, rel, ...)
+    if __combat and anchoredToProtected(self) then error("ADDON_ACTION_BLOCKED: SetPoint on a frame anchored to a protected frame in combat") end
+    self.__points = self.__points or {}
+    if type(rel) == "table" then self.__points[#self.__points + 1] = rel end
+end
+function Frame:SetAllPoints(rel)
+    if __combat and anchoredToProtected(self) then error("ADDON_ACTION_BLOCKED: SetAllPoints on a frame anchored to a protected frame in combat") end
+    self.__points = { type(rel) == "table" and rel or self.__parent }
+end
+function Frame:ClearAllPoints()
+    if __combat and anchoredToProtected(self) then error("ADDON_ACTION_BLOCKED: ClearAllPoints on a frame anchored to a protected frame in combat") end
+    self.__points = {}
+end
+function Frame:SetFrameStrata(s) self.__strata = s end
+function Frame:GetFrameStrata() return self.__strata or "MEDIUM" end
 function Frame:GetEffectiveScale() return 1 end
 function Frame:GetScale() return 1 end
 function Frame:GetFrameLevel() return 5 end

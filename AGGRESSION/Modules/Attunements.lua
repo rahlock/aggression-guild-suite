@@ -176,8 +176,7 @@ end
 function M:AttuneSurvey(force)
     if not IsInGuild() or ns.Comm:InLockdown() then return false end
     -- With both copies loaded, the live copy asks (replies reach both copies anyway).
-    local live = ns.TEST and _G.AGGRESSION_API
-    if live and live.Attunements and live.Attunements.AttuneSurvey then return false end
+    if ns.DeferToLive("attunements") then return false end
     if not force and not ns.Comm:IAmResponder() then return false end
     local now = U.Now()
     if self.lastSurvey and now - self.lastSurvey < (force and 60 or SURVEY_EVERY) then return false end

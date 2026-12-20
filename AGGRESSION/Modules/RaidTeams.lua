@@ -275,11 +275,9 @@ function M:Process(t, who)
 end
 
 -- Every AGGRESSION client sees the chat line; only the responsible one acts.
--- With both copies loaded, the live copy handles invites so nobody is invited twice.
-function M:Deferred()
-    local live = ns.TEST and _G.AGGRESSION_API
-    return live and live.RaidTeams and live.RaidTeams.enabled and true or false
-end
+-- With both copies loaded, the live copy handles invites, raid conversion and raid moves,
+-- so nobody is invited or moved twice.
+function M:Deferred() return ns.DeferToLive("teams") end
 
 function M:OnChat(text, sender)
     if type(text) ~= "string" or ns.IsSecret(text) or ns.IsSecret(sender) then return end
@@ -354,7 +352,7 @@ end
 
 -- Makes one move (the raid roster changes after each). Returns true when it moved someone.
 function M:ArrangeRaid()
-    if not IsInRaid() or InCombatLockdown() then return false end
+    if not IsInRaid() or InCombatLockdown() or self:Deferred() then return false end
     -- Only a 10-man raid is a team raid: never shuffle a 20- or 40-man raid.
     if (GetNumGroupMembers() or 0) > M.SIZE then return false end
     -- Only officers / GM move people, and only when they can actually do it.
@@ -399,7 +397,7 @@ function M:OnEnable()
         if not IsInGroup() then M.activeTeam = nil return end
         -- A team group becomes a raid as soon as the first player joins, so later
         -- invites never hit the 5-player party limit.
-        if M.activeTeam and not IsInRaid() and ns.Clean(UnitIsGroupLeader("player"), false) then
+        if M.activeTeam and not IsInRaid() and not M:Deferred() and ns.Clean(UnitIsGroupLeader("player"), false) then
             local convert = (C_PartyInfo and C_PartyInfo.ConvertToRaid) or ConvertToRaid
             if convert then pcall(convert) end
         end

@@ -23,11 +23,14 @@ function ns.Notify(category, title, text, opts)
     opts = opts or {}
     local prefs = ns.db.global.settings.notify[category] or { toast = true, chat = true, sound = "none" }
     local st = ns.db.global.settings
-    if prefs.toast and st.notifyToasts ~= false and ns.UI and ns.UI.Toast then
+    -- With the live copy loaded too, the test copy only writes its chat line: no second
+    -- pop-up or sound for the same thing.
+    local quiet = ns.DeferToLive()
+    if prefs.toast and not quiet and st.notifyToasts ~= false and ns.UI and ns.UI.Toast then
         ns.UI:Toast({ title = title, text = text, icon = opts.icon, color = opts.color, onClick = opts.onClick, highlight = opts.highlight })
     end
     if prefs.chat then ns.Print("|cffffffff" .. title .. "|r" .. (text and text ~= "" and (" - " .. text) or "")) end
-    if prefs.sound and st.notifySounds ~= false then ns.PlaySoundKey(prefs.sound) end
+    if prefs.sound and not quiet and st.notifySounds ~= false then ns.PlaySoundKey(prefs.sound) end
 end
 
 ---------------------------------------------------------------------------
@@ -42,7 +45,7 @@ local function Augment(tooltip, itemID)
     if not itemID or ns.IsSecret(itemID) or not ns.db then return end
     -- The test copy stays quiet when the real AGGRESSION is loaded too, so the tooltip
     -- doesn't get a second block from the test copy's own (separate) data.
-    if ns.TEST and AGGRESSION_API then return end
+    if ns.DeferToLive() then return end
     -- Options: "Show "Crafted by" on item tooltips".
     local st = ns.db.global and ns.db.global.settings
     if st and st.itemTooltip == false then return end

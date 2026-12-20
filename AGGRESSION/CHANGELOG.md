@@ -8,6 +8,8 @@ Everyone in the guild should update: the sync fix works fully once the players y
 - Big syncs are sent at the pace the game allows instead of all at once, so the send queue no longer overflows and throws data away.
 - "Sync now" also lists the data that is still syncing.
 
+- With the test copy (/aggr) loaded next to AGGRESSION, only AGGRESSION pops up the Ready Check window, shows the countdown logo, plays notification sounds and pop-ups, and turns a team group into a raid or moves raid members. The test copy still writes its own chat lines.
+
 ### Ready Check
 - In combat the game hides buffs from addons. The Ready Check window now says buffs can't be read right now and keeps showing the last buffs it saw, instead of showing everyone as missing everything.
 - Flasks, elixirs, food and weapon oils are recognised again by the spell they cast (this lookup never worked on WoW Forever before).

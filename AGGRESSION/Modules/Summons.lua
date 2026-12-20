@@ -537,7 +537,7 @@ M.alerted = {}      -- full name -> GetTime() of their last pop-up
 -- With the test copy loaded next to AGGRESSION, only AGGRESSION shows the pop-up, so it
 -- doesn't appear twice. The test copy still lights up the row on its own Summons tab; the
 -- frame glow is left to AGGRESSION (see LiveLights).
-function M.Shadowed() return ns.TEST and _G.AGGRESSION_API ~= nil end
+function M.Shadowed() return ns.DeferToLive() end
 
 function M:Alert(name, text, force)
     name = type(name) == "string" and ns.FullName(name)

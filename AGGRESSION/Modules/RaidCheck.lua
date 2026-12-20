@@ -1360,7 +1360,7 @@ function M:CountdownFrame()
 end
 
 function M:StartCountdown(seconds)
-    if self:Settings().countdownLogo == false then return end
+    if self:Settings().countdownLogo == false or ns.DeferToLive("raidcheck") then return end
     seconds = ns.Clean(seconds)
     if type(seconds) ~= "number" or seconds <= 0 then return end
     local f = self:CountdownFrame()
@@ -1400,7 +1400,8 @@ function M:OnReadyCheck(initiator, timeLeft)
     self:Publish()
     -- Pops up right away, unless the Ready Check tab is already open.
     local tabOpen = self.page and self.page.view and self.page.view:IsVisible()
-    if self:Settings().raidCheckAuto and not tabOpen and M.InInstance() then self:Open() else self:Refresh() end
+    -- With the live copy loaded too, only the live copy pops up.
+    if self:Settings().raidCheckAuto and not tabOpen and M.InInstance() and not ns.DeferToLive("raidcheck") then self:Open() else self:Refresh() end
 end
 
 function M:OnEnable()

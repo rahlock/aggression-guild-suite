@@ -838,13 +838,26 @@ function M:MaxRows(f)
     return math.max(1, math.min(MAX_ROWS, math.floor(h / ROW_H)))
 end
 
--- Ready Check tab in the main window. The view is a little smaller to fit the window.
+-- Ready Check tab in the main window. The view is a little smaller to fit the window, and
+-- shrinks a bit more when the window is resized narrower than normal.
 function M:BuildPage(page)
     local c = CreateFrame("Frame", nil, page)
-    local scale = 0.92
-    c:SetScale(scale)
+    local BASE, NEED = 0.92, 800 / 0.92   -- NEED: view width at the normal window size
     c:SetPoint("TOPLEFT", 0, 0)
-    local function size() c:SetSize((page:GetWidth() or 800) / scale, (page:GetHeight() or 450) / scale) end
+    local function size()
+        local w, h = page:GetWidth() or 800, page:GetHeight() or 450
+        local scale = math.min(BASE, math.max(0.5, w / NEED))
+        c:SetScale(scale)
+        c:SetSize(w / scale, h / scale)
+        -- After a resize: re-fit the rows and move the secure buttons (not every frame of the drag).
+        if c.grid then
+            ns.Debounce("raidcheck-resize", 0.2, function()
+                if not page:IsVisible() then return end
+                M:RenderRows(c)
+                if not InCombatLockdown() then M:PlaceSecure() end
+            end)
+        end
+    end
     size()
     page:HookScript("OnSizeChanged", size)
     self:BuildView(c, true)

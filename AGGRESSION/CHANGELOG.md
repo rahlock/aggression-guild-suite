@@ -1,22 +1,28 @@
 # Changelog
 
 ## 2.7.1
-Security and sync update. Everyone in the guild should update.
-- AGGRESSION only listens to guild members and people in your group. Messages from anyone else are ignored, so they can no longer show up in your chat, count as AGGRESSION users or be saved. Someone who just joined the guild is heard as soon as the guild list shows them.
-- Text other players write (summon destinations, craft notes, team messages and the like) is shown as plain text: colour codes, links, icons and line breaks typed into it are removed before it is saved or shown. Notes saved by earlier versions are cleaned up automatically.
-- The sync greeting sent to the whole guild no longer says anything about officer-only data.
-- Shared data is no longer lost when the game briefly blocks addon messages (for example inside an instance): AGGRESSION waits and sends it again. Messages for someone who has just logged off are dropped straight away.
+Includes everything planned for 2.7.0, which was never released on its own. Everyone in the guild should update.
 
-## 2.7.0
-- Summons: typing `123` asks for a summon in **guild chat only**. A 123 in say, yell, party, raid or a public channel no longer adds a request or pops up for warlocks.
-- Summons: typing `123` again while you're still waiting now reminds the warlocks (at most once a minute per player) instead of doing nothing. Once a warlock has taken the request, a repeat stays quiet.
-- Summons: the purple glow now also shows on Blizzard's default party frames. Before, it only found them with "Raid-Style Party Frames" turned on. Outside a party the pop-up still appears; only the Summons tab row is highlighted.
-- Summons: with the test copy (/aggr) loaded next to AGGRESSION, a summon request pops up and glows once, not twice.
-- Ready Check: your own character is always at the top of the list, with a gold stripe and a light gold background, whatever raid group you're in and however the answers come in. Everyone else keeps the raid-group order.
-- Summons: when a summon request pops up, that player is highlighted in purple: their row on the Summons tab, and their raid or party frame (a purple border and soft glow laid over it). Several requests light up several players, each on their own frame. The highlight goes away when the request is done, cancelled or taken by another warlock, or after 2 minutes; right-click the row and pick "Stop highlighting" to clear it sooner.
-- Works with Blizzard's raid and party frames, ElvUI, Grid2, Cell, VuhDo, HealBot and pfUI, and with any raid-frame addon LibGetFrame knows (it comes with WeakAuras). The raid frames themselves are never changed: AGGRESSION only lays its own see-through frame on top, so nothing breaks or gets blocked in combat. If the player's frame isn't on screen, only the Summons tab row is highlighted.
-- The raid-frame highlight is cheap: AGGRESSION remembers where the raid frames are instead of searching for thousands of frame names twice a second, and the purple frame is placed over the raid frame without being attached to it, so it keeps working in combat. With the test copy loaded too, only one highlight is drawn.
-- Summons: the **Let Go** button is gone. A warlock who took a request now just presses **Done** to end it. If they took it but can't summon, the requester can press **Cancel** and ask again, and raid leads (or any warlock, for a request typed as 123 in chat) can still clear it.
+### New
+- **Members:** each member's class icon is shown next to their class, and a dot in front of the Status column shows who is online (green), away (yellow), busy (red) or offline (grey).
+- **Resizable window:** drag the grip in the bottom-right corner to make the AGGRESSION window bigger or smaller (from 800 x 440 up to 1400 x 900). The size is remembered, and Options > Reset position puts it back to normal. Window scale in Options still works as before.
+- **Consumables:** warriors now have a flask on their list. Fury and Arms: Flask of Natural Aggression (its crit bonus works only in the Hyjal zones; elsewhere it gives 30 Stamina), with Flask of the Titans as the optional pick for raids outside Hyjal. Protection: Flask of the Titans, with Flask of Natural Precision as the optional Hyjal pick. Lists an officer already edited in game stay as they are.
+- **Summons highlight:** when a summon request pops up, that player is highlighted in purple: their row on the Summons tab, and their raid or party frame (a purple border and soft glow laid over it). Several requests light up several players. The highlight goes away when the request is done, cancelled or taken by another warlock, or after 2 minutes; right-click the row and pick "Stop highlighting" to clear it sooner.
+  - Works with Blizzard's raid and party frames (including the default party frames), ElvUI, Grid2, Cell, VuhDo, HealBot and pfUI, and with any raid-frame addon LibGetFrame knows (it comes with WeakAuras). The raid frames themselves are never changed: AGGRESSION only lays its own see-through frame on top, so nothing breaks or gets blocked in combat. If the player's frame isn't on screen, only the Summons tab row is highlighted.
+- **Ready Check:** your own character is always at the top of the list, with a gold stripe and a light gold background. Everyone else keeps the raid-group order.
+
+### Changed
+- **Summons:** typing `123` asks for a summon in **guild chat only**. A 123 in say, yell, party, raid or a public channel no longer adds a request.
+- **Summons:** typing `123` again while you're still waiting reminds the warlocks (at most once a minute) instead of doing nothing. Once a warlock has taken the request, a repeat stays quiet.
+- **Summons:** the **Let Go** button is gone. A warlock who took a request just presses **Done** to end it. If they can't summon, the requester can press **Cancel** and ask again, and raid leads (or any warlock, for a request typed as 123 in chat) can still clear it.
+
+### Fixes, security and sync
+- AGGRESSION only listens to guild members and people in your group; messages from anyone else are ignored. Someone who just joined the guild is heard as soon as the guild list shows them.
+- Text other players write (summon destinations, craft notes, team messages and the like) is shown as plain text: colour codes, links, icons and line breaks are removed. Notes saved by earlier versions are cleaned up automatically.
+- The sync greeting sent to the whole guild no longer mentions officer-only data.
+- Shared data is no longer lost when the game briefly blocks addon messages (for example inside an instance): AGGRESSION waits and sends it again.
+- The raid-frame highlight costs almost nothing and keeps working in combat.
+- With the test copy (/aggr) loaded next to AGGRESSION, a summon request pops up and glows once, not twice.
 
 ## 2.6.5
 Security and stability update. Everyone in the guild should update, officers first.

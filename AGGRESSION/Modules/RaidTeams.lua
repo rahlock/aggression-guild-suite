@@ -718,6 +718,16 @@ function M:BuildPage(page)
     page.list:SetPoint("TOPRIGHT", 0, -30)
     page.list:SetPoint("BOTTOMRIGHT", 0, 0)
     page.list:SetWidth(LIST_W)
+    -- A narrower window (drag-resize) takes the room from the guild list, not the groups.
+    local function fit()
+        local w = page:GetWidth() or 0
+        if w <= 0 then return end
+        local lw = math.max(180, math.min(LIST_W, w - (2 * SLOT_W + 32) - 8))
+        page.list:SetWidth(lw)
+        if page.search then page.search:SetWidth(lw - 96) end
+    end
+    fit()
+    page:HookScript("OnSizeChanged", fit)
     -- Rows can be dragged into the groups.
     local layout = page.list.Layout
     function page.list:Layout()

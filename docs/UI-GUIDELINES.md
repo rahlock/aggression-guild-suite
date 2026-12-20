@@ -9,8 +9,8 @@ In the TOC: Core → `UI\Theme.lua` (`ns.Theme`) → `UI\Widgets.lua` (creates `
 
 ### 1.2 Main frame (`UI/MainFrame.lua`)
 - `UI.TABS` (8–17) is a static list of `{key, text, officer}`. The order is Members, Professions, Crafting, Consumables, Summons, Ready Check, Attuned, Raid Teams (`officer=true`).
-- The window is fixed at **840×540** (19). It is built by `UI.DialogFrame` with the global name `AggressionMainFrame` (or `AggressionTestMainFrame`). Strata HIGH, toplevel (53–54). Scale is clamped to 0.7–1.3 (55), but the Options dropdown only offers 0.8–1.2 (282).
-- Movable and clamped through DialogFrame (Dialogs.lua:15–19). The position is saved on drag stop to `settings.frame.point` (22–25, 56–62). **The window cannot be resized.**
+- The window opens at **840×540** (19) and can be drag-resized from a grip in the bottom-right corner, between 800×440 and 1400×900 (`MIN_W…MAX_H`), never larger than the screen at the current scale and never narrower than the tab row (`UI:FitMainSize`, run on show, scale change, tab layout and grip press). The size is saved to `settings.frame.size` (`nil` = normal size) and "Reset position" clears it. It is built by `UI.DialogFrame` with the global name `AggressionMainFrame` (or `AggressionTestMainFrame`). Strata HIGH, toplevel (53–54). Scale is clamped to 0.7–1.3 (55), but the Options dropdown only offers 0.8–1.2 (282).
+- Movable and clamped through DialogFrame (Dialogs.lua:15–19). The position is saved on drag stop to `settings.frame.point` (22–25, 56–62) and after a resize. Pages must keep working at the smallest size: the Ready Check view lowers its scale below 0.92 when the page is narrower than normal, and Raid Teams narrows its guild list.
 - ESC closes it: `tinsert(UISpecialFrames, FRAME_NAME)` (64).
 - Header: a 76 px round portrait (69–72), guild name and online count (74–75), and a peer/addon status line with a peer-list tooltip (76–92). An **Options** button sits top-right (94–96). The page title uses font "large" at (74,-46) (102–103).
 - Content area: `f.content`, TOPLEFT (20,-70) to BOTTOMRIGHT (-20,18), which is about **800×452** usable (98–100).
@@ -41,7 +41,7 @@ In the TOC: Core → `UI\Theme.lua` (`ns.Theme`) → `UI\Widgets.lua` (creates `
 | `UI:Menu(anchor|"cursor",items,point,rel)` / `CloseMenu` | 276 / 222 | Tooltip-styled popup on FULLSCREEN_DIALOG with a click-away blocker. **Shows at most 20 rows; extra rows scroll by mouse wheel with no indicator.** |
 | `UI:Dropdown(parent,w,options|fn,value,onChange)` | 298 | Classic artwork, opens through `UI:Menu`. `placeholderText`, SetOptions, SetEnabled. |
 | `UI:ScrollBar(parent,onChange)` | 371 | Integer offset; hidden when nothing to scroll. |
-| `UI:Table(parent,cols,opts)` | 443 | Who-frame headers; sort on header click (gold text marks the sorted column); filter; virtual rows; striping; selection; `actions` (button pool), `check` columns, `header` rows; opts `onClick/onDoubleClick/menu/tooltip/tooltipItem/emptyText/defaultSort/noSort/selectable/rowHeight`. 2.7.0 adds `rowTint(row)` with a wash and a 3 px left edge (test_copy Widgets.lua:525–535, 726–732). |
+| `UI:Table(parent,cols,opts)` | 443 | Who-frame headers; sort on header click (gold text marks the sorted column); filter; virtual rows; striping; selection; `actions` (button pool), `check` columns, `header` rows; opts `onClick/onDoubleClick/menu/tooltip/tooltipItem/emptyText/defaultSort/noSort/selectable/rowHeight`. 2.7.0 adds `rowTint(row)` with a wash and a 3 px left edge (test_copy Widgets.lua:525–535, 726–732), and a column `icon(row) -> texture, texcoords, { desat, color }` that draws a small icon in front of the cell text (`iconSize`, default rowHeight - 2, at most 16). |
 | `UI:Toolbar(parent,h)` with `:Add(w,gap)` / `:AddRight` | 730 | Left/right flow. |
 | `UI:Label` | 759 | Alias for small gold text. |
 | `UI:SubTabs(parent,tabs,onSelect)` | 765 | Push-button sub-tabs. Width is hard-coded as `#tabs*112` (777) even when `tab.width` differs. |
@@ -77,7 +77,7 @@ Risks:
 ### 1.8 ESC, positions, scale
 - **ESC:** UISpecialFrames holds the main window, every Modal and the Ready Check pop-up. The stock `CloseSpecialWindows` hides *every* shown special frame at once, so **one ESC in a dialog also closes the main window**. Popup menus are not registered; an open minimap QuickMenu survives ESC.
 - **Saved positions:** main window (`settings.frame.point`), Ready Check pop-up (`readyPos`), minimap angle. Modals always reopen at CENTER.
-- **Scale:** applies to the main window only. The pop-up is fixed at 0.8 (RaidCheck.lua:718), the Ready Check tab view at 0.92 (RaidCheck.lua:829), and Modals and Toasts are unscaled. At 120 % the dialogs look smaller than the window they come from.
+- **Scale:** applies to the main window only. The pop-up is fixed at 0.8 (RaidCheck.lua:718), the Ready Check tab view at 0.92, lower when the window is resized narrower, and Modals and Toasts are unscaled. At 120 % the dialogs look smaller than the window they come from.
 
 ---
 

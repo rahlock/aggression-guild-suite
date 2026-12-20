@@ -30,6 +30,8 @@ ns.ConsumesSpecs = {
 
 ns.ConsumesDefaults = {
     ["WARRIOR:FURY"] = {
+        { n = "Flask of Natural Aggression", i = 274274, ic = "inv_potionc_1", c = "flask", q = 2, m = true, note = "crit bonus in Hyjal zones only; 30 Stamina elsewhere" },
+        { n = "Flask of the Titans", i = 13510, ic = "inv_potion_62", c = "flask", q = 0, m = false, note = "outside Hyjal, e.g. Onyxia" },
         { n = "Elixir of the Mongoose", i = 13452, ic = "inv_potion_32", c = "elixir", q = 6, m = true },
         { n = "Smoked Desert Dumplings", i = 20452, ic = "inv_misc_food_64", c = "food", q = 10, m = true },
         { n = "Dense Weightstone", i = 12643, ic = "inv_stone_weightstone_05", c = "weapon", q = 6, m = true },
@@ -54,6 +56,8 @@ ns.ConsumesDefaults = {
         { n = "Bogling Root", i = 5206, ic = "inv_misc_herb_07", c = "other", q = 10, m = true },
     },
     ["WARRIOR:ARMS"] = {
+        { n = "Flask of Natural Aggression", i = 274274, ic = "inv_potionc_1", c = "flask", q = 2, m = true, note = "crit bonus in Hyjal zones only; 30 Stamina elsewhere" },
+        { n = "Flask of the Titans", i = 13510, ic = "inv_potion_62", c = "flask", q = 0, m = false, note = "outside Hyjal, e.g. Onyxia" },
         { n = "Elixir of the Mongoose", i = 13452, ic = "inv_potion_32", c = "elixir", q = 6, m = true },
         { n = "Smoked Desert Dumplings", i = 20452, ic = "inv_misc_food_64", c = "food", q = 10, m = true },
         { n = "Dense Sharpening Stone", i = 12404, ic = "inv_stone_sharpeningstone_05", c = "weapon", q = 6, m = true },
@@ -77,6 +81,8 @@ ns.ConsumesDefaults = {
         { n = "Bogling Root", i = 5206, ic = "inv_misc_herb_07", c = "other", q = 10, m = true },
     },
     ["WARRIOR:PROTECTION"] = {
+        { n = "Flask of the Titans", i = 13510, ic = "inv_potion_62", c = "flask", q = 2, m = true },
+        { n = "Flask of Natural Precision", i = 274275, ic = "inv_potionc_3", c = "flask", q = 0, m = false, note = "in Hyjal zones; 30 Stamina elsewhere" },
         { n = "Elixir of the Mongoose", i = 13452, ic = "inv_potion_32", c = "elixir", q = 6, m = true },
         { n = "Elixir of Greater Defense", i = 13445, ic = "inv_potion_66", c = "elixir", q = 3, m = true },
         { n = "Troll's Blood Elixir", i = 3826, ic = "inv_potion_80", c = "elixir", q = 0, m = false, note = "no gain" },

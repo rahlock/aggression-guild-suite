@@ -222,6 +222,13 @@ function Comm:Send(msgType, data, dist, target, bulk)
     return true
 end
 
+-- Parts waiting in the send queues of the bulk (or control) prefix pool.
+function Comm:Backlog(bulk)
+    local n = 0
+    for _, p in ipairs(bulk and self.BULK_POOL or self.CONTROL_POOL) do n = n + #(queues[p] or {}) end
+    return n
+end
+
 local function RawSend(prefix, text, dist, target)
     if C_ChatInfo and C_ChatInfo.SendAddonMessage then
         local ok, res = pcall(C_ChatInfo.SendAddonMessage, prefix, text, dist, target)

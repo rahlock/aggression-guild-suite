@@ -1,12 +1,17 @@
 # Changelog
 
-## 2.8.0
-Everyone in the guild should update: the sync fix works fully once the players you sync from have 2.8.0 too.
+## 2.7.2
+Everyone in the guild should update: the sync fix works fully once the players you sync from have 2.7.2 too.
 
 ### Fixes, security and sync
 - **Shared data no longer goes missing after a sync.** Before, AGGRESSION counted a sync as done as soon as it asked for the data, so records lost on the way (for example a big professions sync on first login) were never asked for again. Now a sync only counts as done once everything has arrived; if something is missing it asks again by itself.
 - Big syncs are sent at the pace the game allows instead of all at once, so the send queue no longer overflows and throws data away.
 - "Sync now" also lists the data that is still syncing.
+
+### Ready Check
+- In combat the game hides buffs from addons. The Ready Check window now says buffs can't be read right now and keeps showing the last buffs it saw, instead of showing everyone as missing everything.
+- Flasks, elixirs, food and weapon oils are recognised again by the spell they cast (this lookup never worked on WoW Forever before).
+- Ready / Not Ready: Blizzard's own ready-check window only closes once the game has confirmed your answer, so if the answer didn't go through you can still click it there. Your row turns green or red when the answer is confirmed.
 
 ## 2.7.1
 Includes everything planned for 2.7.0, which was never released on its own. Everyone in the guild should update.

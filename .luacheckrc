@@ -30,7 +30,7 @@ read_globals = {
   "C_Timer",
   "C_TooltipInfo",
   "C_TradeSkillUI",
-  "C_UnitAuras",
+  "C_UnitAuras", "C_Secrets",
   "CanViewOfficerNote",
   "ChatEdit_InsertLink",
   "ChatFontNormal",

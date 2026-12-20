@@ -624,7 +624,7 @@ function Sync:CheckRequests(token)
                 ns.Debug("sync from", peer, "incomplete")
                 lost = true
             else
-                -- An older version (no SDONE): as before 2.8.0, its stores count as synced
+                -- An older version (no SDONE): as before 2.7.2, its stores count as synced
                 -- from the request time once its answer has gone quiet, so it isn't asked
                 -- for everything again at every login.
                 local meta = self:Meta()

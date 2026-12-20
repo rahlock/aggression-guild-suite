@@ -25,7 +25,10 @@ for c in (a, b):
     c.run("""
 __itemSpells = { [13512] = "Supreme Power", [13510] = "Flask of the Titans", [13452] = "Elixir of the Mongoose", [20452] = "Well Fed",
   [9187] = "Greater Agility", [250351] = "Elixir of the Grizzly", [12451] = "Juju Power" }
-function GetItemSpell(id) return __itemSpells[id] end
+-- Forever has no global GetItemSpell, only C_Item.GetItemSpell (name, id).
+GetItemSpell = nil
+C_Item.GetItemSpell = function(id) return __itemSpells[id], 1 end
+ReadyCheckFrame = { hidden = false, Hide = function(self) self.hidden = true end }
 __auras = {}
 C_UnitAuras.GetAuraDataByIndex = function(unit, i)
   local list = __auras[unit] or {}
@@ -293,8 +296,15 @@ check(len(txt) <= 255, "fits in one chat message")
 print("== answering a ready check started by someone else")
 a.fire("READY_CHECK", "Bravo-Smith", 30)
 check(a.eval(W + ".readyBtn:IsShown()"), "Ready / Not Ready buttons while I'm waiting")
+a.run("ReadyCheckFrame.hidden = false")
 a.run("local b = %s.readyBtn b:GetScript('OnClick')(b, 'LeftButton')" % W)
-check(a.eval("__confirmed") == 1 and a.eval(row("Alpha Smith") + ".ready") == "ready", "Ready answers the check")
+check(a.eval("__confirmed") == 1, "Ready sends the answer")
+check(not a.eval(W + ".readyBtn:IsShown()"), "the buttons wait for the game's confirmation instead of being clicked again")
+check(a.eval(row("Alpha Smith") + ".ready") == "waiting" and not a.eval("ReadyCheckFrame.hidden"),
+      "until the game confirms it, my row still waits and Blizzard's ready-check frame stays")
+a.fire("READY_CHECK_CONFIRM", "player", True)
+check(a.eval(row("Alpha Smith") + ".ready") == "ready", "Ready answers the check")
+check(a.eval("ReadyCheckFrame.hidden"), "Blizzard's frame is hidden once the answer is confirmed")
 check(not a.eval(W + ".readyBtn:IsShown()"), "buttons hide after answering")
 a.fire("READY_CHECK_FINISHED")
 check(a.eval(row("Delta Smith") + ".ready") == "notready", "no answer counts as not ready when it ends")
@@ -341,6 +351,47 @@ check(a.eval(delta + ".miss:GetText()") == "3", "Delta misses 3 (Fortitude, flas
 a.run("""__auras.raid1 = { "Power Word: Fortitude", "Blessing of Kings", "Greater Blessing of Might" }""")
 a.run("AGGRESSION_API.RaidCheck:Refresh()")
 check(a.eval("(" + bravo.replace("Bravo", "Alpha") + ").buffN[6]:GetText()") == "2", "two blessings counted on the blessing icon")
+
+print("== a ready check answered in Blizzard's frame doesn't hide anything later")
+a.fire("READY_CHECK", "Bravo-Smith", 30)
+a.run("ReadyCheckFrame.hidden = false")
+a.fire("READY_CHECK_CONFIRM", "player", False)
+check(a.eval(row("Alpha Smith") + ".ready") == "notready" and not a.eval("ReadyCheckFrame.hidden"), "answer shown, frame left alone")
+a.fire("READY_CHECK_FINISHED")
+
+print("== the modern ready-check call is used when there is one")
+a.run("__modern = nil C_PartyInfo.ConfirmReadyCheck = function(v) __modern = v end")
+a.fire("READY_CHECK", "Bravo-Smith", 30)
+a.run("AGGRESSION_API.RaidCheck:Answer(false)")
+check(a.eval("__modern") is False, "C_PartyInfo.ConfirmReadyCheck(false) for Not Ready")
+a.run("C_PartyInfo.ConfirmReadyCheck = nil")
+a.fire("READY_CHECK_FINISHED")
+
+print("== buffs while auras are secret (combat)")
+a.run("AGGRESSION_API.RaidCheck:Refresh()")
+check(a.eval(row("Bravo Smith") + ".readable") is True, "out of combat buffs are read")
+a.run("C_Secrets = { ShouldAurasBeSecret = function() return true end } __auraCalls = 0 "
+      "local g = C_UnitAuras.GetAuraDataByIndex C_UnitAuras.GetAuraDataByIndex = function(...) __auraCalls = __auraCalls + 1 error('secret') end __realAuras = g")
+a.run("AGGRESSION_API.RaidCheck:Refresh()")
+check(a.eval("__auraCalls") == 0, "no aura reads while auras are secret")
+check(a.eval(row("Bravo Smith") + ".readable") is False, "rows say buffs can't be read right now")
+check(a.eval(row("Bravo Smith") + ".active.flask ~= nil or next(" + row("Bravo Smith") + ".active) ~= nil"),
+      "the last good read is kept, so nobody suddenly shows as missing everything")
+a.run("C_Secrets.ShouldAurasBeSecret = function() return false end")
+a.run("AGGRESSION_API.RaidCheck:Refresh()")
+check(a.eval(row("Bravo Smith") + ".readable") is False, "a read that errors also counts as unreadable")
+# Raid numbers change in combat: Bravo is now raid4 and Delta raid2. Saved reads follow the player.
+a.run("""local g = AGGRESSION_API.Guild.group
+local b, d = g['Bravo Smith'], g['Delta Smith']
+b.unit, d.unit = d.unit, b.unit
+AGGRESSION_API.RaidCheck:Refresh()""")
+check(a.eval(row("Delta Smith") + ".active.flask") is None and a.eval(row("Bravo Smith") + ".active.flask ~= nil"),
+      "a saved read stays with its player when raid numbers change")
+tip = a.eval("(function() local _, t = AGGRESSION_API.RaidCheck:RowTooltip(" + row("Delta Smith") + ") local o = {} for _, l in ipairs(t) do o[#o+1] = type(l) == 'table' and (l[1] .. '=' .. l[2]) or l end return table.concat(o, ';') end)()")
+check("missing" not in tip, "the tooltip says ? instead of missing while buffs can't be read: " + tip[:200])
+a.run("local g = AGGRESSION_API.Guild.group local b, d = g['Bravo Smith'], g['Delta Smith'] b.unit, d.unit = d.unit, b.unit")
+a.run("C_Secrets = nil C_UnitAuras.GetAuraDataByIndex = __realAuras AGGRESSION_API.RaidCheck:Refresh()")
+check(a.eval(row("Bravo Smith") + ".readable") is True, "readable again after combat")
 
 check(not errs(a) and not errs(b), "no errors (%s)" % (errs(a) + errs(b))[:3])
 print("%d failure(s)" % len(FAILS))

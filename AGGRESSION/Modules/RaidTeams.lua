@@ -319,11 +319,14 @@ ns.Comm:RegisterHandler("TEAMINV", function(sender, d)
     local fromLead = M:IsLeader(t, sender) or M:IsAssist(t, sender)
     if not fromLead and d.res ~= "nolead" then return end
     if fromLead then M.recent[who] = U.Now() end
+    -- Text from another player: shown without chat escape codes.
     if ns.IsMe(who) and type(d.msg) == "string" then
-        ns.Print(d.msg)
+        local msg = ns.SafeText(d.msg, 200)
+        if msg ~= "" then ns.Print(msg) end
     end
     if fromLead and (M:IsLeader(t, ns.Me()) or M:IsAssist(t, ns.Me())) and d.res then
-        M.log[t.id] = { text = ns.Short(sender) .. ": " .. tostring(d.note or d.msg or d.res), t = U.Now() }
+        M.log[t.id] = { text = ns.Short(sender) .. ": " .. ns.SafeText((type(d.note) == "string" and d.note) or (type(d.msg) == "string" and d.msg)
+            or (type(d.res) == "string" and d.res) or "?", 200), t = U.Now() }
         M:Refresh()
     end
 end)

@@ -5,7 +5,7 @@
 **Security findings are not listed here.** Several were found and are tracked privately by the maintainer until fixes ship. Do not open public issues with exploit details; report them to the maintainer directly.
 
 ## High
-- **Sync can lose data permanently.** A first-login profession sync can overflow the 400-part send queue, and a store is marked synced when the request is sent rather than when data arrives, so dropped records are never asked for again (`Core/Comm.lua:182`, `Core/Sync.lua:338-341`). Sends that return 11 (addon-message lockdown) are dropped instead of retried.
+- **Sync can lose data permanently.** A first-login profession sync can overflow the 400-part send queue, and a store is marked synced when the request is sent rather than when data arrives, so dropped records are never asked for again (`Core/Comm.lua:182`, `Core/Sync.lua:338-341`). (Since 2.7.1, sends the game refuses with 11, addon-message lockdown, are kept and retried.)
 
 ## Medium
 - **Aura reads in combat.** On Forever, auras read by index are secret in combat; the scan catches the error but still reports its data as valid, so the Ready Check can show everyone missing everything. Gate on `C_Secrets.ShouldAurasBeSecret()`. Client.

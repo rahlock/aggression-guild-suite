@@ -42,7 +42,15 @@ local function Finite(v) return type(v) == "number" and v == v and v ~= math.hug
 function V.num(v) return Finite(v) end
 function V.int(lo, hi) return function(v) return Finite(v) and v == math.floor(v) and v >= lo and v <= hi end end
 function V.bool(v) return type(v) == "boolean" end
-function V.str(max) return function(v) return type(v) == "string" and #v <= max end end
+-- Free text another player wrote. A field checked with V.str is also cleaned (ns.SafeText:
+-- no chat escape codes or control characters) when a record is stored, so it is safe to show.
+-- Inside lists and maps it is only checked: some lists hold "|"-separated encodings.
+local TEXT = setmetatable({}, { __mode = "k" })
+function V.str(max)
+    local f = function(v) return type(v) == "string" and #v <= max end
+    TEXT[f] = max
+    return f
+end
 function V.name(v) return ns.ValidName(v) end
 function V.nameOrFalse(v) return v == false or ns.ValidName(v) end
 function V.oneOf(set) return function(v) return type(v) == "string" and set[v] ~= nil end end
@@ -112,6 +120,15 @@ function Sync:Valid(store, rec)
     return true
 end
 
+-- Cleans the record's free-text fields in place (see V.str).
+function Sync:CleanText(store, rec)
+    local def = self.stores[store]
+    if not def or not def.textFields or rec.del then return end
+    for k, max in pairs(def.textFields) do
+        if type(rec[k]) == "string" then rec[k] = ns.SafeText(rec[k], max) end
+    end
+end
+
 local function Size(rec)
     local ok, text = pcall(ns.Serializer.Serialize, ns.Serializer, rec)
     return ok and type(text) == "string" and #text or math.huge
@@ -128,6 +145,10 @@ function Sync:DefineStore(name, def)
     def = def or {}
     def.name = name
     def.scope = def.scope or "guild"
+    def.textFields = {}
+    for k, check in pairs(def.fields or {}) do
+        if TEXT[check] then def.textFields[k] = TEXT[check] end
+    end
     self.stores[name] = def
     return def
 end
@@ -250,6 +271,7 @@ function Sync:Put(store, rec, silent)
     if not self:CanWrite(store, rec, old) then
         return nil, "You do not have permission to change this."
     end
+    self:CleanText(store, rec)
     rec.rv = math.max(U.Now(), ((old and old.rv) or 0) + 1)
     rec.au = ns.Me()
     records[rec.id] = rec
@@ -369,6 +391,7 @@ function Sync:Apply(store, rec, sender, relayed)
     if not self:CanWrite(store, rec, old, author) then
         return Refuse(self, store, rec, sender, "author " .. tostring(author) .. ", owner " .. tostring(rec.ow))
     end
+    self:CleanText(store, rec)
     records[rec.id] = rec
     ns.Emit("STORE_CHANGED", store, rec, old, sender)
     return true
@@ -408,7 +431,7 @@ function Sync:Prune(store)
             if def.maxAge and (now - (r.rv or 0)) > def.maxAge then remove = true end
             if def.expireField and r[def.expireField] and now > r[def.expireField] then remove = true end
         end
-        if remove then records[id] = nil end
+        if remove then records[id] = nil else self:CleanText(store, r) end
     end
 end
 
@@ -435,11 +458,17 @@ function Sync:Digest(scopeFilter)
 end
 
 local GUILD_SCOPES = { guild = true, officer = true }
+-- What may be said about officer stores depends on who hears it: the guild channel and
+-- members only learn about guild stores, officers also about officer stores.
+local PUBLIC_SCOPES = { guild = true }
+local function ScopesFor(name)
+    return ns.Perm:IsOfficer(ns.Me()) and ns.Perm:IsOfficer(name) and GUILD_SCOPES or PUBLIC_SCOPES
+end
 
 function Sync:Hello(requestSync)
     if not self.inGuild then return end
     local _, class = UnitClass("player")
-    ns.Comm:Send("HELLO", { v = ns.version, c = class, dg = self:Digest(GUILD_SCOPES), rq = requestSync }, "GUILD")
+    ns.Comm:Send("HELLO", { v = ns.version, c = class, dg = self:Digest(PUBLIC_SCOPES), rq = requestSync }, "GUILD")
     if requestSync then
         self.collecting = { started = U.Now(), offers = {} }
         ns.After(5, function() Sync:ChooseSources() end)
@@ -620,21 +649,21 @@ ns.Comm:RegisterHandler("PUTS", function(sender, d, dist)
 end)
 
 ns.Comm:RegisterHandler("HELLO", function(sender, d, dist)
-    if dist ~= "GUILD" or type(d) ~= "table" then return end
+    if dist ~= "GUILD" or type(d) ~= "table" or not ns.Guild:Get(sender) then return end
     ns.Comm:NotePeer(sender, d.v, nil, d.c)
     -- Reply with our own digest so the newcomer can pick the best sync source.
     if d.rq then
         local _, class = UnitClass("player")
         local delay = 0.5 + math.random() * 2
         ns.After(delay, function()
-            ns.Comm:Send("HI", { v = ns.version, c = class, dg = Sync:Digest(GUILD_SCOPES) }, "WHISPER", sender)
+            ns.Comm:Send("HI", { v = ns.version, c = class, dg = Sync:Digest(ScopesFor(sender)) }, "WHISPER", sender)
         end)
     end
     ns.Emit("PEER_HELLO", sender)
 end)
 
-ns.Comm:RegisterHandler("HI", function(sender, d)
-    if type(d) ~= "table" then return end
+ns.Comm:RegisterHandler("HI", function(sender, d, dist)
+    if dist ~= "WHISPER" or type(d) ~= "table" or not ns.Guild:Get(sender) then return end
     ns.Comm:NotePeer(sender, d.v, nil, d.c)
     if Sync.collecting and type(d.dg) == "table" then Sync.collecting.offers[sender] = d.dg end
 end)
@@ -644,10 +673,16 @@ ns.Comm:RegisterHandler("SREQ", function(sender, d)
     Sync:ServeRequest(sender, d.s, d.o)
 end)
 
-ns.Comm:RegisterHandler("GHELLO", function(sender, d)
+local function OnGroupHello(sender, retried)
+    if not ns.Guild:InMyGroup(sender) then
+        -- My own group list may not have caught up with their joining yet.
+        if not retried then ns.After(1.5, function() OnGroupHello(sender, true) end) end
+        return
+    end
     ns.Guild:NoteGroupPeer(sender)
     ns.After(0.5 + math.random(), function() Sync:ServeGroup(sender) end)
-end)
+end
+ns.Comm:RegisterHandler("GHELLO", function(sender) OnGroupHello(sender) end)
 
 ns.On(ns, "ROSTER_UPDATED", function() if #Sync.pending > 0 then Sync:RetryPending() end end)
 ns.On(ns, "LOGIN", function()

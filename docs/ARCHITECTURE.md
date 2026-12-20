@@ -187,9 +187,9 @@ Long-lived tickers: Guild roster request 60 s, Comm pump 0.25 s, Comm peer prune
 * **Chunking.** `MAX_PAYLOAD = 240`. Tags are `S` (single) and `F`/`M`/`L` (first/middle/last), so a part is at most 241 bytes. Each multi-part message gets a group id so it can be dropped as a unit (`Comm.lua:177-189`).
 * **Reassembly** buffers are keyed `prefix\1sender\1dist` (`Comm.lua:283`). A new `F` overwrites an unfinished buffer. Stale buffers **are never expired**: `buf.t` is written but never read.
 * **Throttle.** One token bucket per prefix (burst 8, 0.9 tokens/s) (`Comm.lua:30-46`). The least-loaded prefix of the pool is picked per message. Queues hold at most 400 parts (dropped by whole message). Retry results pause the pump 1.5 s, up to 6 tries (`Comm.lua:244-251`).
-* **Lockdown.** `C_ChatInfo.InChatMessagingLockdown()` pauses the pump. `COMM_LOCKDOWN_ENDED` is emitted but nothing listens to it.
+* **Lockdown.** `C_ChatInfo.InChatMessagingLockdown()` pauses the pump, and so does a send result of 11 (`AddOnMessageLockdown`): that channel waits 5 s and the part is kept, other channels go on, and a part refused for 10 min is dropped. A result of 12 (`TargetOffline`) drops what is queued for that whisper target. `COMM_LOCKDOWN_ENDED` is emitted but nothing listens to it.
 * **Offline suppression.** It tracks whisper targets the game reported "not found" (60 s), drops their queued parts, and hides the system line through a `ChatFrame_AddMessageEventFilter` on CHAT_MSG_SYSTEM (`Comm.lua:55-121`).
-* **Peers.** Added only by HELLO/HI (`NotePeer`, `Comm.lua:323`). Any other received message only refreshes `seen` for a peer that is already known. `peersSeen` is persisted and never pruned (`Comm.lua:328`). There is a one-time newer-version warning.
+* **Peers.** Added only by HELLO/HI (`NotePeer`, `Comm.lua:323`). Any other received message only refreshes `seen` for a peer that is already known. `peersSeen` is persisted; entries that aren't a valid name and version are removed at login, and peers no longer in the guild or group are pruned after 30 min. There is a one-time newer-version warning.
 * **Responder election.** The lowest online peer name wins (`Comm.lua:361-368`). It is used by Attune survey, GHELLO serve and RaidTeams' "nolead" reply.
 * **Versioning.** `ns.PROTOCOL` is sent on every message and passed to handlers as the 4th argument (`Comm.lua:311`), but **no handler reads it**. HELLO sends the addon version string (`v`) but not the protocol. So there is no protocol negotiation and no feature/capability flags. Record-shape changes rely on ad-hoc fields (for example `teams.v = 2`, `RaidTeams.lua:167`).
 
@@ -197,14 +197,20 @@ Long-lived tickers: Guild roster request 60 s, Comm pump 0.25 s, Comm peer prune
 
 | Type | Channel | Sender → receiver | Purpose | Handler |
 |---|---|---|---|---|
-| HELLO | GUILD | everyone | version, class, digest of guild/officer stores, `rq` = request sync | `Sync.lua:439` |
-| HI | WHISPER | peers → newcomer | version, class, digest | `Sync.lua:453` (any channel is accepted) |
+| HELLO | GUILD | everyone | version, class, digest of guild-scope stores only, `rq` = request sync | `Sync.lua` |
+| HI | WHISPER | peers → newcomer | version, class, digest (officer stores only from an officer to an officer) | `Sync.lua` (WHISPER only, guild members only) |
 | SREQ | WHISPER | newcomer → best peer | `{ s = { store = since } }` | `Sync.lua:459` |
 | PUTS | WHISPER (bulk) | server → requester | batches of 8 records | `Sync.lua:416` |
 | PUT | GUILD / OFFICER / GROUP (bulk if `def.bulk`) | writer → all | one full record | `Sync.lua:407` |
 | GHELLO | GROUP | joiner → group | request group-scope records | `Sync.lua:464` |
 | TEAMINV | GUILD | team lead → guild | invite outcome announcement | `RaidTeams.lua:307` |
 | (Attune) SILENTSURVEY / TOON / DONE / OVER / SILENTDONE | Attune_Channel GUILD / WHISPER | third-party addon protocol | read-only integration | `Attunements.lua:184` |
+
+### 4.2a Who is heard (since 2.7.1)
+
+* `Comm:Dispatch` hands a message to its handler only when the sender is in the guild roster or in my group (`Comm.Known`). A message from anyone else waits up to 90 s for a roster or group update (at most 100 messages / 64 KB in all and 10 messages / 16 KB per sender, `Comm._held`; holding one asks for a roster refresh at most every 10 s) and is then dropped. Handlers still check the channel and the sender's rights themselves: HELLO and HI need a guild member, GHELLO a group member.
+* `NotePeer` keeps a version only if it looks like one and a class only if it is an upper-case token; bad `peersSeen` entries are removed at login.
+* Free text in records (every top-level field checked with `V.str`) is cleaned with `ns.SafeText` on `Put`, on `Apply` and in the prune pass, so chat escape codes and control characters never reach a tab, a toast or the chat frame. Lists and maps are only checked, because profession recipes use a `|`-separated encoding. Text in comm messages that is shown (TEAMINV) goes through `ns.SafeText` too.
 
 ### 4.3 Sync layer (`Sync.lua`)
 

@@ -16,9 +16,13 @@
 local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 local Sync, D, P = ns.Sync, ns.Data, ns.Player
+-- The last full read of each player's buffs (by name: raid unit numbers change when people
+-- leave or join), used while they can't be read (see ScanAuras).
+local lastAuras = {}
 
 local M = ns:NewModule("raidcheck", { title = "Ready Check", order = 70, core = true })
 ns.RaidCheck = M
+M._lastAuras = lastAuras
 
 -- My own numbers, one record per character: { id = me, spec = "CLASS:SPEC", have = {itemKey = n},
 -- bags = { [itemID] = n }, wep = 1|0, dur = pct, durLow = pct, t = time }
@@ -95,7 +99,8 @@ end
 -- gives in the player's own language.
 ---------------------------------------------------------------------------
 -- The spell an item casts, in the player's language. The global GetItemSpell is gone on
--- Forever; C_Item.GetItemSpell (VERIFIED, docs/FOREVER-COMPAT.md) returns name, id.
+-- Forever; C_Item.GetItemSpell (C_Item VERIFIED present, this function LIKELY) returns
+-- name, id. pcall and the type check keep it safe if it isn't there.
 local function ItemSpell(id)
     local f = (C_Item and C_Item.GetItemSpell) or GetItemSpell
     if not f then return nil end
@@ -366,6 +371,10 @@ function M:Members()
     else
         list[1] = { name = ns.Me(), unit = "player", class = ns.Player.class, subgroup = 1 }
     end
+    -- Saved buff reads of players no longer in the group are dropped.
+    local here = {}
+    for _, m in ipairs(list) do here[m.name] = true end
+    for who in pairs(lastAuras) do if not here[who] then lastAuras[who] = nil end end
     -- I'm always first; everyone else by raid group, then name.
     table.sort(list, function(a, b)
         local am, bm = ns.IsMe(a.name), ns.IsMe(b.name)
@@ -391,17 +400,15 @@ end
 -- Whether auras are secret right now (see Player.lua).
 function M.AurasSecret() return P.AurasSecret() end
 
--- The last full read of each unit's buffs, used while they can't be read.
-local lastAuras = {}
-M._lastAuras = lastAuras
 
 -- Buffs on a unit: spell ids, names, the icon of each name, and whether this is a fresh
 -- read. When auras are secret (or a read fails) the last good read is returned with
 -- readable = false, so the window shows "can't be read" instead of everyone missing all.
-local function ScanAuras(unit)
+local function ScanAuras(unit, who)
+    who = who or unit
     local getter = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
     local function Last()
-        local l = lastAuras[unit]
+        local l = lastAuras[who]
         if l then return l.ids, l.names, l.icons, false end
         return {}, {}, {}, false
     end
@@ -415,12 +422,12 @@ local function ScanAuras(unit)
         if id then ids[id] = true icons[id] = icon end
         if name then names[name] = true icons[name] = icon end
     end
-    lastAuras[unit] = { ids = ids, names = names, icons = icons }
+    lastAuras[who] = { ids = ids, names = names, icons = icons }
     return ids, names, icons, true
 end
 
 function M:RowFor(m, comp)
-    local ids, names, icons, readable = ScanAuras(m.unit)
+    local ids, names, icons, readable = ScanAuras(m.unit, m.name)
     local row = { id = m.name, name = m.name, class = m.class, unit = m.unit, readable = readable, subgroup = m.subgroup }
     row.online = m.unit == "player" or ns.Clean(UnitIsConnected(m.unit), true)
     row.ready = self.ready[m.name]
@@ -1180,7 +1187,11 @@ function M:RefreshView(f, rows, comp, s)
     f.summary:SetText(table.concat(parts, "   "))
     f.comp:SetText(self:CompositionText(comp, s))
     local mine = self.ready[ns.Me()]
-    local waiting = active and mine == "waiting"
+    -- After a click the buttons wait for the game to confirm the answer (a blocked call
+    -- shouldn't be repeated by clicking again); they come back if nothing is confirmed.
+    local pending = self.answering and GetTime() - self.answering.t <= self.ANSWER_WAIT
+    if pending then ns.After(self.ANSWER_WAIT + 0.1, function() M:Refresh() end) end
+    local waiting = active and mine == "waiting" and not pending
     f.readyBtn:SetShown(waiting and true or false)
     f.notReadyBtn:SetShown(waiting and true or false)
     if active and mine == "ready" then f.answered:SetText("|cff40ff40You are ready.|r")
@@ -1223,7 +1234,7 @@ function M:RowTooltip(r)
     -- raid buffs: only the ones they have, or are missing while someone could give them
     for _, b in ipairs(r.buffs or {}) do
         if b.has then lines[#lines + 1] = { b.def.name, GREEN .. (b.def.multi and b.which or "on") .. "|r" }
-        elseif b.counts then lines[#lines + 1] = { b.def.name, RED .. "missing|r" } end
+        elseif b.counts then lines[#lines + 1] = { b.def.name, r.readable and (RED .. "missing|r") or (GREY .. "?|r") } end
     end
     if rec and rec.spec then
         for _, q in ipairs(r.reqs or {}) do
@@ -1233,7 +1244,7 @@ function M:RowTooltip(r)
             elseif q.state == "ready" then
                 v = GREY .. (q.item or "") .. (q.count > 1 and (" x" .. q.count) or "") .. "|r"
             else
-                v = RED .. "missing|r"
+                v = r.readable and (RED .. "missing|r") or (GREY .. "?|r")
             end
             lines[#lines + 1] = { q.group.name, v }
         end
@@ -1241,8 +1252,9 @@ function M:RowTooltip(r)
         lines[#lines + 1] = GREEN .. "on|r   " .. GREY .. "in bags|r   " .. RED .. "missing|r" ..
             ((not ns.IsMe(r.name) and rec.t) and ("   " .. GREY .. U.FormatAgo(rec.t) .. "|r") or "")
     else
-        lines[#lines + 1] = { "Flask", r.flask and (GREEN .. r.active.flask.name .. "|r") or (RED .. "missing|r") }
-        lines[#lines + 1] = { "Food buff", r.food and (GREEN .. "on|r") or (RED .. "missing|r") }
+        local unknown = r.readable and (RED .. "missing|r") or (GREY .. "?|r")
+        lines[#lines + 1] = { "Flask", r.flask and (GREEN .. r.active.flask.name .. "|r") or unknown }
+        lines[#lines + 1] = { "Food buff", r.food and (GREEN .. "on|r") or unknown }
         for key, a in pairs(r.active or {}) do
             if key ~= "flask" and key ~= "food" then
                 local g = M:Group(key)

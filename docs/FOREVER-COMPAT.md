@@ -191,6 +191,7 @@ Minimap button:
 ## 8. What could not be verified (needs in-game tests)
 
 - Whether `ConfirmReadyCheck` / `C_PartyInfo.ConfirmReadyCheck` works from an addon button (R1).
+- `C_Item.GetItemSpell(item)` returning `spellName, spellID` (LIKELY; used since 2.7.2 for prep-group buff names) and `C_Secrets.ShouldAurasBeSecret()` turning true in combat (LIKELY; the Ready Check stops reading auras while it is).
 - Whether `InviteUnit` and `ConvertToRaid`, called from a `CHAT_MSG_GUILD` handler with no hardware event, succeed in the open world and inside instances.
 - The exact whisper, invite and `/target` name format ("First-Last" vs "First Last") for players outside the group.
 - Whether `SendAddonMessage` returns 11 inside instances outside encounters while `InChatMessagingLockdown()` is false (R2), and Forever's exact addon-message throttle numbers.

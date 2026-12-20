@@ -299,6 +299,7 @@ check(a.eval(W + ".readyBtn:IsShown()"), "Ready / Not Ready buttons while I'm wa
 a.run("ReadyCheckFrame.hidden = false")
 a.run("local b = %s.readyBtn b:GetScript('OnClick')(b, 'LeftButton')" % W)
 check(a.eval("__confirmed") == 1, "Ready sends the answer")
+check(not a.eval(W + ".readyBtn:IsShown()"), "the buttons wait for the game's confirmation instead of being clicked again")
 check(a.eval(row("Alpha Smith") + ".ready") == "waiting" and not a.eval("ReadyCheckFrame.hidden"),
       "until the game confirms it, my row still waits and Blizzard's ready-check frame stays")
 a.fire("READY_CHECK_CONFIRM", "player", True)
@@ -379,6 +380,16 @@ check(a.eval(row("Bravo Smith") + ".active.flask ~= nil or next(" + row("Bravo S
 a.run("C_Secrets.ShouldAurasBeSecret = function() return false end")
 a.run("AGGRESSION_API.RaidCheck:Refresh()")
 check(a.eval(row("Bravo Smith") + ".readable") is False, "a read that errors also counts as unreadable")
+# Raid numbers change in combat: Bravo is now raid4 and Delta raid2. Saved reads follow the player.
+a.run("""local g = AGGRESSION_API.Guild.group
+local b, d = g['Bravo Smith'], g['Delta Smith']
+b.unit, d.unit = d.unit, b.unit
+AGGRESSION_API.RaidCheck:Refresh()""")
+check(a.eval(row("Delta Smith") + ".active.flask") is None and a.eval(row("Bravo Smith") + ".active.flask ~= nil"),
+      "a saved read stays with its player when raid numbers change")
+tip = a.eval("(function() local _, t = AGGRESSION_API.RaidCheck:RowTooltip(" + row("Delta Smith") + ") local o = {} for _, l in ipairs(t) do o[#o+1] = type(l) == 'table' and (l[1] .. '=' .. l[2]) or l end return table.concat(o, ';') end)()")
+check("missing" not in tip, "the tooltip says ? instead of missing while buffs can't be read: " + tip[:200])
+a.run("local g = AGGRESSION_API.Guild.group local b, d = g['Bravo Smith'], g['Delta Smith'] b.unit, d.unit = d.unit, b.unit")
 a.run("C_Secrets = nil C_UnitAuras.GetAuraDataByIndex = __realAuras AGGRESSION_API.RaidCheck:Refresh()")
 check(a.eval(row("Bravo Smith") + ".readable") is True, "readable again after combat")
 

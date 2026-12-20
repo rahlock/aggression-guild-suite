@@ -46,14 +46,44 @@ function P:ItemCount(itemID, includeBank)
     return ns.Clean(n, 0) or 0
 end
 
+-- Carried bags and bank bags. Forever (docs/FOREVER-COMPAT.md rule 11, VERIFIED):
+-- Enum.BagIndex has Backpack 0-4, ReagentBag 5, CharacterBankTab_1..N from 6 and
+-- Keyring -1, and BANK_CONTAINER / NUM_BANKBAGSLOTS don't exist. Older clients use the
+-- classic layout (bank -1, bank bags after the carried bags).
+function P.BagLists()
+    local BI = Enum and Enum.BagIndex
+    local carried, bank = {}, {}
+    if BI and BI.CharacterBankTab_1 then
+        local last = NUM_TOTAL_EQUIPPED_BAG_SLOTS or BI.ReagentBag or NUM_BAGS
+        for b = 0, last do carried[#carried + 1] = b end
+        for i = 1, 20 do
+            local tab = BI["CharacterBankTab_" .. i]
+            if not tab then break end
+            bank[#bank + 1] = tab
+        end
+    else
+        for b = 0, NUM_BAGS do carried[#carried + 1] = b end
+        bank[#bank + 1] = BANK_CONTAINER or -1
+        local first = (NUM_BAG_SLOTS or 4) + 1
+        for b = first, first + (NUM_BANKBAGSLOTS or 6) - 1 do bank[#bank + 1] = b end
+    end
+    return carried, bank
+end
+
+-- Whether a bag id is one of the bank's.
+function P.IsBankBag(bag)
+    local _, bank = P.BagLists()
+    for _, b in ipairs(bank) do if b == bag then return true end end
+    return false
+end
+
 -- Iterates bag (and optionally bank) slots: fn(itemID, count, link, bag, slot)
 function P:ForEachItem(fn, includeBank)
+    local carried, bank = P.BagLists()
     local bags = {}
-    for b = 0, NUM_BAGS do bags[#bags + 1] = b end
+    for _, b in ipairs(carried) do bags[#bags + 1] = b end
     if includeBank then
-        bags[#bags + 1] = BANK_CONTAINER or -1
-        local first = (NUM_BAG_SLOTS or 4) + 1
-        for b = first, first + (NUM_BANKBAGSLOTS or 6) - 1 do bags[#bags + 1] = b end
+        for _, b in ipairs(bank) do bags[#bags + 1] = b end
     end
     for _, bag in ipairs(bags) do
         local n = C_Container and C_Container.GetContainerNumSlots(bag) or 0

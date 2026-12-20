@@ -191,7 +191,8 @@ end
 function M:DetectSkills()
     local found = P:DetectProfessions()
     for key, info in pairs(found) do
-        local fields = { skill = info.skill, max = info.max, auto = true }
+        local real = (info.skill or 0) > 0
+        local fields = { skill = real and info.skill or nil, max = real and info.max or nil, auto = true }
         if info.spec then fields.spec = info.spec end
         self:Publish(key, fields)
     end
@@ -261,6 +262,16 @@ function M:ScanTradeSkill()
         end
     end
     if not profKey or #recipes == 0 then return nil end
+    -- On Forever C_TradeSkillUI reports skillLevel 0 (FOREVER-COMPAT B3, needs a client
+    -- check): a 0 (or missing) skill is never published; GetProfessionInfo's is used.
+    if type(skill) ~= "number" or skill <= 0 or type(max) ~= "number" or max <= 0 then
+        local known = P:DetectProfessions()[profKey]
+        if known and (known.skill or 0) > 0 then
+            skill, max = known.skill, known.max
+        else
+            skill, max = nil, nil
+        end
+    end
     table.sort(recipes)
     -- Shared quietly: no chat message.
     local rec = self:Publish(profKey, { skill = skill, max = max, recipes = recipes, scanned = U.Now(), auto = true })

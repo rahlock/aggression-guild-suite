@@ -43,7 +43,7 @@ read_globals = {
   "DEFAULT_CHAT_FRAME",
   "ERR_ALREADY_IN_GROUP_S",
   "ERR_CHAT_PLAYER_NOT_FOUND_S",
-  "Enum",
+  "Enum", "NUM_TOTAL_EQUIPPED_BAG_SLOTS",
   "GameFontHighlightSmall",
   "GameTooltip",
   "GetAddOnMetadata",

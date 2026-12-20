@@ -27,6 +27,34 @@ function M.ClassName(class)
     return class:sub(1, 1) .. class:sub(2):lower()
 end
 
+-- Class icons from the character-creation sheet. Blizzard's CLASS_ICON_TCOORDS is used when the
+-- client has it (VERIFIED on Forever for the texture and the table); the copy below is the
+-- same Classic layout, for a client without the global.
+M.CLASS_ICONS = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
+local CLASS_COORDS = {
+    WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.49609375, 0, 0.25 }, ROGUE = { 0.49609375, 0.7421875, 0, 0.25 },
+    DRUID = { 0.7421875, 0.98828125, 0, 0.25 }, HUNTER = { 0, 0.25, 0.25, 0.5 }, SHAMAN = { 0.25, 0.49609375, 0.25, 0.5 },
+    PRIEST = { 0.49609375, 0.7421875, 0.25, 0.5 }, WARLOCK = { 0.7421875, 0.98828125, 0.25, 0.5 }, PALADIN = { 0, 0.25, 0.5, 0.75 },
+}
+function M.ClassIcon(class)
+    if type(class) ~= "string" then return nil end
+    local c = type(CLASS_ICON_TCOORDS) == "table" and CLASS_ICON_TCOORDS[class]
+    if type(c) ~= "table" or #c < 4 then c = CLASS_COORDS[class] end
+    if not c then return nil end
+    return M.CLASS_ICONS, c
+end
+
+-- Online dot: the friends-list "online" icon (VERIFIED on Forever). Away and busy tint it
+-- yellow or red, offline greys it out, so only the one tested texture is needed.
+M.STATUS_ICON = "Interface\\FriendsFrame\\StatusIcon-Online"
+local DOT_AWAY, DOT_BUSY, DOT_OFF = { 1, 0.82, 0, 1 }, { 1, 0.3, 0.3, 1 }, { 0.6, 0.6, 0.6, 0.6 }
+function M.StatusDot(r)
+    if not r.online then return M.STATUS_ICON, nil, { desat = true, color = DOT_OFF } end
+    if r.status == 1 then return M.STATUS_ICON, nil, { desat = true, color = DOT_AWAY } end
+    if r.status == 2 then return M.STATUS_ICON, nil, { desat = true, color = DOT_BUSY } end
+    return M.STATUS_ICON
+end
+
 ---------------------------------------------------------------------------
 -- Main / alt links
 ---------------------------------------------------------------------------
@@ -65,7 +93,7 @@ function M:Rows()
     for name, m in pairs(ns.Guild.members) do
         rows[#rows + 1] = {
             id = name, name = name, class = m.class, level = m.level or 0, rank = m.rank or "", rankIndex = m.rankIndex or 99,
-            online = m.online, lastOnline = m.lastOnline, recent = m.recent, zone = m.zone, note = m.note, main = self:MainOf(name),
+            online = m.online, status = m.status, lastOnline = m.lastOnline, recent = m.recent, zone = m.zone, note = m.note, main = self:MainOf(name),
         }
     end
     return rows
@@ -247,11 +275,11 @@ function M:BuildPage(page)
         { key = "name", title = "Member", flex = 1.4, render = function(r)
             return ns.ColorName(r.name, r.class) .. (r.main and " |cff808080(alt)|r" or "")
         end },
-        { key = "class", title = "Class", width = 100, render = function(r) return M.ClassName(r.class), r.class and ns.ClassRGB and { ns.ClassRGB(r.class) } or "text" end,
+        { key = "class", title = "Class", width = 116, icon = function(r) return M.ClassIcon(r.class) end, render = function(r) return M.ClassName(r.class), r.class and ns.ClassRGB and { ns.ClassRGB(r.class) } or "text" end,
             sort = function(r) return M.ClassName(r.class) end },
         { key = "level", title = "Level", width = 50, align = "CENTER" },
         { key = "rank", title = "Rank", flex = 1, sort = function(r) return r.rankIndex end },
-        { key = "online", title = "Status", width = 140, render = function(r)
+        { key = "online", title = "Status", width = 156, icon = M.StatusDot, render = function(r)
             if r.online then return (r.zone and r.zone ~= "" and r.zone or "Online"), "good" end
             if r.recent then return "Offline < 1 hour", "faint" end
             return r.lastOnline and r.lastOnline > 0 and ("Offline " .. U.FormatAgo(r.lastOnline)) or "Offline", "faint"

@@ -13,6 +13,8 @@ RES = [
 ]
 SPECS = {}
 SPECS[("WARRIOR","Fury")] = [
+ ("flask","Flask of Natural Aggression",2,"crit bonus in Hyjal zones only; 30 Stamina elsewhere"),
+ ("flask","Flask of the Titans",0,"outside Hyjal, e.g. Onyxia"),
  ("elixir","Elixir of the Mongoose",6,None),
  ("food","Smoked Desert Dumplings",10,None),
  ("weapon","Dense Weightstone",6,None),
@@ -34,6 +36,8 @@ SLAY = [
  ("slaying","Potion of Beast Slaying",0,"vs beasts, drink before the pull"),
 ]
 SPECS[("WARRIOR","Arms")] = [
+ ("flask","Flask of Natural Aggression",2,"crit bonus in Hyjal zones only; 30 Stamina elsewhere"),
+ ("flask","Flask of the Titans",0,"outside Hyjal, e.g. Onyxia"),
  ("elixir","Elixir of the Mongoose",6,None),
  ("food","Smoked Desert Dumplings",10,None),
  ("weapon","Dense Sharpening Stone",6,None),
@@ -48,6 +52,8 @@ SPECS[("WARRIOR","Arms")] = [
  ("other","Bogling Root",10,None),
 ]
 SPECS[("WARRIOR","Protection")] = [
+ ("flask","Flask of the Titans",2,None),
+ ("flask","Flask of Natural Precision",0,"in Hyjal zones; 30 Stamina elsewhere"),
  ("elixir","Elixir of the Mongoose",6,None),
  ("elixir","Elixir of Greater Defense",3,None),
  ("elixir","Troll's Blood Elixir",0,"no gain"),

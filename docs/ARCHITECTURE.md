@@ -241,7 +241,7 @@ AggressionDB = {
   schema = 5,                                   -- Database.lua:11, migrations 2..5 at :70-106
   global = {
     settings = { debug, welcome, scale, alpha, modules{}, moduleSettings{}, minimap{hide,angle[,testMoved]},
-                 notify{ summon, announce, craft = {toast,sound,chat} }, frame{point},
+                 notify{ summon, announce, craft = {toast,sound,chat} }, frame{point, size},
                  -- NOT in defaults, created ad hoc:
                  notifyToasts, notifySounds, raidCheckAuto, countdownLogo, itemTooltip, strictRelay (no UI) },
     guilds = {},          -- declared in defaults but unused (the real guilds table is top-level)

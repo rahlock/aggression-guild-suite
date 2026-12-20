@@ -5,6 +5,7 @@ classic Guild window: dark dialog panel, gold headings, standard buttons and tab
 
 Type **/agg** (or click the minimap button) to open it. There are no other commands.
 The window has these tabs along the bottom: Members, Professions, Crafting, Consumables, Summons, Ready Check, Attuned and Raid Teams (officers only).
+Drag the grip in the bottom-right corner to resize the window; Options has the window scale and Reset position.
 
 ## Ready Check
 - Has its own **Ready Check** tab, and pops up by itself the moment a ready check starts.
@@ -89,8 +90,9 @@ The window has these tabs along the bottom: Members, Professions, Crafting, Cons
   a member opens their profession window.
 
 ## Members
-- Guild roster: Member, Class, Level, Rank, Status. Search by name, filter by class, level
-  and online/offline.
+- Guild roster: Member, Class (with the class icon), Level, Rank, Status (a green dot for
+  online, yellow for away, red for busy, grey for offline). Search by name, filter by class,
+  level and online/offline.
 - Click a member for their profile: rank, status, professions, attunements, main and alts.
 - On your alt, open its profile and press **This is an Alt of...** to link it to your main.
   Officers can link any member.

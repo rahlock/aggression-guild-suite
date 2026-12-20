@@ -549,6 +549,16 @@ function UI:Table(parent, cols, opts)
                 fs:SetJustifyH(c.align or "LEFT")
                 fs:SetWordWrap(false)
                 r.cells[i] = fs
+                -- c.icon(row) -> texture, texcoords {l, r, t, b}, { desat =, color = {r, g, b, a} }
+                -- draws a small icon in front of the cell text.
+                if c.icon then
+                    local tex = r:CreateTexture(nil, "ARTWORK")
+                    local sz = c.iconSize or math.min(16, t.rowH - 2)
+                    tex:SetSize(sz, sz)
+                    tex:Hide()
+                    r.icons = r.icons or {}
+                    r.icons[i] = tex
+                end
             end
         end
         r:SetScript("OnEnter", function(self)
@@ -710,9 +720,28 @@ function UI:Table(parent, cols, opts)
                             text, color = (not firstText) and row.header or "", "gold"
                             firstText = true
                         elseif c.render then text, color = c.render(row) else text = row[c.key] end
+                        local pad = 0
+                        local tex = r.icons and r.icons[ci]
+                        if tex then
+                            local path, coords, look
+                            if not row.header then path, coords, look = c.icon(row) end
+                            if path then
+                                tex:SetTexture(path)
+                                if coords then tex:SetTexCoord(coords[1], coords[2], coords[3], coords[4]) else tex:SetTexCoord(0, 1, 0, 1) end
+                                tex:SetDesaturated(look and look.desat and true or false)
+                                local col = look and look.color
+                                if col then tex:SetVertexColor(col[1], col[2], col[3], col[4] or 1) else tex:SetVertexColor(1, 1, 1, 1) end
+                                tex:ClearAllPoints()
+                                tex:SetPoint("LEFT", r, "LEFT", x + 4, 0)
+                                tex:Show()
+                                pad = tex:GetWidth() + 4
+                            else
+                                tex:Hide()
+                            end
+                        end
                         fs:ClearAllPoints()
-                        fs:SetPoint("LEFT", r, "LEFT", x + 4, 0)
-                        fs:SetWidth(math.max(1, (row.header and 400 or w) - 8))
+                        fs:SetPoint("LEFT", r, "LEFT", x + 4 + pad, 0)
+                        fs:SetWidth(math.max(1, (row.header and 400 or w) - 8 - pad))
                         fs:SetText(text ~= nil and tostring(text) or "")
                         if type(color) == "table" then fs:SetTextColor(color[1], color[2], color[3])
                         else fs:SetTextColor(T:C(color or "text")) end

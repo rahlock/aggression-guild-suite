@@ -17,11 +17,60 @@ UI.TABS = {
 }
 
 local WIDTH, HEIGHT = 840, 540
+-- Drag-resize limits. Below 800 wide the Ready Check grid and the Raid Teams groups no longer fit.
+local MIN_W, MIN_H, MAX_W, MAX_H = 800, 440, 1400, 900
+UI.MAIN_SIZE = { WIDTH, HEIGHT, MIN_W, MIN_H, MAX_W, MAX_H }
 local FRAME_NAME = ns.G .. "MainFrame"
 
 local function SavePosition(f)
     local p, _, rp, x, y = f:GetPoint()
     ns.db.global.settings.frame.point = { p, rp, x, y }
+end
+
+-- Saved size, checked and kept within the limits ({ w, h } in settings.frame.size).
+local function SavedSize()
+    local sz = ns.db.global.settings.frame.size
+    local w, h = type(sz) == "table" and tonumber(sz[1]), type(sz) == "table" and tonumber(sz[2])
+    if not w or not h or w ~= w or h ~= h then return WIDTH, HEIGHT end   -- w ~= w: NaN
+    return U.Clamp(math.floor(w + 0.5), MIN_W, MAX_W), U.Clamp(math.floor(h + 0.5), MIN_H, MAX_H)
+end
+
+local function SaveSize(f)
+    local w, h = f:GetWidth(), f:GetHeight()
+    if not w or not h then return end
+    w, h = U.Clamp(math.floor(w + 0.5), MIN_W, MAX_W), U.Clamp(math.floor(h + 0.5), MIN_H, MAX_H)
+    f:SetSize(w, h)
+    ns.db.global.settings.frame.size = (w == WIDTH and h == HEIGHT) and nil or { w, h }
+end
+
+-- Size grip in the bottom-right corner (SetResizable / SetResizeBounds / StartSizing: VERIFIED).
+local function AddSizeGrip(f)
+    if not (f.SetResizable and f.StartSizing) then return end
+    f:SetResizable(true)
+    if f.SetResizeBounds then f:SetResizeBounds(MIN_W, MIN_H, MAX_W, MAX_H) end
+    local grip = CreateFrame("Button", nil, f)
+    grip:SetSize(14, 14)
+    grip:SetPoint("BOTTOMRIGHT", -4, 4)
+    grip:SetFrameLevel(f:GetFrameLevel() + 20)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    grip:SetScript("OnMouseDown", function(_, btn)
+        if btn ~= "LeftButton" then return end
+        f.sizing = true
+        f:StartSizing("BOTTOMRIGHT")
+    end)
+    local function stop()
+        if not f.sizing then return end
+        f.sizing = nil
+        f:StopMovingOrSizing()
+        SaveSize(f)
+        SavePosition(f)
+    end
+    grip:SetScript("OnMouseUp", stop)
+    f:HookScript("OnHide", stop)
+    UI:Tooltip(grip, "Resize", { "Drag to make the window bigger or smaller.", "Options > Reset position puts it back to the normal size." })
+    f.sizeGrip = grip
 end
 
 local function MakeTab(f, i, info)
@@ -53,6 +102,7 @@ function UI:CreateMainFrame()
     f:SetFrameStrata("HIGH")
     f:SetToplevel(true)
     f:SetScale(U.Clamp(s.scale or 1, 0.7, 1.3))
+    f:SetSize(SavedSize())
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() SavePosition(self) end)
     if s.frame.point then
         local p = s.frame.point
@@ -118,6 +168,7 @@ function UI:CreateMainFrame()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_CLOSE or 840)
         UI:CloseMenu()
     end)
+    AddSizeGrip(f)   -- after OnHide is set: it hooks OnHide
     ns.On(ns, "ROSTER_UPDATED", function()
         UI:LayoutTabs()
         if f:IsShown() then UI:UpdateHeader() end
@@ -295,8 +346,8 @@ function UI:OptionsDialog()
     sync:SetPoint("TOPLEFT", 24, y)
     UI:Tooltip(sync, "Sync now", { "Requests summons, professions, raid teams and attunements from guild members who are online with AGGRESSION, and asks guild members who use the Attune addon for their attunements." })
     local reset = UI:Button(f, "Reset position", 120, 22, function()
-        s.frame.point = nil
-        if UI.main then UI.main:ClearAllPoints() UI.main:SetPoint("CENTER", 0, 40) end
+        s.frame.point, s.frame.size = nil, nil
+        if UI.main then UI.main:ClearAllPoints() UI.main:SetSize(WIDTH, HEIGHT) UI.main:SetPoint("CENTER", 0, 40) end
     end)
     reset:SetPoint("LEFT", sync, "RIGHT", 8, 0)
     y = y - 40

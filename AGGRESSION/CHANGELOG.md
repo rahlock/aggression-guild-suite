@@ -1,6 +1,9 @@
 # Changelog
 
 ## 2.7.0
+- Members: each member's class icon is shown next to their class, and a dot in front of the Status column shows who is online (green), away (yellow), busy (red) or offline (grey).
+- The AGGRESSION window can be resized: drag the grip in the bottom-right corner to make it bigger or smaller (from 800 x 440 up to 1400 x 900). The size is remembered; Options > Reset position puts the size back to normal too. Window scale in Options still works as before.
+- Consumables: warriors now have a flask on their list. Fury and Arms: Flask of Natural Aggression (its crit bonus works only in the Hyjal zones; elsewhere it gives 30 Stamina), with Flask of the Titans as the optional pick for raids outside Hyjal. Protection: Flask of the Titans, with Flask of Natural Precision as the optional Hyjal pick. Lists an officer already edited in game stay as they are.
 - Ready Check: your own character is always at the top of the list, with a gold stripe and a light gold background, whatever raid group you're in and however the answers come in. Everyone else keeps the raid-group order.
 - Summons: when a summon request pops up, that player is highlighted in purple: their row on the Summons tab, and their raid or party frame (a purple border and soft glow laid over it). Several requests light up several players, each on their own frame. The highlight goes away when the request is done, cancelled or taken by another warlock, or after 2 minutes; right-click the row and pick "Stop highlighting" to clear it sooner.
 - Works with Blizzard's raid and party frames, ElvUI, Grid2, Cell, VuhDo, HealBot and pfUI, and with any raid-frame addon LibGetFrame knows (it comes with WeakAuras). The raid frames themselves are never changed: AGGRESSION only lays its own see-through frame on top, so nothing breaks or gets blocked in combat. If the player's frame isn't on screen, only the Summons tab row is highlighted.

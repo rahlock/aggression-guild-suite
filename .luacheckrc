@@ -106,6 +106,7 @@ read_globals = {
   "PanelTemplates_TabResize",
   "PlaySound",
   "RAID_CLASS_COLORS",
+  "CLASS_ICON_TCOORDS",
   "ReadyCheckFrame",
   "RegisterAddonMessagePrefix",
   "SAVE",

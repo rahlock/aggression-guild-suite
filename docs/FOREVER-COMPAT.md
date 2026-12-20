@@ -181,6 +181,12 @@ Minimap button:
     - The forced-restriction CVars (`addonCombatRestrictionsForced` and the others; not persisted) and `secretwrap(42)` simulate the restricted states out of combat.
     - Record each in-game finding in CHANGELOG or TROUBLESHOOTING as the evidence for future audits.
 
+### Textures and frame API confirmed in game (2026-12-20)
+- VERIFIED: `Interface\FriendsFrame\StatusIcon-Online` draws the green online dot (Members). Away, busy and offline reuse it desaturated and tinted, so the untested `StatusIcon-Away/-DnD/-Offline` files are not needed.
+- VERIFIED: `Interface\Glues\CharacterCreate\UI-CharacterCreate-Classes` with `CLASS_ICON_TCOORDS` (tested with the warlock icon). Members keeps a Classic copy of the coordinates for a client without the global.
+- VERIFIED: `Interface\LFGFrame\UI-LFG-ICON-PORTRAITROLES` (tank texcoords). Not used yet.
+- VERIFIED (UI source): `SetResizable`, `SetResizeBounds`, `StartSizing` for the main window. LIKELY: the `Interface\ChatFrame\UI-ChatIM-SizeGrabber-Up/-Down/-Highlight` grip textures (Blizzard chat frames use them; not checked on Forever yet).
+
 ## 8. What could not be verified (needs in-game tests)
 
 - Whether `ConfirmReadyCheck` / `C_PartyInfo.ConfirmReadyCheck` works from an addon button (R1).

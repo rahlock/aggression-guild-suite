@@ -18,6 +18,9 @@ function ns.PlaySoundKey(key)
     end
 end
 
+-- The module behind each notification category (see ns.DeferToLive).
+local CATEGORY_MODULE = { summon = "summons", craft = "craft", announce = "consumes" }
+
 -- category: key of settings.notify; opts: { onClick, icon, color, force }
 function ns.Notify(category, title, text, opts)
     opts = opts or {}
@@ -25,7 +28,7 @@ function ns.Notify(category, title, text, opts)
     local st = ns.db.global.settings
     -- With the live copy loaded too, the test copy only writes its chat line: no second
     -- pop-up or sound for the same thing.
-    local quiet = ns.DeferToLive()
+    local quiet = ns.DeferToLive(CATEGORY_MODULE[category])
     if prefs.toast and not quiet and st.notifyToasts ~= false and ns.UI and ns.UI.Toast then
         ns.UI:Toast({ title = title, text = text, icon = opts.icon, color = opts.color, onClick = opts.onClick, highlight = opts.highlight })
     end
@@ -45,7 +48,7 @@ local function Augment(tooltip, itemID)
     if not itemID or ns.IsSecret(itemID) or not ns.db then return end
     -- The test copy stays quiet when the real AGGRESSION is loaded too, so the tooltip
     -- doesn't get a second block from the test copy's own (separate) data.
-    if ns.DeferToLive() then return end
+    if ns.DeferToLive("professions") then return end
     -- Options: "Show "Crafted by" on item tooltips".
     local st = ns.db.global and ns.db.global.settings
     if st and st.itemTooltip == false then return end

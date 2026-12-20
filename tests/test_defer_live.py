@@ -70,6 +70,17 @@ for c, api in ((both, L), (both, T), (alone, T)):
     else:
         check(res[0] == 1 and res[1] == 1, "the test copy alone: pop-up and sound %r" % (res,))
 
+print("== a module the live copy has off, or a live copy that failed to load")
+both.run(L + ".modules.summons.enabled = false __toast = 0")
+both.run(T + ".Notify('summon', 'Summon request', 'x')")
+check(both.eval("__toast") == 1 and both.eval(T + ".modules.summons.Shadowed()") is False,
+      "with Summons off in the live copy, the test copy pops up summons itself")
+both.run(L + ".modules.summons.enabled = true")
+both.run("__saved = " + L + ".modules " + L + ".modules = {}")
+check(both.eval(T + ".DeferToLive('raidcheck')") is False and both.eval(T + ".RaidTeams:Deferred()") is False,
+      "a live copy whose modules never loaded doesn't silence the test copy")
+both.run(L + ".modules = __saved")
+
 print("== raid moves and raid conversion")
 check(both.eval(T + ".RaidTeams:Deferred()") is True and both.eval(L + ".RaidTeams:Deferred()") is False, "the live copy handles teams")
 both.run("__moves = 0 SetRaidSubgroup = function() __moves = __moves + 1 end SwapRaidSubgroup = SetRaidSubgroup")

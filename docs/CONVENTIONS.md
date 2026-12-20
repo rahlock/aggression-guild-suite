@@ -64,12 +64,16 @@
 - Always give an explicit `authority` and `maxAge`. Set `strictRelay = true` if the rule mentions rank.
 - Write only via `Sync:Put/Update/Delete`. Read via `Sync:Get/All`.
 - Never put remote strings into macrotext, `RunScript` or `loadstring`.
+- Give every field a check in `fields =`. Free text uses `V.str(max)`, which also cleans it (`ns.SafeText`) when it is stored, so it is safe to show. Text inside lists or maps is not cleaned: clean it with `ns.SafeText` where it is shown.
+- Officer-only data goes in `scope = "officer"` stores; the sync greeting on the guild channel never describes them.
 
 ### 5.3 Adding a comm message
 - Register at file scope: `ns.Comm:RegisterHandler("TYPE", function(sender, d, dist, proto) … end)`.
   Existing types: `PUT PUTS HELLO HI SREQ GHELLO TEAMINV`. The namespace is flat, so pick a unique UPPER name.
 - Always check `type(d) == "table"` and every field type. Check `dist`. Authorize the sender against
-  `ns.Perm` / `ns.Guild`, not against message contents.
+  `ns.Perm` / `ns.Guild`, not against message contents. Comm only delivers messages from guild members and people
+  in my group; check which of the two your handler needs.
+- Text from a message that is shown or printed goes through `ns.SafeText(text, max)` first.
 - Send with `ns.Comm:Send(type, data, dist, target, bulk)`. Use `dist="GROUP"` to auto-pick the group channel.
   Bulk (`true`) is for large or background data.
 - Messages are dropped during instance lockdown and when the target is offline. Design for loss: syncs repeat, so

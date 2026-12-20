@@ -22,3 +22,6 @@ The 2026-12-19 audit found the codebase consistent and lint-clean. Improvements 
 
 ## D7. Old 2.0-era docs retired (2026-12-19)
 Earlier 2.0-era design notes (outside this repo) described 21 modules and `/aggr` sub-commands that no longer exist. `docs/` is now the source of truth.
+
+## D8. Only guild and group members are heard; free text is cleaned when stored (2026-12-20)
+`Comm` drops messages from anyone who isn't in the guild roster or my group, after letting them wait 30 s for a roster update so new members and a slow roster aren't lost. Free text in records is cleaned with `ns.SafeText` when it is stored (local and remote) rather than at every place it is shown, because the same fields feed tabs, toasts, chat lines and tooltips. Cleaning is idempotent, so a cleaned record is identical on every client that passes it on. Only top-level `V.str` fields are cleaned: profession recipes are stored as `|`-separated strings inside a list.

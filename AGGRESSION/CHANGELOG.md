@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.7.1
+Security and sync update. Everyone in the guild should update.
+- AGGRESSION only listens to guild members and people in your group. Messages from anyone else are ignored, so they can no longer show up in your chat, count as AGGRESSION users or be saved. Someone who just joined the guild is heard as soon as the guild list shows them.
+- Text other players write (summon destinations, craft notes, team messages and the like) is shown as plain text: colour codes, links, icons and line breaks typed into it are removed before it is saved or shown. Notes saved by earlier versions are cleaned up automatically.
+- The sync greeting sent to the whole guild no longer says anything about officer-only data.
+- Shared data is no longer lost when the game briefly blocks addon messages (for example inside an instance): AGGRESSION waits and sends it again. Messages for someone who has just logged off are dropped straight away.
+
 ## 2.7.0
 - Ready Check: your own character is always at the top of the list, with a gold stripe and a light gold background, whatever raid group you're in and however the answers come in. Everyone else keeps the raid-group order.
 - Summons: when a summon request pops up, that player is highlighted in purple: their row on the Summons tab, and their raid or party frame (a purple border and soft glow laid over it). Several requests light up several players, each on their own frame. The highlight goes away when the request is done, cancelled or taken by another warlock, or after 2 minutes; right-click the row and pick "Stop highlighting" to clear it sooner.

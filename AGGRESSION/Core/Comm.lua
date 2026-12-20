@@ -35,6 +35,14 @@ local buffers = {}       -- reassembly: key -> { parts }
 -- A message is at most as long as a full send queue (see Send); anything longer, or one
 -- whose parts stop coming, is thrown away so it can't grow without end.
 local MAX_PARTS, PART_TIMEOUT = 400, 60
+-- Messages are only taken from guild members and people in my group. One from someone the
+-- rosters don't know yet (they just joined, or the roster hasn't loaded) waits this long
+-- for a roster update, within these limits, and is then thrown away.
+local HOLD_FOR, HOLD_MAX, HOLD_BYTES = 30, 100, 64 * 1024
+local held, heldBytes = {}, 0
+Comm._held = held
+-- Pause after the game refuses a send because addon messages are locked down right now.
+local LOCKDOWN_PAUSE = 5
 
 local function Bucket(prefix)
     local b = buckets[prefix]
@@ -122,7 +130,14 @@ function Comm:Init()
             if ok and hide then return true end
         end)
     end
-    ns.Ticker(300, function() Comm:PrunePeers() Comm:PruneBuffers() end)
+    ns.Ticker(300, function() Comm:PrunePeers() Comm:PruneBuffers() Comm:ExpireHeld() end)
+    -- Versions saved by older releases, which took them from anyone.
+    local seen = ns.db and ns.db.global and ns.db.global.peersSeen
+    if type(seen) == "table" then
+        for name, v in pairs(seen) do
+            if not ns.ValidName(name) or not Comm.CleanVersion(v) then seen[name] = nil end
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -211,6 +226,9 @@ local function RawSend(prefix, text, dist, target)
         local E = Enum and Enum.SendAddonMessageResult
         if E and (res == E.AddonMessageThrottle or res == E.ChannelThrottle or res == E.GeneralError) then return "retry" end
         if E and res == E.Success then return "ok" end
+        -- 11 / 12 on Forever (docs/FOREVER-COMPAT.md, C_ChatInfo.SendAddonMessage).
+        if res == ((E and (E.AddOnMessageLockdown or E.AddonMessageLockdown)) or 11) then return "lockdown" end
+        if res == ((E and E.TargetOffline) or 12) then return "offline" end
         return "drop"
     elseif SendAddonMessage then
         local ok = pcall(SendAddonMessage, prefix, text, dist, target)
@@ -244,6 +262,18 @@ function Comm:Pump()
                 end
             else
                 local r = RawSend(prefix, m.text, m.dist, m.target)
+                if r == "lockdown" then
+                    -- Messages are blocked here for now (an instance or encounter): keep the
+                    -- queue as it is and try again later instead of losing it.
+                    self.pausedUntil = GetTime() + LOCKDOWN_PAUSE
+                    self.stats.lockdownDeferrals = self.stats.lockdownDeferrals + 1
+                    return
+                end
+                if r == "offline" and m.dist == "WHISPER" then
+                    self.gone[Key(m.target)] = U.Now()
+                    self:PurgeTarget(m.target)  -- drops this message too
+                    break
+                end
                 if r == "retry" then
                     m.tries = (m.tries or 0) + 1
                     if m.tries <= 6 then
@@ -312,12 +342,64 @@ function Comm:OnReceive(prefix, text, dist, sender)
         ns.Debug("dropped a damaged message from", sender, "(part lost in transit; it will sync again)")
         return
     end
+    self:Dispatch(sender, env, dist, #full)
+end
+
+-- Guild members and people in my group; nobody else may talk to AGGRESSION.
+local function Known(sender)
+    return ns.Guild:Get(sender) ~= nil or ns.Guild:InMyGroup(sender) or false
+end
+Comm.Known = Known
+
+function Comm:Dispatch(sender, env, dist, bytes)
+    if not Known(sender) then return self:Hold(sender, env, dist, bytes) end
     self.stats.recv = self.stats.recv + 1
     local peer = self.peers[sender]
     if peer then peer.seen = U.Now() end
     local h = self.handlers[env.t]
     if h then ns.Try("comm:" .. env.t, h, sender, env.d, dist, env.p) end
 end
+
+function Comm:Hold(sender, env, dist, bytes)
+    self:ExpireHeld()
+    if #held >= HOLD_MAX or heldBytes + bytes > HOLD_BYTES then
+        self.stats.unknown = (self.stats.unknown or 0) + 1
+        return
+    end
+    held[#held + 1] = { sender = sender, env = env, dist = dist, bytes = bytes, t = GetTime() }
+    heldBytes = heldBytes + bytes
+end
+
+function Comm:ExpireHeld()
+    local now = GetTime()
+    for i = #held, 1, -1 do
+        if now - held[i].t > HOLD_FOR then
+            heldBytes = heldBytes - held[i].bytes
+            table.remove(held, i)
+            self.stats.unknown = (self.stats.unknown or 0) + 1
+        end
+    end
+end
+
+-- After a roster update: deliver what the sender is now known for, keep the rest waiting.
+function Comm:ReleaseHeld()
+    self:ExpireHeld()
+    if #held == 0 then return end
+    local list = {}
+    for i = 1, #held do list[i] = held[i] end
+    wipe(held)
+    heldBytes = 0
+    for _, m in ipairs(list) do
+        if Known(m.sender) then
+            self:Dispatch(m.sender, m.env, m.dist, m.bytes)
+        else
+            held[#held + 1] = m
+            heldBytes = heldBytes + m.bytes
+        end
+    end
+end
+ns.On(ns, "ROSTER_UPDATED", function() Comm:ReleaseHeld() end)
+ns.On(ns, "GROUP_UPDATED", function() Comm:ReleaseHeld() end)
 
 ---------------------------------------------------------------------------
 -- Peers & versions
@@ -328,7 +410,17 @@ local function VersionNumber(v)
 end
 Comm.VersionNumber = VersionNumber
 
+-- What other players say about themselves is only kept when it looks right.
+local function CleanVersion(v)
+    return type(v) == "string" and #v <= 20 and v:match("^%d+%.%d+[%w%.%-]*$") and v or nil
+end
+local function CleanClass(c)
+    return type(c) == "string" and #c <= 20 and c:match("^%u+$") and c or nil
+end
+Comm.CleanVersion = CleanVersion
+
 function Comm:NotePeer(name, ver, proto, class)
+    ver, class = CleanVersion(ver), CleanClass(class)
     local p = self.peers[name] or {}
     p.ver, p.proto, p.seen = ver or p.ver, proto or p.proto, U.Now()
     p.class = class or p.class
@@ -352,7 +444,8 @@ function Comm:PrunePeers()
     local now = U.Now()
     for name, p in pairs(self.peers) do
         local online = ns.Guild:IsOnline(name)
-        if (now - (p.seen or 0)) > 1800 and online == false then self.peers[name] = nil end
+        -- Offline, or no longer in the guild or my group.
+        if (now - (p.seen or 0)) > 1800 and online ~= true then self.peers[name] = nil end
     end
 end
 

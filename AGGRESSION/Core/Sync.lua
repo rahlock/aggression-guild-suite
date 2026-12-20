@@ -39,6 +39,9 @@ local STALL, MAX_RETRIES, RETRY_DELAY = 100, 2, 30
 -- while the bulk queues hold fewer than SERVE_BACKLOG parts, so a big sync can't overflow
 -- them. A batch holds at most 8 records and about BATCH_BYTES serialized bytes.
 local SERVE_BACKLOG, SERVE_MAX_JOBS, BATCH_BYTES, SERVE_STEP = 48, 20, 1800, 0.5
+-- A repeat request from the same player within this many seconds is ignored while the
+-- answer to the first is still going out.
+local SERVE_REPEAT = 10
 -- The most records an SDONE may say were sent for one store.
 local MAX_SENT = 100000
 
@@ -578,17 +581,22 @@ end
 
 -- Once everything a peer sent for a store has arrived, that peer's part of it is done;
 -- when every peer asked for the store is done, it counts as synced from the request time.
-function Sync:StoreProgress(peer, store)
+-- skipped = the peer didn't serve that store at all: its part ends, but the store is
+-- not marked synced, and any other peer's part of it no longer marks it either.
+function Sync:StoreProgress(peer, store, skipped)
     local req = self.requests and self.requests[peer]
     if not req or not req.stores[store] then return end
     local want = req.want[store]
-    if not want or (req.got[store] or 0) < want then return end
+    if not skipped and (not want or (req.got[store] or 0) < want) then return end
     req.stores[store] = nil
     local st = self.syncing and self.syncing[store]
     if st then
         st.waiting[peer] = nil
+        if skipped then st.skipped = true end
         if not next(st.waiting) then
             self.syncing[store] = nil
+        end
+        if not next(st.waiting) and not st.skipped then
             local meta = self:Meta()
             if meta then
                 meta.lastSync = meta.lastSync or {}
@@ -605,16 +613,33 @@ Sync.saysDone = {}
 local function SaysDone(peer) return Sync.saysDone[peer] == true end
 
 -- Gives up on requests that went quiet, and asks again if a peer that reports how much it
--- sent didn't get it all to us. A peer on an older version (no SDONE) isn't asked again
--- automatically: its stores just stay unsynced until the next login or "Sync now".
+-- sent didn't get it all to us. A peer on an older version (no SDONE) isn't asked again.
 function Sync:CheckRequests(token)
     if not self.requests or token ~= self.checkToken then return end
     local now = U.Now()
     local lost = false
     for peer, req in pairs(self.requests) do
         if now - (req.last or req.t) > STALL then
-            ns.Debug("sync from", peer, "incomplete")
-            if next(req.want) or SaysDone(peer) then lost = true end
+            if next(req.want) or SaysDone(peer) then
+                ns.Debug("sync from", peer, "incomplete")
+                lost = true
+            else
+                -- An older version (no SDONE): as before 2.8.0, its stores count as synced
+                -- from the request time once its answer has gone quiet, so it isn't asked
+                -- for everything again at every login.
+                local meta = self:Meta()
+                for store in pairs(req.stores) do
+                    local st = self.syncing and self.syncing[store]
+                    if meta and st and not st.skipped then
+                        st.waiting[peer] = nil
+                        if not next(st.waiting) then
+                            meta.lastSync = meta.lastSync or {}
+                            meta.lastSync[store] = st.t
+                            self.syncing[store] = nil
+                        end
+                    end
+                end
+            end
             self.requests[peer] = nil
         end
     end
@@ -633,10 +658,13 @@ end
 -- officerPart = { store = time }: only the records an officer wrote (asked of an officer
 -- when a member serves the rest of that store).
 function Sync:ServeRequest(sender, since, officerPart, id)
-    local count = 0
     local senderOfficer = ns.Perm:IsOfficer(sender)
     if ns.Guild:RankIndex(sender) == nil then return end
-    local msgs, sent = {}, {}
+    -- One answer at a time per player: a repeat within a few seconds waits for the first.
+    local key = sender .. "\001sync"
+    local cur = self.serving[key]
+    if cur and U.Now() - cur.t < SERVE_REPEAT then return end
+    local segs, sent, count = {}, {}, 0
     local function Serve(list, onlyOfficers)
         if type(list) ~= "table" then return end
         for store, ts in pairs(list) do
@@ -650,7 +678,7 @@ function Sync:ServeRequest(sender, since, officerPart, id)
                 end
                 count = count + #recs
                 sent[store] = (sent[store] or 0) + #recs
-                self:Batches(msgs, store, recs)
+                if #recs > 0 then segs[#segs + 1] = { store = store, recs = recs } end
             end
         end
     end
@@ -658,75 +686,86 @@ function Sync:ServeRequest(sender, since, officerPart, id)
     Serve(officerPart, true)
     -- Say how many records went out, so the requester knows when it has them all.
     -- Older versions don't send an id and don't expect this.
+    local done
     if type(id) == "string" and id ~= "" and #id <= 32 then
-        msgs[#msgs + 1] = { t = "SDONE", d = { id = id, n = sent } }
+        done = { id = id, n = sent }
     else
         id = nil
     end
-    self:Queue(sender, msgs, id)
+    self:Queue(key, sender, segs, done, id)
     ns.Debug("serving", count, "records to", sender)
 end
 
--- Splits records into PUTS messages of at most 8 records and about BATCH_BYTES bytes.
-function Sync:Batches(msgs, store, recs)
-    local batch, bytes = {}, 0
-    for _, r in ipairs(recs) do
-        local size = Size(r)
-        if #batch > 0 and (#batch >= 8 or bytes + size > BATCH_BYTES) then
-            msgs[#msgs + 1] = { t = "PUTS", d = { s = store, rs = batch } }
-            batch, bytes = {}, 0
-        end
-        batch[#batch + 1] = r
-        bytes = bytes + size
-    end
-    if #batch > 0 then msgs[#msgs + 1] = { t = "PUTS", d = { s = store, rs = batch } } end
-end
-
--- Sync data waiting to be sent: one list per requester, sent a message at a time, taking
--- turns, while the bulk send queues have room (see SERVE_BACKLOG).
+-- Sync data waiting to be sent, one job per requester (and kind: guild sync or group data),
+-- sent a message at a time, taking turns, while the bulk send queues have room (see
+-- SERVE_BACKLOG). Batches are made just before they are sent.
 Sync.serving = {}
 Sync.serveOrder = {}
-function Sync:Queue(target, msgs, id)
-    if #msgs == 0 then return end
-    if not self.serving[target] then
-        local n = 0
-        for _ in pairs(self.serving) do n = n + 1 end
-        if n >= SERVE_MAX_JOBS then
+function Sync:Queue(key, target, segs, done, id)
+    if #segs == 0 and not done then return end
+    if not self.serving[key] then
+        if #self.serveOrder >= SERVE_MAX_JOBS then
             ns.Debug("too many sync requests; not serving", target)
             return
         end
-        self.serveOrder[#self.serveOrder + 1] = target
+        self.serveOrder[#self.serveOrder + 1] = key
     end
     -- A new request from the same player replaces what was still waiting for them.
-    self.serving[target] = { msgs = msgs, i = 1, id = id }
+    self.serving[key] = { target = target, segs = segs, seg = 1, pos = 1, done = done, id = id, t = U.Now() }
     if not self.serveTimer then
         self.serveTimer = true
         ns.After(0, function() Sync:ServeStep() end)
     end
 end
 
+-- The job's next message: a PUTS of at most 8 records and about BATCH_BYTES bytes, then
+-- its SDONE, then nil.
+local function NextMessage(job)
+    while job.segs[job.seg] do
+        local seg = job.segs[job.seg]
+        if job.pos > #seg.recs then
+            job.seg, job.pos = job.seg + 1, 1
+        else
+            local batch, bytes = {}, 0
+            while seg.recs[job.pos] and #batch < 8 do
+                local size = Size(seg.recs[job.pos])
+                if #batch > 0 and bytes + size > BATCH_BYTES then break end
+                batch[#batch + 1] = seg.recs[job.pos]
+                bytes = bytes + size
+                job.pos = job.pos + 1
+            end
+            return "PUTS", { s = seg.store, rs = batch }
+        end
+    end
+    if job.done then
+        local d = job.done
+        job.done = nil
+        return "SDONE", d
+    end
+end
+
 function Sync:ServeStep()
+    self.serveTimer = nil
     local order = self.serveOrder
     local turn = 1
     while #order > 0 and ns.Comm:Backlog(true) < SERVE_BACKLOG do
         if turn > #order then turn = 1 end
-        local target = order[turn]
-        local job = self.serving[target]
-        local m = job and job.msgs[job.i]
-        if not m or ns.Comm:Offline(target) then
+        local key = order[turn]
+        local job = self.serving[key]
+        local t, d
+        if job and not ns.Comm:Offline(job.target) then t, d = NextMessage(job) end
+        if not t then
             -- Done, or they logged off: forget the rest.
-            self.serving[target] = nil
+            self.serving[key] = nil
             table.remove(order, turn)
         else
-            job.i = job.i + 1
-            ns.Comm:Send(m.t, m.d, "WHISPER", target, true)
+            ns.Comm:Send(t, d, "WHISPER", job.target, true)
             turn = turn + 1
         end
     end
     if #order > 0 then
+        self.serveTimer = true
         ns.After(SERVE_STEP, function() Sync:ServeStep() end)
-    else
-        self.serveTimer = nil
     end
 end
 
@@ -743,15 +782,15 @@ function Sync:ServeGroup(sender)
         if n ~= sender then candidates[#candidates + 1] = n end
     end
     if not ns.Comm:IAmResponder(candidates) then return end
-    local msgs = {}
+    local segs = {}
     for name, def in pairs(self.stores) do
         if def.scope == "group" then
             local recs = {}
             for _, r in pairs(self:Records(name)) do recs[#recs + 1] = r end
-            self:Batches(msgs, name, recs)
+            if #recs > 0 then segs[#segs + 1] = { store = name, recs = recs } end
         end
     end
-    self:Queue(sender, msgs)
+    self:Queue(sender .. "\001group", sender, segs)
 end
 
 ---------------------------------------------------------------------------
@@ -841,14 +880,19 @@ ns.Comm:RegisterHandler("SDONE", function(sender, d, dist)
     local counts = {}
     for store in pairs(req.stores) do
         local n = d.n[store]
-        if n == nil then n = 0 end   -- not served to us at all: nothing more is coming
-        if not (Finite(n) and n >= 0 and n <= MAX_SENT and n == math.floor(n)) then return end
-        counts[store] = n
+        -- Left out: not served to us (they don't know the store, or don't see us as an
+        -- officer). Nothing more is coming from them, but nothing was synced either.
+        if n ~= nil and not (Finite(n) and n >= 0 and n <= MAX_SENT and n == math.floor(n)) then return end
+        counts[store] = n or false
     end
     req.last = U.Now()
     for store, n in pairs(counts) do
-        req.want[store] = n
-        Sync:StoreProgress(sender, store)
+        if n then
+            req.want[store] = n
+            Sync:StoreProgress(sender, store)
+        else
+            Sync:StoreProgress(sender, store, true)
+        end
     end
 end)
 

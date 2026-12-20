@@ -140,8 +140,8 @@ define(m3)
 net4 = Network([g3, m3])
 net4.pump(600)
 check(count(m3) == 30, "its records are still taken (%d)" % count(m3))
-check(last_sync(m3) == 0, "the store is not marked synced, so next time it is asked for in full again")
-check(m3.eval("%s.retries or 0" % S) == 0, "and it is not asked again and again")
+check(last_sync(m3) > 0, "once its answer goes quiet the store counts as synced, as before 2.8.0")
+check(m3.eval("%s.retries or 0" % S) == 0, "and it is not asked again")
 check(not m3.eval("next(%s.requests or {})" % S), "the request was given up")
 
 print("== end-of-sync messages are checked")
@@ -167,6 +167,13 @@ raw(x, "Gus-Smith-TestRealm", "SDONE", "{ id = 'abc', n = { tst = 0 } }", dist="
 check(last_sync(x) == 0, "an end-of-sync on the guild channel changes nothing")
 raw(x, "Gus-Smith-TestRealm", "SDONE", "{ id = 'abc', n = { tst = 0 } }")
 check(last_sync(x) > 0, "the right one marks the store synced")
+x.run("""local S = %s
+%s.lastSync = nil
+local gus = AGGRESSION_API.FullName('Gus-Smith-TestRealm')
+S.syncing = { tst = { t = GetServerTime(), waiting = { [gus] = true } } }
+S.requests = { [gus] = { id = 'abd', t = GetServerTime(), last = GetServerTime(), stores = { tst = true }, got = {}, want = {} } }""" % (S, META))
+raw(x, "Gus-Smith-TestRealm", "SDONE", "{ id = 'abd', n = {} }")
+check(last_sync(x) == 0 and not x.eval("next(%s.requests)" % S), "a store the peer left out ends that request but isn't marked synced")
 check(not errs(x), "no errors (%r)" % errs(x))
 
 print("== serving requests is bounded")
@@ -175,12 +182,17 @@ define(s)
 fill(s, 50)
 for i in range(5):
     raw(s, "Mel-Smith-TestRealm", "SREQ", "{ s = { tst = 0 }, id = 'q%d' }" % i)
-check(s.eval("(function() local n = 0 for _ in pairs(%s.serving) do n = n + 1 end return n end)()" % S) == 1,
-      "a new request from the same player replaces their old one")
+check(s.eval("#%s.serveOrder" % S) == 1, "repeated requests from one player make one answer")
+check(s.eval("%s.serving[AGGRESSION_API.FullName('Mel-Smith-TestRealm') .. '\\001sync'].id" % S) == "q0",
+      "a repeat within a few seconds is ignored")
+s.run("%s.serving[AGGRESSION_API.FullName('Mel-Smith-TestRealm') .. '\\001sync'].t = GetServerTime() - 11" % S)
 raw(s, "Mel-Smith-TestRealm", "SREQ", "{ s = { tst = 0 }, id = string.rep('x', 200) }")
-MEL = "%s.serving[AGGRESSION_API.FullName('Mel-Smith-TestRealm')]" % S
+MEL = "%s.serving[AGGRESSION_API.FullName('Mel-Smith-TestRealm') .. '\\001sync']" % S
 check(s.eval(MEL) is not None and s.eval(MEL + ".id") is None,
       "an oversized request id is not echoed back")
+check(s.eval("#%s.serveOrder" % S) == 1, "a later request replaces the earlier answer")
+s.run("%s:Queue(AGGRESSION_API.FullName('Mel-Smith-TestRealm') .. '\\001group', AGGRESSION_API.FullName('Mel-Smith-TestRealm'), { { store = 'tst', recs = { %s:Records('tst').r1 } } })" % (S, S))
+check(s.eval("#%s.serveOrder" % S) == 2 and s.eval(MEL) is not None, "group data for the same player doesn't replace their sync answer")
 raw(s, "Mel-Smith-TestRealm", "SREQ", "{ s = 'x' }")
 raw(s, "Mel-Smith-TestRealm", "SREQ", "{ s = { tst = 'x' }, o = 5 }")
 check(not errs(s), "malformed requests don't throw (%r)" % errs(s))

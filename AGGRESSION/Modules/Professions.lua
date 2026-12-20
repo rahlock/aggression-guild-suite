@@ -200,7 +200,22 @@ function M:DetectSkills()
 end
 
 -- Scans the open trade skill window (modern C_TradeSkillUI first, classic API second).
+-- Whether the open profession window shows someone else's (a linked or guild profession);
+-- those recipes aren't mine and must never be shared as mine. UNVERIFIED on Forever, so
+-- every function is feature-checked.
+local function ViewingOther()
+    local TS = C_TradeSkillUI
+    for _, f in ipairs({ TS and TS.IsTradeSkillLinked, TS and TS.IsTradeSkillGuild, TS and TS.IsNPCCrafting, IsTradeSkillLinked }) do
+        if type(f) == "function" then
+            local ok, yes = pcall(f)
+            if ok and yes and not ns.IsSecret(yes) then return true end
+        end
+    end
+    return false
+end
+
 function M:ScanTradeSkill()
+    if ViewingOther() then return nil end
     local profKey, skill, max, recipes = nil, nil, nil, {}
     local cache = RecipeCache()
     if C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs then

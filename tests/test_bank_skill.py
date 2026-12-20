@@ -66,6 +66,14 @@ check(b.eval(rec + ".skill") == 275, "nor does a 0 from GetProfessionInfo")
 hist = b.eval("(function() local h = AGGRESSION_API.char.profHistory.ALCHEMY or {} for _, e in ipairs(h) do if e.skill == 0 then return true end end return false end)()")
 check(hist is False, "no 0 in the levelling history")
 
+print("== someone else's profession window")
+b.run("C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionName = 'Alchemy', skillLevel = 300, maxSkillLevel = 300 } end "
+      "C_TradeSkillUI.GetAllRecipeIDs = function() return { 17187, 17552, 17553 } end "
+      "C_TradeSkillUI.IsTradeSkillLinked = function() return true end")
+b.run("AGGRESSION_API.modules.professions:ScanTradeSkill()")
+check(b.eval("#" + rec + ".recipes") == 2 and b.eval(rec + ".skill") == 275, "a linked profession window is not shared as mine")
+b.run("C_TradeSkillUI.IsTradeSkillLinked = nil")
+
 check(not errs(b), "no errors %s" % errs(b)[:3])
 print("\n%d failure(s)" % len(FAILS))
 sys.exit(1 if FAILS else 0)

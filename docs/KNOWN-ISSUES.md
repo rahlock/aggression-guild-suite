@@ -12,8 +12,6 @@
 - **Professions index rebuild** costs 50–380 ms after every roster update; **Ready Check window** rebuilds all rows per record, per aura change and every second, with no debounce.
 - **2.7.0 raid-frame glow** (Summons): the cost and combat problems found by the audit are fixed (frame cache, no anchoring to raid frames, secret-value guards; see DECISIONS D9). Still to check in game: the glow lines up with raid and party frames at different UI and raid-frame scales, shows in combat with no ADDON_ACTION_BLOCKED, and appears once with live and test copies loaded. Frame lists that skip numbers (HealBot, VuhDo unverified) would miss frames after a gap of 3. Client.
 - **Team leaders matched by first name only** (RaidTeams). Forever names are "First Surname".
-- **Bank scan works by accident.** `BANK_CONTAINER` / `NUM_BANKBAGSLOTS` are undefined on Forever; reagent-bag items count as bank and bank tabs 6–7 are not scanned.
-- **Profession skill may publish as 0** if `C_TradeSkillUI` reports 0 on Forever (reported by a Forever knowledge base). Client.
 
 ## Low
 - Addon Compartment right-click toggles the window instead of opening Options: Blizzard passes the button name as a string but the handler reads `info.buttonName`.

@@ -191,7 +191,8 @@ end
 function M:DetectSkills()
     local found = P:DetectProfessions()
     for key, info in pairs(found) do
-        local fields = { skill = info.skill, max = info.max, auto = true }
+        local real = (info.skill or 0) > 0
+        local fields = { skill = real and info.skill or nil, max = real and info.max or nil, auto = true }
         if info.spec then fields.spec = info.spec end
         self:Publish(key, fields)
     end
@@ -199,7 +200,24 @@ function M:DetectSkills()
 end
 
 -- Scans the open trade skill window (modern C_TradeSkillUI first, classic API second).
+-- Whether the open profession window shows someone else's (a linked or guild profession);
+-- those recipes aren't mine and must never be shared as mine. UNVERIFIED on Forever, so
+-- every function is feature-checked.
+local function ViewingOther()
+    local TS = C_TradeSkillUI or {}
+    -- A list with gaps would stop ipairs early, so missing functions are tested in the loop.
+    local checks = { TS.IsTradeSkillLinked or false, TS.IsTradeSkillGuild or false, TS.IsNPCCrafting or false, IsTradeSkillLinked or false }
+    for _, f in ipairs(checks) do
+        if type(f) == "function" then
+            local ok, yes = pcall(f)
+            if ok and yes and not ns.IsSecret(yes) then return true end
+        end
+    end
+    return false
+end
+
 function M:ScanTradeSkill()
+    if ViewingOther() then return nil end
     local profKey, skill, max, recipes = nil, nil, nil, {}
     local cache = RecipeCache()
     if C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs then
@@ -261,6 +279,16 @@ function M:ScanTradeSkill()
         end
     end
     if not profKey or #recipes == 0 then return nil end
+    -- On Forever C_TradeSkillUI reports skillLevel 0 (FOREVER-COMPAT B3, needs a client
+    -- check): a 0 (or missing) skill is never published; GetProfessionInfo's is used.
+    if type(skill) ~= "number" or skill <= 0 or type(max) ~= "number" or max <= 0 then
+        local known = P:DetectProfessions()[profKey]
+        if known and (known.skill or 0) > 0 then
+            skill, max = known.skill, known.max
+        else
+            skill, max = nil, nil
+        end
+    end
     table.sort(recipes)
     -- Shared quietly: no chat message.
     local rec = self:Publish(profKey, { skill = skill, max = max, recipes = recipes, scanned = U.Now(), auto = true })

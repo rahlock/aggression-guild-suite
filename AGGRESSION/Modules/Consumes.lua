@@ -90,8 +90,7 @@ function M:SnapshotBank()
     if not self.bankOpen then return end
     local counts = {}
     P:ForEachItem(function(id, n, _, bag)
-        local isBank = bag == (BANK_CONTAINER or -1) or bag > (NUM_BAG_SLOTS or 4)
-        if isBank then counts[id] = (counts[id] or 0) + (n or 1) end
+        if P.IsBankBag(bag) then counts[id] = (counts[id] or 0) + (n or 1) end
     end, true)
     ns.char.bank = { counts = counts, t = U.Now() }
     self:Refresh()

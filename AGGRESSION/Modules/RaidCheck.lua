@@ -356,7 +356,10 @@ function M:Members()
     else
         list[1] = { name = ns.Me(), unit = "player", class = ns.Player.class, subgroup = 1 }
     end
+    -- I'm always first; everyone else by raid group, then name.
     table.sort(list, function(a, b)
+        local am, bm = ns.IsMe(a.name), ns.IsMe(b.name)
+        if am ~= bm then return am end
         if a.subgroup ~= b.subgroup then return a.subgroup < b.subgroup end
         return a.name < b.name
     end)
@@ -660,6 +663,13 @@ local function MakeRow(grid, i)
     rf.bg = rf:CreateTexture(nil, "BACKGROUND")
     rf.bg:SetAllPoints()
     rf.bg:SetColorTexture(1, 1, 1, 0.04)
+    -- my own row: gold stripe on the left (with a gold wash, set in RenderRows)
+    rf.meEdge = rf:CreateTexture(nil, "BORDER")
+    rf.meEdge:SetPoint("TOPLEFT")
+    rf.meEdge:SetPoint("BOTTOMLEFT")
+    rf.meEdge:SetWidth(3)
+    rf.meEdge:SetColorTexture(1, 0.82, 0, 1)
+    rf.meEdge:Hide()
     rf:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     local function tex(x)
         local t = rf:CreateTexture(nil, "ARTWORK")
@@ -944,7 +954,10 @@ function M:RenderRows(f)
                 rf:Show()
                 -- alternate shading per raid group
                 local g = r.subgroup or 1
-                rf.bg:SetColorTexture(1, 1, 1, (g % 2 == 0) and 0.07 or 0.025)
+                local mine = ns.IsMe(r.name)
+                if mine then rf.bg:SetColorTexture(1, 0.82, 0, 0.13)
+                else rf.bg:SetColorTexture(1, 1, 1, (g % 2 == 0) and 0.07 or 0.025) end
+                rf.meEdge:SetShown(mine)
                 lastGroup = g
                 -- ready
                 if r.ready then

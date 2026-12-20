@@ -522,6 +522,17 @@ function UI:Table(parent, cols, opts)
         r.sel:SetBlendMode("ADD")
         r.sel:SetVertexColor(1, 0.82, 0, 0.7)
         r.sel:Hide()
+        -- opts.rowTint(row) -> { r, g, b }: a coloured wash plus a stripe on the left edge
+        r.tint = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+        r.tint:SetAllPoints()
+        r.tint:SetTexture(T.WHITE)
+        r.tint:Hide()
+        r.edge = r:CreateTexture(nil, "BORDER", nil, 1)
+        r.edge:SetPoint("TOPLEFT")
+        r.edge:SetPoint("BOTTOMLEFT")
+        r.edge:SetWidth(3)
+        r.edge:SetTexture(T.WHITE)
+        r.edge:Hide()
         r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         r.cells, r.actions, r.checks = {}, {}, {}
         for i, c in ipairs(t.cols) do
@@ -712,6 +723,13 @@ function UI:Table(parent, cols, opts)
                 r.stripe:SetVertexColor(1, 1, 1, even and 0.04 or 0)
                 r.sel:SetShown(self.opts.selectable and self.selected == row or false)
                 if row.header then r.stripe:SetVertexColor(1, 0.82, 0, 0.08) end
+                local tint = not row.header and self.opts.rowTint and self.opts.rowTint(row)
+                if tint then
+                    r.tint:SetVertexColor(tint[1], tint[2], tint[3], tint[4] or 0.18)
+                    r.edge:SetVertexColor(tint[1], tint[2], tint[3], 1)
+                end
+                r.tint:SetShown(tint and true or false)
+                r.edge:SetShown(tint and true or false)
                 r:Show()
             else
                 r:Hide()

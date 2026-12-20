@@ -196,6 +196,48 @@ function ns.FullName(name)
     return name
 end
 
+-- Whether a value from another player can be used as a character name: a short string of
+-- letters (any alphabet), with single spaces, hyphens or apostrophes between them. Anything
+-- else (control characters, slashes, digits, punctuation) is never a real character name,
+-- so it is refused before it reaches a macro, an invite or the screen.
+function ns.ValidName(name)
+    if type(name) ~= "string" or ns.IsSecret(name) then return false end
+    if #name < 2 or #name > 64 then return false end
+    if name:find("^[%s%-']") or name:find("[%s%-']$") then return false end
+    local letters = name:gsub("[ %-']", "")
+    return letters ~= "" and not letters:find("[^%a\128-\255]")
+end
+
+-- Text another player wrote, made safe to show: chat escape codes (colours, links, textures,
+-- atlases and the like) and control characters are removed, spaces are collapsed and the
+-- result is cut to at most max bytes without splitting a character. The same input always
+-- gives the same output, and cleaning clean text changes nothing, so a record cleaned on
+-- one client stays identical when it is passed on. Not for our own colour-coded strings.
+function ns.SafeText(s, max)
+    if type(s) ~= "string" then
+        if s == nil or ns.IsSecret(s) then return "" end
+        s = tostring(s)
+    end
+    max = max or 200
+    if #s <= max and not s:find("[%c|]") and not s:find("^%s") and not s:find("%s$") and not s:find("%s%s") then return s end
+    -- Links keep their visible [text]; every other escape (|r, |h, |n, ||, ...) goes.
+    s = s:gsub("|[HTAK][^|]*|[htak]", ""):gsub("|[HTAK][^|]*$", "")
+         :gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w_]*:", "")
+         :gsub("|.", ""):gsub("|", ""):gsub("%c", " "):gsub("%s+", " ")
+    s = U.Trim(s)
+    if #s > max then
+        s = s:sub(1, max)
+        -- Drop a character cut in half (UTF-8 lead byte plus fewer continuation bytes).
+        s = s:gsub("[\192-\255][\128-\191]*$", function(tail)
+            local b = tail:byte(1)
+            local need = b >= 240 and 4 or b >= 224 and 3 or 2
+            return #tail == need and tail or ""
+        end)
+        s = U.Trim(s)
+    end
+    return s
+end
+
 -- Name as the chat / invite / whisper APIs want it.
 function ns.WhisperName(name)
     name = ns.FullName(name)

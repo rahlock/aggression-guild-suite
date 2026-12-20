@@ -4,10 +4,12 @@
 -- Every store is a table of records keyed by id. Each record carries:
 --   id  unique id      rv  revision (server time, monotonic per record)
 --   au  last author    ow  owner       del  tombstone flag
--- Conflicts resolve last-writer-wins on (rv, au). Every incoming change is validated
--- against the store's authority rule using the sender's guild rank, so members cannot
--- forge officer data. Officer-scoped stores travel on the OFFICER channel and are only
--- served to officers.
+-- Conflicts resolve last-writer-wins on (rv, au). Every incoming record is checked
+-- against the store's field list (Sync.V) and size limit, then against the store's
+-- authority rule using the sender's guild rank. Relayed sync data (PUTS) is only taken
+-- from a peer we asked, and rights that come from rank must be held by the player passing
+-- the record on, so members cannot forge officer data. Officer-scoped stores travel on
+-- the OFFICER channel and are only served to officers.
 --
 -- Scopes:  guild   -> GUILD channel, synced on login from the best online peer
 --          officer -> OFFICER channel, officers only
@@ -19,8 +21,118 @@ ns.Sync = Sync
 
 Sync.stores = {}
 Sync.pending = {}
+Sync.asked = {}          -- player -> when we last asked them for sync data (or got some)
 local TOMBSTONE_TTL = 14 * 86400
 local SINCE_MARGIN = 900
+-- Relayed sync data (PUTS) is only taken from a player we asked (SREQ) for it, while their
+-- answer keeps coming: this many seconds after the request or their last batch.
+local ASKED_WINDOW = 120
+-- Largest record accepted from another player (serialized bytes).
+local MAX_RECORD = 16 * 1024
+
+---------------------------------------------------------------------------
+-- Field checks. Every record from another player is checked against its store's field
+-- list before it is stored, so a record of the wrong shape can't break a tab, a tooltip
+-- or anyone else's client after it is passed on. Fields not in the list are kept as they
+-- are (newer versions may add some) but count towards the size limit.
+---------------------------------------------------------------------------
+local V = {}
+Sync.V = V
+local function Finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
+function V.num(v) return Finite(v) end
+function V.int(lo, hi) return function(v) return Finite(v) and v == math.floor(v) and v >= lo and v <= hi end end
+function V.bool(v) return type(v) == "boolean" end
+-- Free text another player wrote. A field checked with V.str is also cleaned (ns.SafeText:
+-- no chat escape codes or control characters) when a record is stored, so it is safe to show.
+-- Inside lists and maps it is only checked: some lists hold "|"-separated encodings.
+local TEXT = setmetatable({}, { __mode = "k" })
+function V.str(max)
+    local f = function(v) return type(v) == "string" and #v <= max end
+    TEXT[f] = max
+    return f
+end
+function V.name(v) return ns.ValidName(v) end
+function V.nameOrFalse(v) return v == false or ns.ValidName(v) end
+function V.oneOf(set) return function(v) return type(v) == "string" and set[v] ~= nil end end
+-- A short string, a number or a boolean.
+function V.scalar(v)
+    local t = type(v)
+    return (t == "string" and #v <= 200) or Finite(v) or t == "boolean"
+end
+function V.either(a, b) return function(v) return a(v) or b(v) end end
+-- A list (numeric keys only) of at most max values that each pass check.
+function V.list(check, max)
+    return function(v)
+        if type(v) ~= "table" then return false end
+        local n = 0
+        for k, x in pairs(v) do
+            n = n + 1
+            if n > max or not Finite(k) or not check(x) then return false end
+        end
+        return true
+    end
+end
+-- A table of at most max entries whose keys and values pass the two checks.
+function V.map(key, val, max)
+    return function(v)
+        if type(v) ~= "table" then return false end
+        local n = 0
+        for k, x in pairs(v) do
+            n = n + 1
+            if n > max or not key(k) or not val(x) then return false end
+        end
+        return true
+    end
+end
+-- A table whose listed fields pass their checks (other keys must be short scalars).
+function V.shape(fields)
+    return function(v)
+        if type(v) ~= "table" then return false end
+        for k, x in pairs(v) do
+            local check = fields[k]
+            if check then
+                if not check(x) then return false end
+            elseif not (type(k) == "string" and V.scalar(x)) then
+                return false
+            end
+        end
+        return true
+    end
+end
+V.key = V.either(V.str(64), V.num)
+
+-- Whether a record has the shape its store expects.
+function Sync:Valid(store, rec)
+    local def = self.stores[store]
+    if not def or type(rec) ~= "table" then return false end
+    if type(rec.id) ~= "string" or rec.id == "" or #rec.id > 128 then return false end
+    if rec.rv ~= nil and not Finite(rec.rv) then return false end
+    if rec.au ~= nil and not ns.ValidName(rec.au) then return false end
+    if rec.ow ~= nil and not ns.ValidName(rec.ow) then return false end
+    if rec.del ~= nil and type(rec.del) ~= "boolean" then return false end
+    if def.idIsOwner and not ns.ValidName(rec.id) then return false end
+    if rec.del then return true end
+    for k, check in pairs(def.fields or {}) do
+        local v = rec[k]
+        if v ~= nil and not check(v) then return false end
+    end
+    if def.check and not def.check(rec) then return false end
+    return true
+end
+
+-- Cleans the record's free-text fields in place (see V.str).
+function Sync:CleanText(store, rec)
+    local def = self.stores[store]
+    if not def or not def.textFields or rec.del then return end
+    for k, max in pairs(def.textFields) do
+        if type(rec[k]) == "string" then rec[k] = ns.SafeText(rec[k], max) end
+    end
+end
+
+local function Size(rec)
+    local ok, text = pcall(ns.Serializer.Serialize, ns.Serializer, rec)
+    return ok and type(text) == "string" and #text or math.huge
+end
 
 ---------------------------------------------------------------------------
 -- Definitions & binding
@@ -33,6 +145,10 @@ function Sync:DefineStore(name, def)
     def = def or {}
     def.name = name
     def.scope = def.scope or "guild"
+    def.textFields = {}
+    for k, check in pairs(def.fields or {}) do
+        if TEXT[check] then def.textFields[k] = TEXT[check] end
+    end
     self.stores[name] = def
     return def
 end
@@ -155,6 +271,7 @@ function Sync:Put(store, rec, silent)
     if not self:CanWrite(store, rec, old) then
         return nil, "You do not have permission to change this."
     end
+    self:CleanText(store, rec)
     rec.rv = math.max(U.Now(), ((old and old.rv) or 0) + 1)
     rec.au = ns.Me()
     records[rec.id] = rec
@@ -197,17 +314,56 @@ local function SenderKnown(def, sender)
     return ns.Guild:RankIndex(sender) ~= nil
 end
 
-function Sync:Apply(store, rec, sender)
+local function Refuse(self, store, rec, sender, why)
+    ns.Debug("rejected", store, rec and rec.id, "from", sender, why)
+    self.rejected = (self.rejected or 0) + 1
+    self.lastRejected = tostring(store) .. " from " .. tostring(sender) .. " (" .. why .. ")"
+    return false
+end
+
+-- Whether the record would be allowed if its author were a plain member. A relayed
+-- record's author can't be checked (only the player passing it on can), so rights that
+-- come from rank are only taken from someone who has them.
+function Sync:CanWriteAsMember(store, new, old, author)
+    ns.Perm.demoted = author
+    local ok = self:CanWrite(store, new, old, author)
+    ns.Perm.demoted = nil
+    return ok
+end
+
+-- Someone passed on a record that says I wrote it, newer than my own copy. I didn't, so
+-- my own copy goes out again, newer than the false one, to put it right for everyone online.
+function Sync:Reassert(store, mine, falseRv)
+    self.reasserted = self.reasserted or {}
+    local key = store .. "\001" .. mine.id
+    local now, last = U.Now(), self.reasserted[key]
+    -- Once a minute is enough, unless an even newer false copy turns up.
+    if last and last.t > now - 60 and (falseRv or 0) <= last.rv then return end
+    self.reasserted[key] = { t = now, rv = falseRv or 0 }
+    local rec = U.Copy(mine)
+    rec.rv, rec.au = nil, nil
+    ns.After(1 + math.random() * 2, function()
+        -- Put numbers the record after the one it replaces: make that the false one.
+        local cur = Sync:Records(store)[rec.id]
+        if cur then cur.rv = math.max(cur.rv or 0, falseRv or 0) end
+        ns.Try("sync:reassert", Sync.Put, Sync, store, rec)
+    end)
+end
+
+-- relayed = the record came in sync data (PUTS) passed on by sender, not written by them.
+function Sync:Apply(store, rec, sender, relayed)
     local def = self.stores[store]
     if not def or type(rec) ~= "table" or type(rec.id) ~= "string" or type(rec.rv) ~= "number" then return false end
     if not self.guildBucket then return false end
+    if not self:Valid(store, rec) then return Refuse(self, store, rec, sender, "malformed record") end
+    if Size(rec) > (def.maxSize or MAX_RECORD) then return Refuse(self, store, rec, sender, "record too large") end
     -- Officer data is never stored by non-officers, even if it somehow arrives.
     if def.scope == "officer" and not ns.Perm:IsOfficer(ns.Me()) then return false end
     if def.scope == "group" and not ns.Guild:InMyGroup(sender) and not ns.Guild:RankIndex(sender) then return false end
     if not SenderKnown(def, sender) then
         -- Roster not loaded yet (or sender just joined): retry once the roster refreshes.
         if #self.pending < 500 then
-            self.pending[#self.pending + 1] = { store = store, rec = rec, sender = sender, t = U.Now() }
+            self.pending[#self.pending + 1] = { store = store, rec = rec, sender = sender, relayed = relayed, t = U.Now() }
         end
         return false
     end
@@ -219,12 +375,23 @@ function Sync:Apply(store, rec, sender)
     -- The author field must be the actual sender of a direct PUT. Relayed sync data
     -- (PUTS) keeps the original author but is still authority-checked against it.
     local author = rec.au or sender
-    if not self:CanWrite(store, rec, old, author) then
-        ns.Debug("rejected", store, rec.id, "from", sender, "author", author)
-        self.rejected = (self.rejected or 0) + 1
-        self.lastRejected = tostring(store) .. " from " .. tostring(sender) .. " (author " .. tostring(author) .. ", owner " .. tostring(rec.ow) .. ")"
-        return false
+    if relayed and author ~= sender then
+        if author == ns.Me() then
+            if old and old.au == ns.Me() then self:Reassert(store, old, rec.rv) end
+            if old then return Refuse(self, store, rec, sender, "not written by me") end
+        end
+        -- Rank-based rights must come from the one passing it on; admin stores
+        -- (strictRelay) are only taken from someone who may write them.
+        local vouched = self:CanWrite(store, rec, old, sender)
+        if not vouched and not def.strictRelay then vouched = self:CanWriteAsMember(store, rec, old, author) end
+        if not vouched then
+            return Refuse(self, store, rec, sender, "author " .. tostring(author) .. " can't be checked")
+        end
     end
+    if not self:CanWrite(store, rec, old, author) then
+        return Refuse(self, store, rec, sender, "author " .. tostring(author) .. ", owner " .. tostring(rec.ow))
+    end
+    self:CleanText(store, rec)
     records[rec.id] = rec
     ns.Emit("STORE_CHANGED", store, rec, old, sender)
     return true
@@ -238,7 +405,7 @@ function Sync:RetryPending()
         if now - p.t < 180 then
             local def = self.stores[p.store]
             if def and SenderKnown(def, p.sender) then
-                self:Apply(p.store, p.rec, p.sender)
+                self:Apply(p.store, p.rec, p.sender, p.relayed)
             else
                 self.pending[#self.pending + 1] = p
             end
@@ -255,13 +422,16 @@ function Sync:Prune(store)
     local now = U.Now()
     for id, r in pairs(records) do
         local remove = false
-        if r.del then
+        if not self:Valid(store, r) then
+            -- Saved by an older version that took records of any shape.
+            remove = true
+        elseif r.del then
             remove = (now - (r.rv or 0)) > TOMBSTONE_TTL
         else
             if def.maxAge and (now - (r.rv or 0)) > def.maxAge then remove = true end
             if def.expireField and r[def.expireField] and now > r[def.expireField] then remove = true end
         end
-        if remove then records[id] = nil end
+        if remove then records[id] = nil else self:CleanText(store, r) end
     end
 end
 
@@ -288,11 +458,17 @@ function Sync:Digest(scopeFilter)
 end
 
 local GUILD_SCOPES = { guild = true, officer = true }
+-- What may be said about officer stores depends on who hears it: the guild channel and
+-- members only learn about guild stores, officers also about officer stores.
+local PUBLIC_SCOPES = { guild = true }
+local function ScopesFor(name)
+    return ns.Perm:IsOfficer(ns.Me()) and ns.Perm:IsOfficer(name) and GUILD_SCOPES or PUBLIC_SCOPES
+end
 
 function Sync:Hello(requestSync)
     if not self.inGuild then return end
     local _, class = UnitClass("player")
-    ns.Comm:Send("HELLO", { v = ns.version, c = class, dg = self:Digest(GUILD_SCOPES), rq = requestSync }, "GUILD")
+    ns.Comm:Send("HELLO", { v = ns.version, c = class, dg = self:Digest(PUBLIC_SCOPES), rq = requestSync }, "GUILD")
     if requestSync then
         self.collecting = { started = U.Now(), offers = {} }
         ns.After(5, function() Sync:ChooseSources() end)
@@ -307,70 +483,106 @@ function Sync:ChooseSources()
     meta.lastSync = meta.lastSync or {}
     local mine = self:Digest(GUILD_SCOPES)
     local iAmOfficer = ns.Perm:IsOfficer(ns.Me())
-    local perPeer = {}
+    local perPeer, officerPart = {}, {}
+    local function Offer(o)
+        return type(o) == "table" and Finite(o[1]) and Finite(o[2])
+    end
     for name, def in pairs(self.stores) do
         if GUILD_SCOPES[def.scope] and (def.scope ~= "officer" or iAmOfficer) then
             local best, bestRv, bestN = nil, (mine[name] and mine[name][1]) or 0, (mine[name] and mine[name][2]) or 0
             local fullNeeded = (meta.lastSync[name] or 0) == 0
+            -- Admin stores are only taken from officers (see Apply), so only ask officers.
+            local officersOnly = def.scope == "officer" or def.strictRelay
+            local bestOfficer, bestOfficerN = nil, 0
             for peer, dg in pairs(c.offers) do
-                local o = dg[name]
-                if o and (def.scope ~= "officer" or ns.Perm:IsOfficer(peer)) then
-                    if o[1] > bestRv or (fullNeeded and o[2] > bestN) or (o[1] == bestRv and o[2] > bestN) then
-                        best, bestRv, bestN = peer, o[1], o[2]
+                local o = type(dg) == "table" and dg[name]
+                if Offer(o) then
+                    local isOfficer = ns.Perm:IsOfficer(peer)
+                    if isOfficer or not officersOnly then
+                        if o[1] > bestRv or (fullNeeded and o[2] > bestN) or (o[1] == bestRv and o[2] > bestN) then
+                            best, bestRv, bestN = peer, o[1], o[2]
+                        end
                     end
+                    if isOfficer and o[2] > bestOfficerN then bestOfficer, bestOfficerN = peer, o[2] end
                 end
             end
             if best then
                 perPeer[best] = perPeer[best] or {}
                 table.insert(perPeer[best], name)
+                -- Records an officer wrote are only taken from officers, so when a member
+                -- serves this store, an officer is also asked for just those.
+                if not ns.Perm:IsOfficer(best) and bestOfficer then
+                    officerPart[bestOfficer] = officerPart[bestOfficer] or {}
+                    table.insert(officerPart[bestOfficer], name)
+                end
             end
         end
     end
     local lastOnline = meta.lastOnline or 0
-    for peer, stores in pairs(perPeer) do
+    local function Since(list)
         local since = {}
-        for _, s in ipairs(stores) do
+        for _, s in ipairs(list or {}) do
             local last = math.min(meta.lastSync[s] or 0, lastOnline > 0 and lastOnline or (meta.lastSync[s] or 0))
             since[s] = math.max(0, last - SINCE_MARGIN)
             if (meta.lastSync[s] or 0) == 0 then since[s] = 0 end
         end
-        ns.Debug("sync request to", peer, table.concat(stores, ","))
-        ns.Comm:Send("SREQ", { s = since }, "WHISPER", peer)
+        return since
     end
     local now = U.Now()
-    for name in pairs(self.stores) do meta.lastSync[name] = now end
+    local peers = {}
+    for peer in pairs(perPeer) do peers[peer] = true end
+    for peer in pairs(officerPart) do peers[peer] = true end
+    for peer in pairs(peers) do
+        ns.Debug("sync request to", peer, table.concat(perPeer[peer] or {}, ","), "officer part:", table.concat(officerPart[peer] or {}, ","))
+        self.asked[peer] = now
+        ns.Comm:Send("SREQ", { s = Since(perPeer[peer]), o = officerPart[peer] and Since(officerPart[peer]) or nil }, "WHISPER", peer)
+    end
+    -- Only stores someone was asked for count as synced; the rest are asked for in full
+    -- (or since the last real sync) next time.
+    for _, stores in pairs(perPeer) do
+        for _, name in ipairs(stores) do meta.lastSync[name] = now end
+    end
     meta.lastOnline = now
     ns.Emit("SYNC_REQUESTED")
 end
 
-function Sync:ServeRequest(sender, since)
+-- since = { store = time }: every record changed after that time.
+-- officerPart = { store = time }: only the records an officer wrote (asked of an officer
+-- when a member serves the rest of that store).
+function Sync:ServeRequest(sender, since, officerPart)
     local count = 0
     local senderOfficer = ns.Perm:IsOfficer(sender)
     if ns.Guild:RankIndex(sender) == nil then return end
-    for store, ts in pairs(since or {}) do
-        local def = self.stores[store]
-        if def and GUILD_SCOPES[def.scope] and (def.scope ~= "officer" or senderOfficer) then
-            local batch, size = {}, 0
-            for _, r in pairs(self:Records(store)) do
-                if (r.rv or 0) > (tonumber(ts) or 0) then
-                    batch[#batch + 1] = r
-                    size = size + 1
-                    count = count + 1
-                    if size >= 8 then
-                        ns.Comm:Send("PUTS", { s = store, rs = batch }, "WHISPER", sender, true)
-                        batch, size = {}, 0
+    local function Serve(list, onlyOfficers)
+        if type(list) ~= "table" then return end
+        for store, ts in pairs(list) do
+            local def = self.stores[store]
+            if def and GUILD_SCOPES[def.scope] and (def.scope ~= "officer" or senderOfficer) then
+                local batch, size = {}, 0
+                for _, r in pairs(self:Records(store)) do
+                    if (r.rv or 0) > (tonumber(ts) or 0) and (not onlyOfficers or (r.au and ns.Perm:IsOfficer(r.au))) then
+                        batch[#batch + 1] = r
+                        size = size + 1
+                        count = count + 1
+                        if size >= 8 then
+                            ns.Comm:Send("PUTS", { s = store, rs = batch }, "WHISPER", sender, true)
+                            batch, size = {}, 0
+                        end
                     end
                 end
+                if size > 0 then ns.Comm:Send("PUTS", { s = store, rs = batch }, "WHISPER", sender, true) end
             end
-            if size > 0 then ns.Comm:Send("PUTS", { s = store, rs = batch }, "WHISPER", sender, true) end
         end
     end
+    Serve(since, false)
+    Serve(officerPart, true)
     ns.Debug("served", count, "records to", sender)
 end
 
 -- Group stores: when joining a group, ask group members for current group data.
 function Sync:GroupHello()
     if not IsInGroup() then return end
+    self.groupAsked = U.Now()
     ns.Comm:Send("GHELLO", { v = ns.version }, "GROUP")
 end
 
@@ -418,53 +630,59 @@ ns.Comm:RegisterHandler("PUTS", function(sender, d, dist)
     local def = Sync.stores[d.s]
     if not def or not ValidDist(def, dist) then return end
     if def.scope == "officer" and not ns.Perm:IsOfficer(sender) then return end
+    -- Sync data is only taken from someone we asked for it, while their answer comes in.
+    local now = U.Now()
+    local asked = def.scope == "group" and Sync.groupAsked or Sync.asked[sender]
+    if not asked or now - asked > ASKED_WINDOW then
+        Sync.rejected = (Sync.rejected or 0) + 1
+        Sync.lastRejected = tostring(d.s) .. " from " .. tostring(sender) .. " (not asked for)"
+        return
+    end
+    if def.scope ~= "group" then Sync.asked[sender] = now end
     local applied = 0
-    local strict = ns.db.global.settings.strictRelay
     for _, r in ipairs(d.rs) do
-        if type(r) == "table" then
-            -- Strict mode: officer-authored data may only be relayed by officers.
-            local forged = strict and r.au and r.au ~= sender and ns.Perm:IsOfficer(r.au) and not ns.Perm:IsOfficer(sender)
-            -- Admin stores: whoever passes a record on must be allowed to write it too, so a
-            -- member can't hand out made-up records that claim an officer wrote them.
-            if def.strictRelay and not forged then
-                forged = not Sync:CanWrite(d.s, r, Sync:Records(d.s)[r.id], sender)
-                if forged then Sync.rejected = (Sync.rejected or 0) + 1 end
-            end
-            if not forged and Sync:Apply(d.s, r, sender) then applied = applied + 1 end
-        end
+        -- Every record is checked on its own (see Apply): whoever passes a record on must be
+        -- able to vouch for it, so nobody can hand out made-up records in someone else's name.
+        if type(r) == "table" and Sync:Apply(d.s, r, sender, true) then applied = applied + 1 end
     end
     if applied > 0 then ns.Debug("synced", applied, d.s, "from", sender) end
 end)
 
 ns.Comm:RegisterHandler("HELLO", function(sender, d, dist)
-    if dist ~= "GUILD" or type(d) ~= "table" then return end
+    if dist ~= "GUILD" or type(d) ~= "table" or not ns.Guild:Get(sender) then return end
     ns.Comm:NotePeer(sender, d.v, nil, d.c)
     -- Reply with our own digest so the newcomer can pick the best sync source.
     if d.rq then
         local _, class = UnitClass("player")
         local delay = 0.5 + math.random() * 2
         ns.After(delay, function()
-            ns.Comm:Send("HI", { v = ns.version, c = class, dg = Sync:Digest(GUILD_SCOPES) }, "WHISPER", sender)
+            ns.Comm:Send("HI", { v = ns.version, c = class, dg = Sync:Digest(ScopesFor(sender)) }, "WHISPER", sender)
         end)
     end
     ns.Emit("PEER_HELLO", sender)
 end)
 
-ns.Comm:RegisterHandler("HI", function(sender, d)
-    if type(d) ~= "table" then return end
+ns.Comm:RegisterHandler("HI", function(sender, d, dist)
+    if dist ~= "WHISPER" or type(d) ~= "table" or not ns.Guild:Get(sender) then return end
     ns.Comm:NotePeer(sender, d.v, nil, d.c)
     if Sync.collecting and type(d.dg) == "table" then Sync.collecting.offers[sender] = d.dg end
 end)
 
 ns.Comm:RegisterHandler("SREQ", function(sender, d)
     if type(d) ~= "table" then return end
-    Sync:ServeRequest(sender, d.s)
+    Sync:ServeRequest(sender, d.s, d.o)
 end)
 
-ns.Comm:RegisterHandler("GHELLO", function(sender, d)
+local function OnGroupHello(sender, retried)
+    if not ns.Guild:InMyGroup(sender) then
+        -- My own group list may not have caught up with their joining yet.
+        if not retried then ns.After(1.5, function() OnGroupHello(sender, true) end) end
+        return
+    end
     ns.Guild:NoteGroupPeer(sender)
     ns.After(0.5 + math.random(), function() Sync:ServeGroup(sender) end)
-end)
+end
+ns.Comm:RegisterHandler("GHELLO", function(sender) OnGroupHello(sender) end)
 
 ns.On(ns, "ROSTER_UPDATED", function() if #Sync.pending > 0 then Sync:RetryPending() end end)
 ns.On(ns, "LOGIN", function()

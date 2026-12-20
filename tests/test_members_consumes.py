@@ -201,6 +201,12 @@ live.run("AGGRESSION_API.modules.attunements.lastSurvey = nil AGGRESSION_TEST_AP
 live.drain_outbox()
 live.run("AGGRESSION_API.Attunements:AttuneSurvey(true) AGGRESSION_TEST_API.Attunements:AttuneSurvey(true)")
 check(len([m for m in live.drain_outbox() if m["prefix"] == "Attune_Channel"]) == 1, "only one Attune survey with both copies loaded")
+lock = Client("Alpha", "WARLOCK", 0, R, addons=[("AGGRESSION", os.path.join(os.path.dirname(__file__), "..", "AGGRESSION")), ("AGGRESSION_Test", build)])
+lock.run("__toasts = 0 for _, api in ipairs({AGGRESSION_API, AGGRESSION_TEST_API}) do local t = api.UI.Toast api.UI.Toast = function(...) __toasts = __toasts + 1 return t(...) end end")
+lock.fire("CHAT_MSG_GUILD", "123", "Charlie-Smith"); lock.advance(1)
+check(lock.eval("__toasts") == 1, "with both copies loaded a guild 123 pops up once (%s)" % lock.eval("__toasts"))
+check(lock.eval("AGGRESSION_TEST_API.modules.summons:ActiveFor('Charlie Smith') ~= nil"), "the test copy still lists the request")
+check(not errs(lock), "no errors %s" % errs(lock)[:2])
 prof = "AGGRESSION_API.Sync:Records('prof')"
 live.run("""local M = AGGRESSION_API.modules.professions
 local recs = AGGRESSION_API.Sync:Records('prof')

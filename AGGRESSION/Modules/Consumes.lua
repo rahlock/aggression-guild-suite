@@ -40,7 +40,12 @@ M.CAT_NAME = {}
 for _, c in ipairs(M.CATEGORIES) do M.CAT_NAME[c.key] = c.name end
 
 -- One record per list: { id = "CLASS:ROLE", items = { {k, n, i, c, q, m, note} }, by = officer }
-Sync:DefineStore("consumes", { scope = "guild", authority = Sync.Auth.Officer })
+local V = Sync.V
+local ITEM = V.shape({ k = V.str(120), n = V.str(120), c = V.str(40), i = V.num, ic = V.str(120), q = V.num, m = V.bool, note = V.str(200) })
+-- Officer lists: only taken from officers when passed on (strictRelay).
+Sync:DefineStore("consumes", { scope = "guild", strictRelay = true,
+    fields = { items = V.list(ITEM, 200), by = V.name },
+    authority = Sync.Auth.Officer })
 
 local function ClassName(c) return ns.Members and ns.Members.ClassName(c) or c end
 function M.ListKey(class, role) return class .. ":" .. role end

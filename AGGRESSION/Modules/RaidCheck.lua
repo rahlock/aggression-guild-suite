@@ -22,7 +22,12 @@ ns.RaidCheck = M
 
 -- My own numbers, one record per character: { id = me, spec = "CLASS:SPEC", have = {itemKey = n},
 -- bags = { [itemID] = n }, wep = 1|0, dur = pct, durLow = pct, t = time }
-Sync:DefineStore("rcheck", { scope = "guild", maxAge = 14 * 86400,
+local V = Sync.V
+Sync:DefineStore("rcheck", { scope = "guild", maxAge = 14 * 86400, idIsOwner = true,
+    fields = {
+        spec = V.str(40), picked = V.bool, bags = V.map(V.num, V.num, 600), dur = V.num, durLow = V.num,
+        applied = V.map(V.num, V.bool, 100), wep = V.num, wepUnknown = V.num, t = V.num,
+    },
     authority = function(sender, new) return new.id == sender end })
 
 ---------------------------------------------------------------------------

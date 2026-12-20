@@ -13,7 +13,8 @@ ns.Members = M
 
 -- One record per alt character: { id = alt name, main = main character name }.
 -- A character can set its own main; officers can set it for anyone.
-Sync:DefineStore("alts", { scope = "guild", authority = function(sender, new, old)
+Sync:DefineStore("alts", { scope = "guild", idIsOwner = true, fields = { main = Sync.V.name },
+    authority = function(sender, new, old)
     if ns.Perm:IsOfficer(sender) then return true end
     return new.id == sender
 end })

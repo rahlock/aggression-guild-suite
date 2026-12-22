@@ -6,6 +6,10 @@
 **Other members' data is missing.** Data arrives from guild members who are online with
 AGGRESSION. Use **Options > Sync now**. Members without the addon show as *Unknown*.
 
+**Raid lockouts show Unknown for a member.** They need AGGRESSION 2.9.0 or later with **Share my raid
+lockouts with the guild** ticked in Options. Lockouts are read about half a minute after login and after
+leaving an instance. Someone who was online for hours after their last check also reads Unknown.
+
 **Attunements show Unknown for someone who uses Attune.** Their Attune addon only answers
 while they are online. Press **Refresh** on Guild > Progression while they're online (at most once
 a minute) and give it a few seconds. Data that arrives is kept, so they stay known after logging off.

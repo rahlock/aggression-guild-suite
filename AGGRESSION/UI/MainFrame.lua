@@ -424,7 +424,7 @@ function UI:OptionsDialog()
     local shown = self.optionsDialog
     if shown and shown:IsShown() then shown:Raise() return shown end
     local s = ns.db.global.settings
-    local f = UI.Modal(ns.title .. " Options", 400, 398)
+    local f = UI.Modal(ns.title .. " Options", 400, 424)
     local y = -34
     local function check(label, value, fn)
         local c = UI:Check(f, label, value, fn)
@@ -438,6 +438,9 @@ function UI:OptionsDialog()
     check("Pop up the Ready Check window in dungeons and raids", s.raidCheckAuto ~= false, function(_, v) s.raidCheckAuto = v end)
     check("Show the AGGRESSION logo on countdowns", s.countdownLogo ~= false, function(_, v) s.countdownLogo = v end)
     check("Show \"Crafted by\" on item tooltips", s.itemTooltip ~= false, function(_, v) s.itemTooltip = v end)
+    check("Share my raid lockouts with the guild", s.shareLocks ~= false, function(_, v)
+        if ns.Attunements then ns.Attunements:SetShareLocks(v) end
+    end)
     check("Show login message", s.welcome ~= false, function(_, v) s.welcome = v end)
     check("Debug messages in chat", s.debug, function(_, v) s.debug = v end)
     y = y - 6

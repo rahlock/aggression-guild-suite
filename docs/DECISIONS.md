@@ -43,3 +43,12 @@ Eight bottom tabs left no room for another page. Pages are now grouped in `UI.GR
 
 ## D14. Summons page: one list, no side panel (2026-12-22)
 The maintainer found the page bloated. The Warlocks table, the how-to line and the exact coordinates took space from the requests. The request list is now the only table; warlocks are a footer button with a tooltip and a menu, so no function was removed; the how-to line moved to the tooltips and the empty list. Location and Going to stay separate columns because a warlock needs both. The list stays a `UI:Table` because the secure Summon buttons are laid over its row buttons.
+
+## D15. Progression page: raid lockouts instead of old attunements and reputations (2026-12-22)
+The page listed attunements for three raids that aren't released and five reputations nobody used, so it was mostly empty or Unknown. It now shows who can raid what this lockout. Choices:
+- **Extends the `prog` store** (`raids`, `raidsAt`) instead of adding one: same owner, same authority, and older versions store and relay the extra fields.
+- **Hidden, not removed:** `hidden = true` on a raid in `M.RAIDS` only affects display. Scanning and the shared fields are unchanged, so nothing breaks for older versions and a raid returns by removing the flag.
+- **Unknown is never Free.** A reading stops counting when the member was online more than 6 hours after it. An unchanged reading is confirmed every 4 hours so that members who play stay known; a new kill or an ended lockout is sent once. Members can't report from inside a raid and may log out there, so a reading also stops counting for a raid when the guild roster showed the member inside it afterwards (`meta.inRaid`, local only).
+- **An empty raid list is believed only when it is empty twice**, and never over a lockout that is still running, because the list can be empty right after login.
+- **Read and sent outside instances only**, 5 to 25 s after leaving, because addon messages are blocked inside and a raid leaves together. Reputation gained inside is shared once, after leaving.
+- **On by default, with a switch in Options**, disclosed in the changelog and README.

@@ -80,7 +80,7 @@ In the TOC: Core → `UI\Theme.lua` (`ns.Theme`) → `UI\Widgets.lua` (creates `
 
 ## 5. How new features should integrate
 
-1. **Don't add top-level tabs lightly.** Put a new page in the `pages` of the closest tab in `UI.GROUPS`; a row holds up to 5 sub-tabs at the smallest window. Views of one page are **SubTabs inside the page** (pattern: Attuned Raids/Reputations, Attunements.lua:436; Raid Teams team picker, RaidTeams.lua:667), or as a dialog launched from a footer button.
+1. **Don't add top-level tabs lightly.** Put a new page in the `pages` of the closest tab in `UI.GROUPS`; a row holds up to 5 sub-tabs at the smallest window. Views of one page are **SubTabs inside the page** (pattern: Raid Teams team picker, RaidTeams.lua:667), or as a dialog launched from a footer button.
 2. **Officer-only features:** use `officer = true` in `UI.GROUPS` for whole tabs or single pages. Inside a page, hide controls with `ns.Perm:IsOfficer()` checked in `RefreshPage` (pattern: Consumes.lua:502), and enforce it again in the action (pattern: RaidTeams.lua:795).
 3. **Page template (keep it identical for new pages):**
    - `UI:Toolbar` at y=0: search, filters, count on the right.

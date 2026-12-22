@@ -15,7 +15,7 @@ T.colors = {
     faint = { 0.5, 0.5, 0.5 },      -- GRAY_FONT_COLOR
     good = { 0.1, 1, 0.1 },         -- GREEN_FONT_COLOR
     bad = { 1, 0.13, 0.13 },        -- RED_FONT_COLOR
-    warn = { 1, 0.82, 0 },
+    warn = { 1, 0.6, 0.2 },         -- orange, so a warning does not look like a gold heading
     orange = { 1, 0.5, 0.25 },
     info = { 0.4, 0.78, 1 },
     bronze = { 0.8, 0.6, 0.35 },
@@ -73,7 +73,7 @@ function T:ApplyDialog(f)
     f:SetBackdropColor(0.173, 0.141, 0.118, 1)
 end
 
-function T:ApplyInset(f, alpha)
+function T:ApplyInset(f)
     f:SetBackdrop(self.INSET)
     f:SetBackdropColor(0.086, 0.071, 0.059, 1)
     f:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
@@ -84,5 +84,3 @@ function T:ApplyTooltip(f)
     f:SetBackdropColor(0.133, 0.11, 0.09, 1)
     f:SetBackdropBorderColor(0.8, 0.8, 0.8, 1)
 end
-
-T.STATUS = { ok = "good", good = "good", warn = "warn", bad = "bad", off = "faint", info = "info" }

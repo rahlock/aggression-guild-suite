@@ -507,15 +507,20 @@ function M:BuildPage(page)
 
     for _, t in ipairs({ page.raidTable, page.repTable }) do
         t:SetPoint("TOPLEFT", 0, -32)
-        t:SetPoint("BOTTOMRIGHT", 0, 34)
+        t:SetPoint("BOTTOMRIGHT", 0, 30)
     end
     page.repTable:Hide()
 
     page.legend = UI:Text(page, "", "smallHighlight")
-    page.legend:SetPoint("BOTTOMLEFT", 2, 18)
-    page.source = UI:Text(page, "", "disable")
-    page.source:SetPoint("BOTTOMLEFT", 2, 2)
-    page.source:SetPoint("RIGHT", -100, 0)
+    page.legend:SetPoint("BOTTOMLEFT", 2, 8)
+    page.legend:SetPoint("BOTTOMRIGHT", -104, 8)
+    -- Where the data comes from: on hover, so the footer stays one line.
+    local hit = CreateFrame("Frame", nil, page)
+    hit:SetPoint("BOTTOMLEFT", 0, 2)
+    hit:SetPoint("BOTTOMRIGHT", -104, 2)
+    hit:SetHeight(22)
+    hit:EnableMouse(true)
+    UI:Tooltip(hit, function() return "Where this comes from", page.sourceLines end)
     local rescan = UI:Button(page, "Refresh", 96, 22, function() M:Scan() M:AttuneSurvey(true) M:RefreshPage(page) end)
     rescan:SetPoint("BOTTOMRIGHT", 0, 2)
     UI:Tooltip(rescan, "Refresh", { "Checks your own attunement quests and reputations and shares them with the guild.",
@@ -542,17 +547,22 @@ function M:RefreshPage(page)
     page.raidTable:SetData(filtered)
     page.repTable:SetData(filtered)
     page.count:SetText(string.format("%d members, %d with data", #filtered, known))
+    local n = 0
+    for _, r in ipairs(rows) do if U.Contains(r.sources, "Attune") then n = n + 1 end end
+    page.sourceLines = {
+        string.format("AGGRESSION users, and %d guild member%s with the Attune addon%s.", n, n == 1 and "" or "s",
+            self:AttuneLoaded() and " (incl. your Attune data)" or ""),
+        "Unknown: no data from this member yet.",
+        "Honored+ and the like: Attune only knows the minimum standing.",
+    }
+    local text
     if page.mode == "reps" then
-        page.legend:SetText("Standing shown as reported by the member. |cff808080Honored+|r means Attune only knows the minimum standing.")
+        text = "Standing as reported by the member."
     else
         local parts = {}
         for _, raid in ipairs(self.RAIDS) do parts[#parts + 1] = raid.short .. " " .. (stats[raid.key] or 0) end
-        page.legend:SetText(T:Wrap("good", "Attuned") .. "   " .. T:Wrap("bad", "Not Attuned") .. "   "
-            .. T:Wrap("faint", "Unknown") .. " (no data yet)      Attuned: " .. table.concat(parts, "  "))
+        text = T:Wrap("good", "Attuned:") .. " " .. table.concat(parts, "  ")
     end
-    local n = 0
-    for _, r in ipairs(rows) do if U.Contains(r.sources, "Attune") then n = n + 1 end end
-    page.source:SetText(string.format("Data from AGGRESSION users and %d guild member%s with the Attune addon%s.", n, n == 1 and "" or "s",
-        self:AttuneLoaded() and " (incl. your Attune data)" or ""))
+    page.legend:SetText(text .. "     " .. T:Wrap("faint", "Hover for data sources."))
     self:AttuneSurvey()
 end

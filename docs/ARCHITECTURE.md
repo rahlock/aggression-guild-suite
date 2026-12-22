@@ -254,7 +254,7 @@ AggressionDB = {
                  -- NOT in defaults, created ad hoc:
                  notifyToasts, notifySounds, raidCheckAuto, countdownLogo, itemTooltip, strictRelay (no UI) },
     guilds = {},          -- declared in defaults but unused (the real guilds table is top-level)
-    seenWelcome, errors[≤50], itemNames{}, peersSeen{name=ver} (unbounded),
+    errors[≤50], itemNames{}, peersSeen{name=ver} (unbounded),
     recipeCache (ad hoc, Professions.lua:66-69)
   },
   guilds = { ["Guild@Realm" | "_solo:Me" | "_group"] = {
@@ -277,7 +277,7 @@ Schema observations:
 ## 6. UI architecture
 
 * **Toolkit** (`Widgets.lua`). `Create` tries the template, then the fallback, then a bare frame (`:13-24`). It provides `Text Wrap Icon Inset Tooltip Button Check Input SearchBox MultiLine` and a custom popup `Menu` built to avoid UIDropDownMenu taint (`:200-296`). It also provides `Dropdown ScrollBar`, a virtualized `Table` (`:443-727`: columns with render/sort/actions/check, header rows, filter, selection, tooltip/menu/click/double-click hooks, row pooling), `Toolbar Label SubTabs`. Shift-click link insertion hooks `ChatEdit_InsertLink` / `ChatFrameUtil.InsertLink` (`:117-122`).
-* **Dialogs** (`Dialogs.lua`). `DialogFrame` is a shell with a header and close button. `Modal` creates a **new named global frame every time** (`ns.G.."Dialog"..counter`, `:40-60`) and registers it in `UISpecialFrames`. Frames are never reused, so frames accumulate over a long session. `Form{fields}` is a declarative form; `Confirm` is a yes/no dialog. `Toast` creates a **new frame per toast**, unpooled, up to 3 on screen (`:178-240`).
+* **Dialogs** (`Dialogs.lua`). `DialogFrame` is a shell with a header and close button. `Modal` creates a **new named global frame every time** (`ns.G.."Dialog"..counter`, `:40-60`) and lists only the newest open one in `UISpecialFrames` (D12). Frames are never reused, so frames accumulate over a long session. `Form{fields}` is a declarative form; `Confirm` is a yes/no dialog. `Toast` reuses its frames, up to 3 on screen.
 * **MainFrame** (`MainFrame.lua`). A `DialogFrame` that opens at 840×540 and is drag-resizable (800×440 to 1400×900, capped to the screen and to the width of the tab row) named `AggressionMainFrame` / `AggressionTestMainFrame`.
   * **Tabs are hard-coded** in `UI.TABS` (`:8-17`). Modules do not register tabs: the tab key must equal the module key, and the module must expose `BuildPage`. `officer = true` hides a tab through `Perm:IsOfficer`.
   * `ShowPage` builds the page lazily inside `ns.Try` and shows an error placeholder on failure (`:202-229`). It persists `ns.char.lastTab`.

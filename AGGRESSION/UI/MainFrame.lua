@@ -20,6 +20,7 @@ local WIDTH, HEIGHT = 840, 540
 -- Drag-resize limits. Below 800 wide the Ready Check grid and the Raid Teams groups no longer fit.
 local MIN_W, MIN_H, MAX_W, MAX_H = 800, 440, 1400, 900
 UI.MAIN_SIZE = { WIDTH, HEIGHT, MIN_W, MIN_H, MAX_W, MAX_H }
+UI.SCALES = { 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3 }     -- choices in Options
 local FRAME_NAME = ns.G .. "MainFrame"
 
 local function SavePosition(f)
@@ -136,7 +137,7 @@ function UI:CreateMainFrame()
     local f = UI.DialogFrame(UIParent, ns.TEST and "AGGRESSION |cffff5050TEST|r" or "AGGRESSION", WIDTH, HEIGHT, FRAME_NAME)
     f:SetFrameStrata("HIGH")
     f:SetToplevel(true)
-    f:SetScale(U.Clamp(s.scale or 1, 0.7, 1.3))
+    f:SetScale(U.Clamp(s.scale or 1, UI.SCALES[1], UI.SCALES[#UI.SCALES]))
     f:SetSize(SavedSize())
     f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() SavePosition(self) end)
     if s.frame.point then
@@ -146,7 +147,7 @@ function UI:CreateMainFrame()
         f:SetPoint("CENTER", 0, 40)
     end
     f:Hide()
-    tinsert(UISpecialFrames, FRAME_NAME)
+    UI:EscapeCloses(FRAME_NAME)
     self.main = f
 
     -- Guild name and online count, top-left; network status top-right.
@@ -176,8 +177,9 @@ function UI:CreateMainFrame()
         return "Guild members using AGGRESSION", lines
     end)
 
-    local options = UI:Button(f, "Options", 80, 20, function() UI:OptionsDialog() end)
-    options:SetPoint("TOPRIGHT", -18, -44)
+    local options = UI:IconButton(f, 20, "Interface\\Icons\\INV_Misc_Gear_01", function() UI:OptionsDialog() end)
+    options:SetPoint("TOPRIGHT", -20, -44)
+    UI:Tooltip(options, "Options", { "Notices, sounds, window size, minimap button and Sync now." })
     f.optionsButton = options
 
     f.content = CreateFrame("Frame", nil, f)
@@ -195,6 +197,7 @@ function UI:CreateMainFrame()
     if PanelTemplates_SetNumTabs then pcall(PanelTemplates_SetNumTabs, f, #f.tabs) end
 
     f:SetScript("OnShow", function()
+        UI.SyncEscape()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_OPEN or 839)
         UI:FitMainSize()
         UI:UpdateHeader()
@@ -346,6 +349,8 @@ ns.On(ns, "ROSTER_UPDATED", function() ns.Debounce("ui-refresh", 0.3, function()
 -- Options (small dialog instead of a whole settings page)
 ---------------------------------------------------------------------------
 function UI:OptionsDialog()
+    local shown = self.optionsDialog
+    if shown and shown:IsShown() then shown:Raise() return shown end
     local s = ns.db.global.settings
     local f = UI.Modal(ns.title .. " Options", 400, 398)
     local y = -34
@@ -367,7 +372,7 @@ function UI:OptionsDialog()
     local lbl = UI:Text(f, "Window scale", "small")
     lbl:SetPoint("TOPLEFT", 26, y - 4)
     local scales = {}
-    for _, v in ipairs({ 0.8, 0.9, 1, 1.1, 1.2 }) do scales[#scales + 1] = { value = v, text = math.floor(v * 100 + 0.5) .. "%" } end
+    for _, v in ipairs(UI.SCALES) do scales[#scales + 1] = { value = v, text = math.floor(v * 100 + 0.5) .. "%" } end
     local dd = UI:Dropdown(f, 90, scales, s.scale or 1, function(_, v)
         s.scale = v
         if UI.main then UI.main:SetScale(v) UI:FitMainSize() end

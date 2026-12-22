@@ -188,7 +188,7 @@ function M:ProfileDialog(name)
         y = Line(f, y, "Alts", #list > 0 and table.concat(list, ", ") or "|cff808080None linked|r")
     end
     if self:CanEdit(name) then
-        local set = UI:Button(f, main and "Change Main" or "This is an Alt of...", 150, 20, function(btn) M:MainMenu(name, btn) end)
+        local set = UI:Button(f, main and "Change Main" or "This is an Alt of...", 150, 20, function() M:MainDialog(name) end)
         set:SetPoint("TOPLEFT", 28, y - 2)
         f.setMain = set
         if main then
@@ -237,22 +237,55 @@ function M:ProfileDialog(name)
     return f
 end
 
--- Menu of possible mains (members who are not alts themselves).
-function M:MainMenu(alt, anchor)
-    local items = { { text = "Main character of " .. ns.Short(alt), isTitle = true } }
-    local list = {}
-    for name, m in pairs(ns.Guild.members) do
-        if name ~= alt and not self:MainOf(name) then list[#list + 1] = m end
+-- Pick a main character from the guild (members who are not alts themselves).
+function M:MainDialog(alt)
+    if self.mainPicker and self.mainPicker:IsShown() then self.mainPicker:Close() end
+    local f = UI.Modal("Set Main Character", 380, 420)
+    self.mainPicker = f
+    local ask = UI:Text(f, "Who is the main character of " .. ns.ColorName(alt) .. "?", "smallHighlight")
+    ask:SetPoint("TOPLEFT", 26, -36)
+    ask:SetPoint("TOPRIGHT", -26, -36)
+    local err = UI:Text(f, "", "smallHighlight")
+    err:SetTextColor(T:C("bad"))
+    err:SetPoint("BOTTOMLEFT", 24, 44)
+    err:SetPoint("BOTTOMRIGHT", -24, 44)
+    local set
+    local function pick(r)
+        if not r then return end
+        local ok, e = M:SetMain(alt, r.name)
+        if not ok then err:SetText(e or "Could not save.") return end
+        f:Close()
+        M:ProfileDialog(alt)
     end
-    table.sort(list, function(a, b) return a.name < b.name end)
-    for _, m in ipairs(list) do
-        items[#items + 1] = { text = ns.ColorName(m.name, m.class), func = function()
-            local ok, err = M:SetMain(alt, m.name)
-            if not ok and err then UI:Toast({ title = "Members", text = err }) end
-            M:ProfileDialog(alt)
-        end }
+    local list = UI:Table(f, {
+        { key = "name", title = "Member", flex = 1, icon = M.StatusDot, render = function(r) return ns.ColorName(r.name, r.class) end },
+        { key = "level", title = "Level", width = 50, align = "CENTER" },
+    }, {
+        selectable = true, defaultSort = "name", emptyText = "No guild member matches this name.",
+        onClick = function() err:SetText("") set:SetEnabled(true) end,
+        onDoubleClick = pick,
+    })
+    list:SetPoint("TOPLEFT", 18, -84)
+    list:SetPoint("BOTTOMRIGHT", -18, 62)
+    local rows = {}
+    for _, r in ipairs(self:Rows()) do if r.name ~= alt and not r.main then rows[#rows + 1] = r end end
+    local search
+    local function update()
+        local q = search:GetValue()
+        list:SetFilter(function(r) return q == "" or U.Match(r.name, q) end)
+        set:SetEnabled(list.selected ~= nil)
     end
-    UI:Menu(anchor, items)
+    search = UI:SearchBox(f, 220, update, "Search name")
+    search:SetPoint("TOPLEFT", 30, -56)
+    set = UI:Button(f, "Set Main", 110, 22, function() pick(list.selected) end)
+    set:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -4, 18)
+    local cancel = UI:Button(f, CANCEL or "Cancel", 110, 22, function() f:Close() end)
+    cancel:SetPoint("BOTTOMLEFT", f, "BOTTOM", 4, 18)
+    f.list, f.search, f.set, f.err = list, search, set, err
+    list:SetData(rows)
+    update()
+    search:SetFocus()
+    return f
 end
 
 ---------------------------------------------------------------------------
@@ -288,20 +321,20 @@ function M:BuildPage(page)
     }, {
         selectable = true, defaultSort = "online", defaultDesc = true,
         emptyText = "No guild members match these filters.",
-        onClick = function(r) M:ProfileDialog(r.name) end,
+        onDoubleClick = function(r) M:ProfileDialog(r.name) end,
         menu = function(r)
             local items = { { text = ns.Short(r.name), isTitle = true }, { text = "View profile", func = function() M:ProfileDialog(r.name) end } }
             if not ns.IsMe(r.name) and r.online then
                 items[#items + 1] = { text = "Whisper", func = function() ns.Whisper(r.name) end }
                 items[#items + 1] = { text = "Invite to group", func = function() ns.Invite(r.name) end }
             end
-            if M:CanEdit(r.name) then items[#items + 1] = { text = "Set main character", func = function() M:MainMenu(r.name, "cursor") end } end
+            if M:CanEdit(r.name) then items[#items + 1] = { text = "Set main character", func = function() M:MainDialog(r.name) end } end
             return items
         end,
     })
     page.list:SetPoint("TOPLEFT", 0, -32)
     page.list:SetPoint("BOTTOMRIGHT", 0, 22)
-    page.hint = UI:Text(page, "Click a member to open their profile. Right-click for more options.", "disable")
+    page.hint = UI:Text(page, "Double-click a member to open their profile. Right-click for more options.", "disable")
     page.hint:SetPoint("BOTTOMLEFT", 2, 4)
 end
 

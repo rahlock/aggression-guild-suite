@@ -289,11 +289,19 @@ function M:RowActions(r)
     local me = ns.Me()
     local acts = {}
     if r.ow == me then
-        acts[#acts + 1] = { "Cancel", function() M:Cancel(r.id) end }
+        acts[#acts + 1] = { "Cancel", function()
+            UI:Confirm("Cancel your request for " .. tostring(r.item) .. "?" .. (r.claimer and ("\n" .. ns.Short(r.claimer) .. " has already accepted it.") or ""),
+                function()
+                    -- It may have been finished while the question was open.
+                    local cur = Sync:Get("craft", r.id)
+                    local ok = cur and M.ACTIVE[cur.status] and M:Cancel(r.id)
+                    if not ok then UI:Toast({ title = "Crafting", text = "This request is already closed.", color = "bad" }) end
+                end)
+        end }
     elseif r.status == "open" and (r.crafter == me or (not r.crafter and self:ICanCraft(r.item))) then
         acts[#acts + 1] = { "Accept", function()
             local ok, e = M:Accept(r.id)
-            if not ok and e then ns.Print(e) end
+            if not ok then UI:Toast({ title = "Crafting", text = e or "Could not accept this request.", color = "bad" }) end
         end }
     elseif r.status == "accepted" and r.claimer == me then
         acts[#acts + 1] = { "Done", function() M:Done(r.id) end }
@@ -314,6 +322,7 @@ function M:BuildView(parent)
             if not who then return "Anyone", "muted" end
             return ns.IsMe(who) and "You" or ns.ColorName(who)
         end },
+        { key = "t", title = "Asked", width = 72, render = function(r) return U.FormatAgo(r.t), "muted" end },
         { key = "status", title = "Status", width = 80, render = function(r) local s = STATUS[r.status] return s and s[1] or r.status, s and s[2] end },
         { key = "act", title = "", width = 128, actions = function(r) return M:RowActions(r) end },
     }, {

@@ -632,18 +632,22 @@ end
 ---------------------------------------------------------------------------
 local ROW_H, ICON, CELL = 26, 20, 24
 local MAX_ROWS, MAX_BUFFS, MAX_CONS, MAX_FOOD, MAX_WEP = 20, 6, 8, 2, 3   -- MAX_BUFFS = #M.BUFFS
-local X_READY, X_NAME, NAME_W = 8, 34, 140
+local RAID_ROWS = 40                       -- the tab shows as many rows as fit, up to a full raid
+-- Column widths add up to the tab's 800 px, so the tab draws at full size (see BuildPage).
+local X_READY, X_NAME, NAME_W = 4, 28, 114
 -- Player > Raid buffs > Consumes (flask, elixirs, other must-haves in bags) > Food > Weapon > Durability > Missing
-local X_BUFFS = 180
-local X_CONS = X_BUFFS + MAX_BUFFS * CELL + 14
-local X_FOOD = X_CONS + MAX_CONS * CELL + 14
-local X_WEP = X_FOOD + MAX_FOOD * CELL + 14
-local X_DUR = X_WEP + math.max(MAX_WEP * CELL + 14, 70)   -- room for the "Weapon" heading
-local DUR_W, MISS_W = 80, 64
+local X_BUFFS = X_NAME + NAME_W + 6
+local X_CONS = X_BUFFS + MAX_BUFFS * CELL + 10
+local X_FOOD = X_CONS + MAX_CONS * CELL + 14     -- "+3" goes in the gap
+local X_WEP = X_FOOD + MAX_FOOD * CELL + 10
+local X_DUR = X_WEP + math.max(MAX_WEP * CELL + 10, 70)   -- room for the "Weapon" heading
+local DUR_W, MISS_W = 66, 54
 local X_MISS = X_DUR + DUR_W + 4
-local GRID_W = X_MISS + MISS_W + 4
-local WIDTH = GRID_W + 40
+local GRID_W = X_MISS + MISS_W
+local BAR_W = 18                           -- scroll bar, only there when the list is longer
+local WIDTH = GRID_W + BAR_W + 40
 local TOP, HEAD, FOOT = 80, 26, 52
+local TAB_TOP = 42                         -- the tab: two text lines, then the grid
 
 local FLASK_ICON = "INV_Potion_97"
 local FOOD_ICON = "INV_Misc_Food_64"
@@ -656,8 +660,16 @@ local function IconPath(icon)
     return icon:find("\\") and icon or ("Interface\\Icons\\" .. icon)
 end
 
--- state: true = has it, false = missing, nil = unknown
+-- state: true = has it, false = missing, nil = unknown. Missing also gets a red X, so it
+-- doesn't depend on seeing the red tint.
 local function SetIcon(t, icon, state)
+    if state == false and not t.cross then
+        t.cross = t:GetParent():CreateTexture(nil, "OVERLAY")
+        t.cross:SetTexture(READY_TEX.notready)
+        t.cross:SetSize(12, 12)
+        t.cross:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 2, -2)
+    end
+    if t.cross then t.cross:SetShown(state == false) end
     t:SetTexture(IconPath(icon))
     t:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     if state == true then
@@ -668,6 +680,11 @@ local function SetIcon(t, icon, state)
         t:SetDesaturated(true) t:SetVertexColor(0.55, 0.55, 0.55) t:SetAlpha(0.45)
     end
     t:Show()
+end
+
+local function HideIcon(t)
+    t:Hide()
+    if t.cross then t.cross:Hide() end
 end
 
 local function DurColor(p)
@@ -686,6 +703,18 @@ local function HeaderIcon(parent, x, y, icon, title, lines)
     SetIcon(h.tex, icon, true)
     UI:Tooltip(h, function() return h.title or title, h.lines or lines end)
     return h
+end
+
+-- Right-click menu of a player, like the other lists.
+function M:RowMenu(r)
+    local items = { { text = ns.Short(r.name), isTitle = true } }
+    if not ns.IsMe(r.name) and r.online then
+        items[#items + 1] = { text = "Whisper", func = function() ns.Whisper(r.name) end }
+    end
+    if ns.Guild:Get(r.name) then
+        items[#items + 1] = { text = "View profile", func = function() ns.Members:ProfileDialog(r.name) end }
+    end
+    return #items > 1 and items or nil
 end
 
 local function MakeRow(grid, i)
@@ -716,7 +745,7 @@ local function MakeRow(grid, i)
         return fs
     end
     rf.ready = tex(X_READY)
-    rf.name = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    rf.name = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- room for a first and last name
     rf.name:SetPoint("LEFT", X_NAME, 0)
     rf.name:SetWidth(NAME_W)
     rf.name:SetJustifyH("LEFT")
@@ -748,7 +777,8 @@ local function MakeRow(grid, i)
     rf.miss:SetPoint("CENTER", rf, "LEFT", X_MISS + MISS_W / 2, 0)
     UI:Tooltip(rf, function() if rf.data then return M:RowTooltip(rf.data) end end)
     rf:SetScript("OnClick", function(self, btn)
-        if btn == "RightButton" and self.data and not ns.IsMe(self.data.name) then ns.Whisper(self.data.name) end
+        local items = btn == "RightButton" and self.data and M:RowMenu(self.data)
+        if items then UI:Menu("cursor", items) end
     end)
     rf:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     return rf
@@ -771,10 +801,16 @@ function M:Window()
         local p1, _, p2, x, y = w:GetPoint()
         M:Settings().readyPos = { p1, p2, x, y }
         M:PlaceSecure()
+        UI:LayoutToasts()
     end)
-    tinsert(UISpecialFrames, name)
+    UI:EscapeCloses(name)
     f:Hide()
     self:BuildView(f, false)
+    -- Notices step aside while this window is open (a frame later, once it has its place).
+    UI.toastAvoid = f
+    local function step() ns.After(0, function() UI:LayoutToasts() end) end
+    f:HookScript("OnShow", step)
+    f:HookScript("OnHide", step)
     self.win = f
     return f
 end
@@ -805,9 +841,31 @@ function M:BuildView(f, embedded)
 
     -- Grid: header band with labels + icons, then rows.
     local box = UI:Inset(f)
-    box:SetPoint("TOPLEFT", embedded and 0 or 16, -TOP + dy)
-    box:SetPoint("BOTTOMRIGHT", embedded and 0 or -16, embedded and 30 or FOOT)
+    local bx, by = embedded and 0 or 16, embedded and 30 or FOOT
+    local boxTop = embedded and -TAB_TOP or -TOP
+    box:SetPoint("TOPLEFT", bx, boxTop)
+    box:SetPoint("BOTTOMRIGHT", -bx, by)
     f.box = box
+    f.bar = UI:ScrollBar(f, function(v)
+        if f.barSync or v == f.offset then return end
+        f.offset = v
+        M:RenderRows(f)
+    end)
+    f.bar:SetPoint("TOPRIGHT", -bx, boxTop)
+    f.bar:SetPoint("BOTTOMRIGHT", -bx, by)
+    f.bar:Hide()
+    -- Makes room for the scroll bar only while there is something to scroll.
+    function f.SetScroll(max, off)
+        f.barSync = true
+        f.bar:SetRange(max)
+        f.bar:SetValue(off)
+        f.barSync = nil
+        local w = max > 0 and BAR_W or 0
+        if w ~= f.barW then
+            f.barW = w
+            box:SetPoint("BOTTOMRIGHT", -bx - w, by)
+        end
+    end
     local function label(text, x, w, justify, title, lines)
         local fs = UI:Text(box, text, "normal", nil, justify or "LEFT")
         fs:SetPoint("TOPLEFT", x + 4, -5)
@@ -853,6 +911,8 @@ function M:BuildView(f, embedded)
     UI:Tooltip(f.report, "Report Missing", { "Puts a short list of who is missing what in your chat box (raid or party). Press Enter to send it." })
     f.refresh = UI:Button(f, "Refresh", 80, 22, function() M:Publish() M:Refresh() end)
     f.refresh:SetPoint("LEFT", f.report, "RIGHT", 6, 0)
+    f.more = UI:Text(f, "", "disable")
+    f.more:SetPoint("LEFT", f.refresh, "RIGHT", 10, 0)
     f.note = UI:Text(f, "", "disable", nil, "RIGHT")
     f.note:SetPoint("TOPRIGHT", embedded and -4 or -38, -56 + dy)
 
@@ -868,18 +928,18 @@ end
 function M:MaxRows(f)
     if not f.embedded then return MAX_ROWS end
     local h = (f.grid and f.grid:GetHeight()) or 0
-    return math.max(1, math.min(MAX_ROWS, math.floor(h / ROW_H)))
+    return math.max(1, math.min(RAID_ROWS, math.floor(h / ROW_H)))
 end
 
--- Ready Check tab in the main window. The view is a little smaller to fit the window, and
--- shrinks a bit more when the window is resized narrower than normal.
+-- Ready Check tab in the main window: full size at the normal window size and up, and only as
+-- much smaller as needed when the window is narrower than the grid.
 function M:BuildPage(page)
     local c = CreateFrame("Frame", nil, page)
-    local BASE, NEED = 0.92, 800 / 0.92   -- NEED: view width at the normal window size
+    local NEED = GRID_W + 8 + BAR_W
     c:SetPoint("TOPLEFT", 0, 0)
     local function size()
         local w, h = page:GetWidth() or 800, page:GetHeight() or 450
-        local scale = math.min(BASE, math.max(0.5, w / NEED))
+        local scale = math.min(1, math.max(0.5, w / NEED))
         c:SetScale(scale)
         c:SetSize(w / scale, h / scale)
         -- After a resize: re-fit the rows and move the secure buttons (not every frame of the drag).
@@ -983,11 +1043,15 @@ function M:RenderRows(f)
     if not f then return end
     local rows = self.rows or {}
     local hb = self.headerBuffs or {}
-    local off = f.offset or 0
     local maxRows = self:MaxRows(f)
+    local maxOff = math.max(0, #rows - maxRows)
+    local off = U.Clamp(f.offset or 0, 0, maxOff)
+    f.offset = off
+    f.SetScroll(maxOff, off)
+    f.more:SetText(off < maxOff and ("+" .. (maxOff - off) .. " more below") or "")
     f.empty:SetShown(#rows == 0)
     local lastGroup
-    for i = 1, MAX_ROWS do
+    for i = 1, math.max(maxRows, #f.rowFrames) do
         local r = i <= maxRows and rows[i + off] or nil
         local rf = f.rowFrames[i]
         if r and not rf then rf = MakeRow(f.grid, i) f.rowFrames[i] = rf end
@@ -1028,7 +1092,7 @@ function M:RenderRows(f)
                     local t, def = rf.buffs[j], hb[j]
                     local b = def and byKey[def.key]
                     rf.buffN[j]:SetText("")
-                    if not def or not b then t:Hide()
+                    if not def or not b then HideIcon(t)
                     elseif b.has then
                         SetIcon(t, b.icon or def.icon, true)
                         if def.multi and b.count > 1 then rf.buffN[j]:SetText(b.count) end
@@ -1056,7 +1120,7 @@ function M:RenderRows(f)
                     end
                 end
                 local function clear(texs, nums, from)
-                    for j = from, #texs do texs[j]:Hide() nums[j]:SetText("") end
+                    for j = from, #texs do HideIcon(texs[j]) nums[j]:SetText("") end
                 end
                 local byCol = { consumes = {}, food = {}, weapon = {} }
                 if rec and rec.spec then
@@ -1171,8 +1235,10 @@ function M:RefreshView(f, rows, comp, s)
     local active = left and left > 0
     if active then
         f.status:SetText(T:Wrap("gold", math.ceil(left) .. "s left"))
+    elseif not next(self.ready) then
+        f.status:SetText(T:Wrap("faint", "No ready check running"))
     else
-        f.status:SetText("")
+        f.status:SetText(s.ready < #rows and T:Wrap("faint", "Ready check finished") or "")
     end
     local function frac(a, b, label)
         local c = (a >= b) and "|cff40ff40" or "|cffffd100"
@@ -1194,6 +1260,7 @@ function M:RefreshView(f, rows, comp, s)
     local waiting = active and mine == "waiting" and not pending
     f.readyBtn:SetShown(waiting and true or false)
     f.notReadyBtn:SetShown(waiting and true or false)
+    f.summary:SetShown(not waiting)      -- the buttons need its room
     if active and mine == "ready" then f.answered:SetText("|cff40ff40You are ready.|r")
     elseif active and mine == "notready" then f.answered:SetText("|cffff5050You are not ready.|r")
     else f.answered:SetText("") end

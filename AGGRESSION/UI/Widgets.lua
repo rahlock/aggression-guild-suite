@@ -54,9 +54,9 @@ function UI:Icon(parent, size, tex)
     return t
 end
 
-function UI:Inset(parent, alpha)
+function UI:Inset(parent)
     local f = Backdrop(parent)
-    T:ApplyInset(f, alpha)
+    T:ApplyInset(f)
     return f
 end
 
@@ -88,6 +88,22 @@ function UI:Button(parent, text, width, height, onClick)
         local w = fs and fs:GetStringWidth()
         if w and w > 0 then b:SetWidth(math.max(80, w + 26)) end
     end
+    b.onClick = onClick
+    b:SetScript("OnClick", function(self, btn)
+        if self.onClick then ns.Try("button", self.onClick, self, btn) end
+    end)
+    return b
+end
+
+-- Square button showing only an icon. Always give it a tooltip that says what it does.
+function UI:IconButton(parent, size, texture, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size, size)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexture(texture)
+    b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     b.onClick = onClick
     b:SetScript("OnClick", function(self, btn)
         if self.onClick then ns.Try("button", self.onClick, self, btn) end
@@ -169,7 +185,7 @@ end
 
 -- Multi-line text area inside a classic scroll frame.
 function UI:MultiLine(parent, width, height)
-    local box = self:Inset(parent, 0.4)
+    local box = self:Inset(parent)
     box:SetSize(width or 300, height or 80)
     local sf = Create("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
     sf:SetPoint("TOPLEFT", 6, -6)
@@ -192,11 +208,29 @@ function UI:MultiLine(parent, width, height)
     return box
 end
 
+-- Up / down arrow button, used by the scroll bar and by long menus.
+local function ArrowButton(parent, dir)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(16, 16)
+    local base = "Interface\\Buttons\\UI-ScrollBar-Scroll" .. dir .. "Button-"
+    b:SetNormalTexture(base .. "Up")
+    b:SetPushedTexture(base .. "Down")
+    b:SetDisabledTexture(base .. "Disabled")
+    b:SetHighlightTexture(base .. "Highlight", "ADD")
+    return b
+end
+
 ---------------------------------------------------------------------------
 -- Popup menu (tooltip-styled; avoids the taint-prone Blizzard dropdown code)
 -- items: { text, func, disabled, checked, isTitle, tooltip }
+-- More than MENU_ROWS items scroll, with an arrow above and below the list.
 ---------------------------------------------------------------------------
+local MENU_ROWS = 20
 local menu, blocker
+local function ScrollMenu(delta)
+    menu.offset = U.Clamp((menu.offset or 0) + delta, 0, math.max(0, #menu.items - menu.visible))
+    UI:LayoutMenu()
+end
 local function EnsureMenu()
     if menu then return end
     blocker = CreateFrame("Button", nil, UIParent)
@@ -212,10 +246,14 @@ local function EnsureMenu()
     menu:SetClampedToScreen(true)
     menu.buttons = {}
     menu:EnableMouseWheel(true)
-    menu:SetScript("OnMouseWheel", function(self, delta)
-        self.offset = U.Clamp((self.offset or 0) - delta * 3, 0, math.max(0, #self.items - self.visible))
-        UI:LayoutMenu()
-    end)
+    menu:SetScript("OnMouseWheel", function(_, delta) ScrollMenu(-delta * 3) end)
+    menu.up = ArrowButton(menu, "Up")
+    menu.up:SetPoint("TOP", 0, -5)
+    menu.up:SetScript("OnClick", function() ScrollMenu(-10) end)
+    menu.down = ArrowButton(menu, "Down")
+    menu.down:SetPoint("BOTTOM", 0, 5)
+    menu.down:SetScript("OnClick", function() ScrollMenu(10) end)
+    UI.popupMenu = menu
     menu:Hide()
 end
 
@@ -223,9 +261,15 @@ function UI:CloseMenu() if menu then menu:Hide() blocker:Hide() end end
 
 function UI:LayoutMenu()
     local items = menu.items
-    local visible = math.min(#items, 20)
+    local visible = math.min(#items, MENU_ROWS)
     menu.visible = visible
     local off = menu.offset or 0
+    local scrolls = #items > visible
+    local pad = scrolls and 22 or 8      -- room for the arrows
+    menu.up:SetShown(scrolls)
+    menu.down:SetShown(scrolls)
+    menu.up:SetEnabled(off > 0)
+    menu.down:SetEnabled(off < #items - visible)
     local maxW = 100
     for i = 1, visible do
         local b = menu.buttons[i]
@@ -264,13 +308,13 @@ function UI:LayoutMenu()
         else b.text:SetFontObject("GameFontHighlightSmall") b:EnableMouse(true) end
         b.check:SetShown(it.checked and true or false)
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", 6, -8 - (i - 1) * 16)
-        b:SetPoint("TOPRIGHT", -6, -8 - (i - 1) * 16)
+        b:SetPoint("TOPLEFT", 6, -pad - (i - 1) * 16)
+        b:SetPoint("TOPRIGHT", -6, -pad - (i - 1) * 16)
         b:Show()
         maxW = math.max(maxW, (b.text:GetStringWidth() or 80) + 34)
     end
     for i = visible + 1, #menu.buttons do menu.buttons[i]:Hide() end
-    menu:SetSize(math.min(maxW, 340), visible * 16 + 16)
+    menu:SetSize(math.min(maxW, 340), visible * 16 + pad * 2)
 end
 
 function UI:Menu(anchor, items, point, relPoint)
@@ -357,17 +401,6 @@ end
 ---------------------------------------------------------------------------
 -- Classic scroll bar (knob + arrow buttons) driving an integer offset.
 ---------------------------------------------------------------------------
-local function ArrowButton(parent, dir)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(16, 16)
-    local base = "Interface\\Buttons\\UI-ScrollBar-Scroll" .. dir .. "Button-"
-    b:SetNormalTexture(base .. "Up")
-    b:SetPushedTexture(base .. "Down")
-    b:SetDisabledTexture(base .. "Disabled")
-    b:SetHighlightTexture(base .. "Highlight", "ADD")
-    return b
-end
-
 function UI:ScrollBar(parent, onChange)
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetWidth(16)
@@ -437,6 +470,11 @@ local function HeaderButton(parent)
     b.text:SetPoint("LEFT", 8, 0)
     b.text:SetPoint("RIGHT", -6, 0)
     b.text:SetJustifyH("LEFT")
+    -- Sort direction: the scroll bar's own arrows (textures already used on Forever).
+    b.arrow = b:CreateTexture(nil, "OVERLAY")
+    b.arrow:SetSize(10, 10)
+    b.arrow:SetTexCoord(0.2, 0.8, 0.25, 0.75)
+    b.arrow:Hide()
     return b
 end
 
@@ -465,7 +503,7 @@ function UI:Table(parent, cols, opts)
         t.headerButtons[i] = hb
     end
 
-    t.box = self:Inset(t, 0.45)
+    t.box = self:Inset(t)
     t.box:SetPoint("TOPLEFT", 0, -24)
     t.box:SetPoint("BOTTOMRIGHT", -18, 0)
     t.body = CreateFrame("Frame", nil, t.box)
@@ -480,7 +518,6 @@ function UI:Table(parent, cols, opts)
 
     t.empty = t.body:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     t.empty:SetPoint("TOP", 0, -24)
-    t.empty:SetWidth(420)
     t.empty:SetWordWrap(true)
     t.empty:SetText(opts.emptyText or "Nothing to show.")
 
@@ -505,7 +542,23 @@ function UI:Table(parent, cols, opts)
             local c = b.col
             b.text:SetText(c.title or "")
             b.text:SetJustifyH(c.align or "LEFT")
-            if self.sortKey == c.key then b.text:SetTextColor(1, 0.82, 0) else b.text:SetTextColor(1, 1, 1) end
+            local sorted = c.key ~= nil and self.sortKey == c.key
+            b.text:SetTextColor(T:C(sorted and "gold" or "text"))
+            -- The arrow follows the title; narrow columns give up some of their margin for it.
+            local w, tw = b:GetWidth() or 0, b.text:GetStringWidth() or 0
+            local left = (sorted and tw + 24 > w) and 3 or 8
+            local right = sorted and 13 or 6
+            b.text:ClearAllPoints()
+            b.text:SetPoint("LEFT", left, 0)
+            b.text:SetPoint("RIGHT", -right, 0)
+            b.arrow:SetShown(sorted)
+            if sorted then
+                local room = math.max(0, w - left - right)
+                tw = math.min(tw, room)
+                b.arrow:SetTexture("Interface\\Buttons\\UI-ScrollBar-Scroll" .. (self.sortDesc and "Down" or "Up") .. "Button-Up")
+                b.arrow:ClearAllPoints()
+                b.arrow:SetPoint("LEFT", left + (c.align == "CENTER" and (room + tw) / 2 or tw) + 1, 0)
+            end
         end
     end
 
@@ -610,6 +663,7 @@ function UI:Table(parent, cols, opts)
             r:SetPoint("TOPRIGHT", 0, -(i - 1) * self.rowH)
         end
         for i = n + 1, #self.rows do self.rows[i]:Hide() end
+        self.empty:SetWidth(math.max(60, (self.body:GetWidth() or 0) - 40))
         self:UpdateHeaders()
         self:Render()
     end
@@ -819,14 +873,17 @@ function UI:SubTabs(parent, tabs, onSelect)
     f:SetHeight(22)
     f.buttons = {}
     local prev
+    local total = 0
     for _, tab in ipairs(tabs) do
-        local b = self:Button(f, tab.text, tab.width or 110, 22, function() f:Select(tab.key) end)
+        local w = tab.width or 110
+        total = total + w + (prev and 2 or 0)
+        local b = self:Button(f, tab.text, w, 22, function() f:Select(tab.key) end)
         if prev then b:SetPoint("LEFT", prev, "RIGHT", 2, 0) else b:SetPoint("LEFT", 0, 0) end
         b.key = tab.key
         f.buttons[#f.buttons + 1] = b
         prev = b
     end
-    f:SetWidth(#tabs * 112)
+    f:SetWidth(math.max(1, total))
     function f:Select(key)
         self.selected = key
         for _, b in ipairs(self.buttons) do

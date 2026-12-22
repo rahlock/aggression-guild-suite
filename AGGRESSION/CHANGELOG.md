@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.7.3
+Interface fixes. Nothing about shared data changes, so 2.7.2 and 2.7.3 work together.
+
+### Lists
+- **Crafting** shows when each request was asked, newest first. **Summons** shows how long each player has been waiting, longest first. Both lists used to be in no particular order.
+- The sorted column shows an arrow for the direction.
+- **Members:** a click selects a member, a double-click opens the profile (a single click used to open it).
+- **Set main character** opens a window with a search box instead of a menu with the whole guild in it. Other long menus show arrows when there is more to scroll.
+- **Summons:** full names fit in the Warlocks list. A dot shows who is ready (green), online (white) or offline (grey).
+
+### Ready Check
+- The tab draws at full size and starts higher up, so more players fit. When not everyone fits there is a scroll bar and a "+N more below" note.
+- Missing buffs and consumables also get a red X, so you don't have to tell them apart by colour.
+- Right-clicking a player opens a menu (Whisper, View profile) instead of starting a whisper at once.
+
+### Windows and notices
+- Escape closes the dialog on top first and leaves the AGGRESSION window open; press it again to close the window.
+- Dialogs always open above the Summon and Start Ready Check buttons.
+- Pop-up notices show longer text on up to three lines and move aside when the Ready Check window is open.
+- Options is now a gear button, opens only once, and offers window scales from 70% to 130%.
+- Enter submits a form, and skill level fields only take numbers.
+- Cancelling a crafting request and going back to the built-in consumables list now ask first.
+- Errors on the Crafting and Raid Teams tabs show as a notice instead of a chat line.
+- "Show login message" works on every login, not only the first one. Turn it off in Options if you don't want it.
+- Tidier footers on Professions, Attuned and Summons.
+
 ## 2.7.2
 Everyone in the guild should update: the sync fix works fully once the players you sync from have 2.7.2 too.
 

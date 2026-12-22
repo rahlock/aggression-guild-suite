@@ -600,11 +600,20 @@ function M:LocationOf(r)
     return nil
 end
 
--- The same, short enough for the list: only the zone, and "Offline" as soon as the guild
--- roster says so (their last own update may still name a place).
-function M:ZoneOf(r)
+-- Whether the player has left the game. The guild roster can be a minute old, so someone in my
+-- group who is online, or whose request changed in the last two minutes, isn't called offline.
+local ROSTER_LAG = 120
+function M:IsOffline(r)
     local m = ns.Guild:Get(r.ow)
-    if m and not m.online then return "Offline" end
+    if not m or m.online then return false end
+    local g = ns.Guild.group and ns.Guild.group[r.ow]
+    if g and g.online then return false end
+    return U.Now() - (tonumber(r.rv) or 0) > ROSTER_LAG
+end
+
+-- The location, short enough for the list: only the zone.
+function M:ZoneOf(r)
+    if self:IsOffline(r) then return "Offline" end
     if r.zone and r.zone ~= "" then return r.zone end
     return self:LocationOf(r)
 end
@@ -762,10 +771,10 @@ function M:WarlocksTip()
     local ready, online = self:WarlockGroups()
     local lines, n = {}, #ready + #online
     for _, w in ipairs(ready) do
-        if #lines < LOCKS_TIP_MAX then lines[#lines + 1] = { ns.ColorName(w.name, "WARLOCK"), T:Wrap("good", "Ready") .. ", " .. (w.zone or "?") } end
+        if #lines < LOCKS_TIP_MAX then lines[#lines + 1] = { ns.ColorName(w.name, "WARLOCK"), T:Wrap("good", "Ready") .. (w.zone and (", " .. w.zone) or "") } end
     end
     for _, w in ipairs(online) do
-        if #lines < LOCKS_TIP_MAX then lines[#lines + 1] = { ns.ColorName(w.name, "WARLOCK"), "Online, " .. (w.zone or "?") } end
+        if #lines < LOCKS_TIP_MAX then lines[#lines + 1] = { ns.ColorName(w.name, "WARLOCK"), "Online" .. (w.zone and (", " .. w.zone) or "") } end
     end
     if n > LOCKS_TIP_MAX then lines[#lines + 1] = "+" .. (n - LOCKS_TIP_MAX) .. " more" end
     lines[#lines + 1] = n > 0 and "Click to see all warlocks or whisper one." or "Click to see the guild's warlocks."
@@ -783,7 +792,7 @@ function M:WarlocksMenu()
             items[#items + 1] = {
                 text = ns.Short(w.name) .. (me and " (you)" or ""),
                 disabled = me or not w.online,
-                tooltip = "Level " .. tostring(w.level or "?") .. ", " .. (w.online and (w.zone or "?") or "offline") .. ". "
+                tooltip = "Level " .. tostring(w.level or "?") .. ", " .. (w.online and (w.zone or "zone unknown") or "offline") .. ". "
                     .. (w.addon and "Uses AGGRESSION." or "Does not use AGGRESSION yet."),
                 func = function() ns.Whisper(w.name) end,
             }
@@ -848,7 +857,9 @@ function M:BuildPage(page)
         defaultSort = "t", emptyText = "Nobody needs a summon right now.",
         rowTint = function(r) if M:IsHighlighted(r.ow) then return M.HIGHLIGHT end end,
         tooltip = function(r)
-            local lines = { { "Location", M:LocationOf(r) or "Unknown" },
+            local place = M:LocationOf(r) or "Unknown"
+            if M:IsOffline(r) then place = "Offline" .. ((r.loc and r.loc ~= "") and (", last seen in " .. r.loc) or "") end
+            local lines = { { "Location", place },
                 { "Going to", (r.dest and r.dest ~= "") and r.dest or "Not said" }, { "Asked", U.FormatAgo(r.t) } }
             if r.claimer then lines[#lines + 1] = { "Warlock", ns.Short(r.claimer) } end
             if r.chat then lines[#lines + 1] = "Asked by typing 123 in chat." end
@@ -884,7 +895,7 @@ function M:BuildPage(page)
     UI:Tooltip(page.locksBtn, function() return M:WarlocksTip() end)
     page.mine = UI:Text(page, "", "smallHighlight")
     page.mine:SetPoint("BOTTOMLEFT", 130, 9)
-    page.mine:SetPoint("RIGHT", page.locksBtn, "LEFT", -8, 0)
+    page.mine:SetPoint("BOTTOMRIGHT", -188, 9)
 end
 
 function M:DoRequest(page)
@@ -899,7 +910,7 @@ function M:Warlocks()
     for name, m in pairs(ns.Guild.members) do
         if m.class == "WARLOCK" and (m.level or 0) >= 20 then
             local pr = ns.Presence:Get(name)
-            rows[#rows + 1] = { id = name, name = name, level = m.level, online = m.online, zone = m.zone,
+            rows[#rows + 1] = { id = name, name = name, level = m.level, online = m.online, zone = m.zone ~= "" and m.zone or nil,
                 addon = ns.Comm:HasAddon(name) or ns.IsMe(name),
                 avail = (m.online and pr and pr.avail and pr.avail.summon) and true or false }
         end

@@ -16,7 +16,7 @@ A new layout. Every page is still there and nothing about shared data changes, s
 - The list of requests uses the full width. Each player's status and waiting time now sit right next to the name, followed by where they're going and their zone. Point at a row for the exact location.
 - The Warlocks list is now a button at the bottom, such as "Warlocks: 2 ready, 5 online". Point at it to see who and where, click it to whisper one.
 - The status of your own request moved to the bottom, and Cancel only shows while you have one.
-- Players the guild roster shows as offline are listed as Offline.
+- Players who have logged off are listed as Offline.
 
 ## 2.7.3
 Interface fixes. Nothing about shared data changes, so 2.7.2 and 2.7.3 work together.

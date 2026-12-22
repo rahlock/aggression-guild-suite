@@ -634,11 +634,11 @@ local ROW_H, ICON, CELL = 26, 20, 24
 local MAX_ROWS, MAX_BUFFS, MAX_CONS, MAX_FOOD, MAX_WEP = 20, 6, 8, 2, 3   -- MAX_BUFFS = #M.BUFFS
 local RAID_ROWS = 40                       -- the tab shows as many rows as fit, up to a full raid
 -- Column widths add up to the tab's 800 px, so the tab draws at full size (see BuildPage).
-local X_READY, X_NAME, NAME_W = 4, 28, 118
+local X_READY, X_NAME, NAME_W = 4, 28, 114
 -- Player > Raid buffs > Consumes (flask, elixirs, other must-haves in bags) > Food > Weapon > Durability > Missing
 local X_BUFFS = X_NAME + NAME_W + 6
 local X_CONS = X_BUFFS + MAX_BUFFS * CELL + 10
-local X_FOOD = X_CONS + MAX_CONS * CELL + 10
+local X_FOOD = X_CONS + MAX_CONS * CELL + 14     -- "+3" goes in the gap
 local X_WEP = X_FOOD + MAX_FOOD * CELL + 10
 local X_DUR = X_WEP + math.max(MAX_WEP * CELL + 10, 70)   -- room for the "Weapon" heading
 local DUR_W, MISS_W = 66, 54
@@ -745,7 +745,7 @@ local function MakeRow(grid, i)
         return fs
     end
     rf.ready = tex(X_READY)
-    rf.name = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    rf.name = rf:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")   -- room for a first and last name
     rf.name:SetPoint("LEFT", X_NAME, 0)
     rf.name:SetWidth(NAME_W)
     rf.name:SetJustifyH("LEFT")
@@ -1260,6 +1260,7 @@ function M:RefreshView(f, rows, comp, s)
     local waiting = active and mine == "waiting" and not pending
     f.readyBtn:SetShown(waiting and true or false)
     f.notReadyBtn:SetShown(waiting and true or false)
+    f.summary:SetShown(not waiting)      -- the buttons need its room
     if active and mine == "ready" then f.answered:SetText("|cff40ff40You are ready.|r")
     elseif active and mine == "notready" then f.answered:SetText("|cffff5050You are not ready.|r")
     else f.answered:SetText("") end

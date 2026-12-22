@@ -28,7 +28,7 @@ Interface fixes. Nothing about shared data changes, so 2.7.2 and 2.7.3 work toge
 - Right-clicking a player opens a menu (Whisper, View profile) instead of starting a whisper at once.
 
 ### Windows and notices
-- Escape closes one window at a time: first the dialog on top, then AGGRESSION itself.
+- Escape closes the dialog on top first and leaves the AGGRESSION window open; press it again to close the window.
 - Dialogs always open above the Summon and Start Ready Check buttons.
 - Pop-up notices show longer text on up to three lines and move aside when the Ready Check window is open.
 - Options is now a gear button, opens only once, and offers window scales from 70% to 130%.

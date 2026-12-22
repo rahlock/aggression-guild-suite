@@ -230,6 +230,7 @@ function UI:CreateMainFrame()
     if PanelTemplates_SetNumTabs then pcall(PanelTemplates_SetNumTabs, f, #f.tabs) end
 
     f:SetScript("OnShow", function()
+        UI.SyncEscape()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_OPEN or 839)
         UI:FitMainSize()
         UI:UpdateHeader()

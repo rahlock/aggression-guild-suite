@@ -48,10 +48,18 @@ local function ListForEscape(name, on)
     elseif listed and not on then U.Remove(UISpecialFrames, name) end
 end
 local function SyncEscape()
+    -- A dialog closed while the whole interface was hidden gets no OnHide: drop it here.
+    for i = #open, 1, -1 do
+        if not open[i]:IsShown() then
+            U.Remove(UISpecialFrames, open[i].escapeName)
+            table.remove(open, i)
+        end
+    end
     local top = open[#open]
     for _, name in ipairs(windows) do ListForEscape(name, not top) end
     for _, d in ipairs(open) do ListForEscape(d.escapeName, d == top) end
 end
+UI.SyncEscape = SyncEscape
 function UI:EscapeCloses(name)
     windows[#windows + 1] = name
     SyncEscape()

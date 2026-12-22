@@ -54,7 +54,7 @@ In the TOC: Core → `UI\Theme.lua` (`ns.Theme`) → `UI\Widgets.lua` (creates `
 - `UI:Toast(spec)`: 300 wide, 46 high or more (text wraps to 3 lines), strata HIGH, anchored at TOP −140, or beside the Ready Check pop-up (`UI.toastAvoid`) when that is in the way. At most 3 stacked, frames are reused, 8 s default, the timer pauses while the mouse is over it. `highlight` = pulsing border, glow and stripe; `color` (theme key or rgb) = stripe only.
 
 ### 1.6 Theme tokens (`UI/Theme.lua`)
-- Colours (11–22): gold, text, muted, faint, good, bad, warn (same value as gold), orange, info, bronze. Helpers are `T:C`, `T:Hex`, `T:Wrap`.
+- Colours (11–22): gold, text, muted, faint, good, bad, warn, orange, info, bronze. Helpers are `T:C`, `T:Hex`, `T:Wrap`.
 - Fonts (37–45): normal, highlight, small, smallHighlight, disable, large, huge. All are stock GameFont objects.
 - Backdrops: DIALOG (solid "Forged Iron" 0.173/0.141/0.118), INSET (0.086/0.071/0.059), TOOLTIP (48–86).
 - `T:ApplyInset(f)` is always solid.
@@ -67,7 +67,7 @@ In the TOC: Core → `UI\Theme.lua` (`ns.Theme`) → `UI\Widgets.lua` (creates `
 | Minimap button | MEDIUM / lvl 8 | Minimap.lua:51–52 |
 | Main window, Ready Check pop-up, Toasts | HIGH | MainFrame.lua:53, RaidCheck.lua:715, Dialogs.lua:186 |
 | Modals | FULLSCREEN | Dialogs.lua |
-| Summon secure overlays, Start Ready Check / Countdown secure buttons | DIALOG | Dialogs.lua:44, Summons.lua:141, RaidCheck.lua:871 |
+| Summon secure overlays, Start Ready Check / Countdown secure buttons | DIALOG | Summons.lua:141, RaidCheck.lua:871 |
 | Menu and blocker | FULLSCREEN_DIALOG | Widgets.lua:204, 210 |
 | Raid Teams drag ghost | TOOLTIP | RaidTeams.lua:537 |
 

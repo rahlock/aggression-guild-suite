@@ -1,9 +1,9 @@
 -- AGGRESSION :: Modules/CraftRequests.lua
--- Crafting requests, kept small: one list (the Crafting tab) and one small dialog.
---   Ask:    Crafting > New Request (type the item, pick it), or Professions > search an
+-- Crafting requests, kept small: one list (Crafting > Requests) and one small dialog.
+--   Ask:    Crafting > Requests > New Request (type the item, pick it), or Crafters > search an
 --           item > Request, or a crafter's recipe list > Request. Item, quantity, crafter (or anyone
 --           who can make it), a short note; the materials are shown with what you have.
---   Answer: the Crafting tab. Crafters press Accept, then Done (or Let Go).
+--   Answer: Crafting > Requests. Crafters press Accept, then Done (or Let Go).
 --           The requester can Cancel. Finished requests drop off the list.
 -- Crafters who can make the item get a pop-up notice; the requester is told when it's
 -- accepted and done.
@@ -42,6 +42,9 @@ end })
 function M:Active()
     return Sync:All("craft", function(r) return M.ACTIVE[r.status] end)
 end
+
+-- Count shown on the tab: requests still open or being made.
+function M:TabCount() return #self:Active() end
 
 -- Whether I can make an item: I've shared that recipe, or (for recipes nobody has
 -- shared) I have the profession at the skill the recipe needs.
@@ -134,7 +137,7 @@ end
 function M:RequestDialog(opts)
     opts = opts or {}
     local choices = opts.choices or {}
-    -- Without a preset item (New Request on the Crafting tab) the box has an item search.
+    -- Without a preset item (New Request on Crafting > Requests) the box has an item search.
     local searching = #choices == 0
     if self.dialog and self.dialog:IsShown() then self.dialog:Close() end
     local top = searching and 132 or 0
@@ -281,7 +284,7 @@ function M:RequestDialog(opts)
 end
 
 ---------------------------------------------------------------------------
--- The Crafting tab
+-- Crafting > Requests
 ---------------------------------------------------------------------------
 local STATUS = { open = { "Open", "gold" }, accepted = { "Accepted", "info" } }
 

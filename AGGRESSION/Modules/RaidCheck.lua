@@ -9,10 +9,10 @@
 --     group. Raid buffs are matched by their English names; consumable buffs by the spell
 --     each consumable item casts (from the Consumables lists), plus "Well Fed".
 --   * Bags and durability: each AGGRESSION member publishes their own counts for the spec
---     they picked on the Consumables tab ("rcheck" store). WoW Forever blocks addon
+--     they picked on Raid > Prep ("rcheck" store). WoW Forever blocks addon
 --     messages inside instances, so these are sent outside and shown with their age.
 -- Pops up by itself when a ready check starts (Options can turn that off), and has its own
--- Ready Check tab in the main window.
+-- Raid > Ready Check in the main window.
 local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 local Sync, D, P = ns.Sync, ns.Data, ns.Player
@@ -182,7 +182,7 @@ for i, k in ipairs(ns.PrepOrder or {}) do ORDER[k] = i end
 local COL_ORDER = { consumes = 1, food = 2, weapon = 3 }
 
 -- A spec's required preparations: one entry per group (no duplicates), from the must-have
--- items on its list (officers can change the lists in the Consumables tab).
+-- items on its list (officers can change the lists on Raid > Prep).
 function M:Requirements(specKey)
     local keys, seen = {}, {}
     if not specKey or not ns.Consumes then return keys end
@@ -784,7 +784,7 @@ local function MakeRow(grid, i)
     return rf
 end
 
--- The pop-up window. The same view is also built into the Ready Check tab.
+-- The pop-up window. The same view is also built into Raid > Ready Check.
 M.views = {}
 function M:Window()
     if self.win then return self.win end
@@ -931,7 +931,7 @@ function M:MaxRows(f)
     return math.max(1, math.min(RAID_ROWS, math.floor(h / ROW_H)))
 end
 
--- Ready Check tab in the main window: full size at the normal window size and up, and only as
+-- Raid > Ready Check in the main window: full size at the normal window size and up, and only as
 -- much smaller as needed when the window is narrower than the grid.
 function M:BuildPage(page)
     local c = CreateFrame("Frame", nil, page)
@@ -1465,7 +1465,7 @@ function M:OnReadyCheck(initiator, timeLeft)
         end
     end)
     self:Publish()
-    -- Pops up right away, unless the Ready Check tab is already open.
+    -- Pops up right away, unless Raid > Ready Check is already open.
     local tabOpen = self.page and self.page.view and self.page.view:IsVisible()
     -- With the live copy loaded too, only the live copy pops up.
     if self:Settings().raidCheckAuto and not tabOpen and M.InInstance() and not ns.DeferToLive("raidcheck") then self:Open() else self:Refresh() end

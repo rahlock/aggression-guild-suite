@@ -66,9 +66,36 @@ now = a.eval(A + ".U.Now()")
 check([a.eval("%s(%d)" % (W, now - s)) for s in (5, 720, 7300)] == ["< 1m", "12m", "2h"], "waiting time text")
 check(a.eval(W + "(nil)") == "< 1m", "a request without a time doesn't break it")
 
-print("== warlock panel (F4)")
-check(a.eval("(function() for _, r in ipairs(%s.locks.view) do if r.name == 'Delta Smith' then return select(3, %s.modules.summons.LockDot(r)).desat end end end)()" % (SP, A)) is True, "offline warlock: grey dot")
-check(a.eval("select('#', %s.modules.summons.LockDot({ avail = true, online = true }))" % A) == 1, "ready warlock: green dot")
+print("== warlocks button")
+SMOD = A + ".modules.summons"
+a.run("""__real = %s.Warlocks
+%s.Warlocks = function() return {
+  { name = "Zed Lock", level = 60, online = true, avail = true, zone = "Tanaris", addon = true },
+  { name = "Ann Lock", level = 58, online = true, zone = "Moonglade" },
+  { name = "Off Lock", level = 60 } } end""" % (SMOD, SMOD))
+check(a.eval(SMOD + ":WarlocksText()") == "Warlocks: 1 ready, 2 online", "ready ones count as online (%s)" % a.eval(SMOD + ":WarlocksText()"))
+menu = a.eval("(function() local o = {} for _, i in ipairs(%s:WarlocksMenu()) do o[#o+1] = i.text .. (i.disabled and '-' or '') end return table.concat(o, '|') end)()" % SMOD)
+check(menu == "Ready to summon|Zed Lock|Online|Ann Lock|Offline|Off Lock-", "menu groups, offline not clickable (%s)" % menu)
+check(a.eval("%s:WarlocksMenu()[2].tooltip" % SMOD) == "Level 60, Tanaris. Uses AGGRESSION.", "level, zone and addon use kept")
+a.run(SMOD + ".Warlocks = function() local t = {} for i = 1, 20 do t[i] = { name = 'Lock ' .. i, online = true } end return t end")
+check(a.eval("(function() local _, l = %s:WarlocksTip() return #l .. l[16] end)()" % SMOD) == "17+5 more", "long tooltip is cut")
+a.run(SMOD + ".Warlocks = function() return {} end")
+check(a.eval(SMOD + ":WarlocksText()") == "Warlocks: none online" and a.eval(SMOD + ":WarlocksMenu()[1].disabled") is True, "no warlocks")
+a.run(SMOD + ".Warlocks = __real")
+check(a.eval("%s:ZoneOf({ ow = 'Nobody Known', zone = 'Tanaris', loc = 'Gadgetzan, Tanaris (1, 2)' })" % SMOD) == "Tanaris", "the list shows the zone only")
+
+a.run("%s.Guild.members['Gone Smith'] = { name = 'Gone Smith', online = false, zone = '', class = 'WARLOCK', level = 60 }" % A)
+z = lambda ago: a.eval("%s:ZoneOf({ ow = 'Gone Smith', zone = 'Tanaris', rv = %s.U.Now() - %d })" % (SMOD, A, ago))
+check(z(600) == "Offline" and z(10) == "Tanaris", "logged off shows Offline, but a fresh request beats an old guild roster (%s, %s)" % (z(600), z(10)))
+a.run("%s.Guild.group['Gone Smith'] = { name = 'Gone Smith', unit = 'raid9', online = true }" % A)
+check(z(600) == "Tanaris", "online in my group: not offline")
+a.run("%s.Guild.group['Gone Smith'] = nil %s.Guild.members['Gone Smith'].online = true" % (A, A))
+check(a.eval("(function() for _, i in ipairs(%s:WarlocksMenu()) do if i.text == 'Gone' or i.text == 'Gone Smith' then return i.tooltip end end end)()" % SMOD) == "Level 60, zone unknown. Does not use AGGRESSION yet.", "a warlock without a known zone reads well")
+a.run("%s.Guild.members['Gone Smith'] = nil" % A)
+a.run("%s:Request('Molten Core') %s:RefreshPage(%s)" % (SMOD, SMOD, SP))
+check(a.eval(SP + ".cancelBtn:IsShown()") is True and "Molten Core" in a.eval(SP + ".mine:GetText()"), "my own request: Cancel and its status show")
+a.run("while %s:MyRequest() do %s:Cancel(%s:MyRequest().id) end %s:RefreshPage(%s)" % (SMOD, SMOD, SMOD, SMOD, SP))
+check(a.eval(SP + ".cancelBtn:IsShown()") is False and a.eval(SP + ".mine:GetText()") == "", "cancelled: both are gone")
 
 print("== confirmations (F2)")
 a.run("%s:ShowPage('craft') local acts = %s.CraftRequests:RowActions(%s.Sync:Get('craft', 'c1')) acts[1][2]()" % (UI, A, A))

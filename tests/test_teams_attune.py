@@ -158,10 +158,10 @@ for c in (a, m, p):
     c.run('AGGRESSION_API.UI:ShowPage("teams")')
 check(a.eval("AGGRESSION_API.UI.current") == "teams" and m.eval("AGGRESSION_API.UI.current") == "members" and p.eval("AGGRESSION_API.UI.current") == "members",
       "only officers can open Raid Teams")
-check(a.eval("(function() for _, t in ipairs(AGGRESSION_API.UI.main.tabs) do if t.key == 'teams' then return t:IsShown() end end end)()") is True
-      and m.eval("(function() for _, t in ipairs(AGGRESSION_API.UI.main.tabs) do if t.key == 'teams' then return t:IsShown() end end end)()") is False,
+check(a.eval("(function() for _, t in ipairs(AGGRESSION_API.UI.main.tabs) do if t.key == 'officer' then return t:IsShown() end end end)()") is True
+      and m.eval("(function() for _, t in ipairs(AGGRESSION_API.UI.main.tabs) do if t.key == 'officer' then return t:IsShown() end end end)()") is False,
       "the Raid Teams tab is hidden from non-officers")
-check(m.eval("AGGRESSION_API.UI.main.tabs[5]:IsShown()") is True, "the Summons tab is still there for them")
+check(m.eval("AGGRESSION_API.UI.main.tabs[3]:IsShown()") is True, "the Raid tab is still there for them")
 P = TM + ".page"
 check([a.eval(P + ".tabs.buttons[%d]:GetText()" % i) for i in range(1, 5)][1] == "Team Rah Night", "one tab per team")
 check("ON" in a.eval(P + ".tabs.buttons[1]:GetText()"), "tab shows when a team is ON")

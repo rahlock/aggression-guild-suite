@@ -15,7 +15,7 @@ local M = ns:NewModule("summons", {
 local EXPIRY = 45 * 60
 local ACTIVE = { open = true, claimed = true, summoning = true, accepting = true }
 local STATUS_TEXT = {
-    open = "Waiting for a warlock", claimed = "Warlock on the way", summoning = "Being summoned",
+    open = "Waiting", claimed = "Taken", summoning = "Being summoned",
     accepting = "Accepting summon", done = "Summoned", cancelled = "Cancelled", expired = "Expired",
 }
 local STATUS_COLOR = {
@@ -29,7 +29,7 @@ M.HIGHLIGHT = { 0.64, 0.42, 1.0 }
 
 ---------------------------------------------------------------------------
 -- Highlighting the player who asked. When a summon request pops up, that player's row
--- on the Summons tab and their raid / party frame light up in the same purple, until the
+-- on Raid > Summons and their raid / party frame light up in the same purple, until the
 -- request is taken by another warlock, finished, cancelled or HIGHLIGHT_FOR runs out.
 --
 -- Raid frames are protected, so we never change them, never anchor to them and never
@@ -367,6 +367,17 @@ function M:NeedsMyAttention()
     return false
 end
 
+-- Count shown on the tab. Warlocks: requests they can still take or have taken. Others: only
+-- their own request, because they can't help with the rest.
+function M:TabCount()
+    if not self:IsWarlock() then return self:MyRequest() and 1 or 0 end
+    local n, me = 0, ns.Me()
+    for _, r in ipairs(self:Active()) do
+        if r.status == "open" or r.claimer == me or r.ow == me then n = n + 1 end
+    end
+    return n
+end
+
 function M:GroupLeaderZone()
     for _, g in pairs(ns.Guild.group or {}) do
         if g.leader then
@@ -535,7 +546,7 @@ M.REPEAT_GAP = 60
 M.alerted = {}      -- full name -> GetTime() of their last pop-up
 
 -- With the test copy loaded next to AGGRESSION, only AGGRESSION shows the pop-up, so it
--- doesn't appear twice. The test copy still lights up the row on its own Summons tab; the
+-- doesn't appear twice. The test copy still lights up the row on its own Summons page; the
 -- frame glow is left to AGGRESSION (see LiveLights).
 function M.Shadowed() return ns.DeferToLive("summons") end
 
@@ -587,6 +598,24 @@ function M:LocationOf(r)
     if m and m.online and m.zone and m.zone ~= "" then return m.zone end
     if m and not m.online then return "Offline" end
     return nil
+end
+
+-- Whether the player has left the game. The guild roster can be a minute old, so someone in my
+-- group who is online, or whose request changed in the last two minutes, isn't called offline.
+local ROSTER_LAG = 120
+function M:IsOffline(r)
+    local m = ns.Guild:Get(r.ow)
+    if not m or m.online then return false end
+    local g = ns.Guild.group and ns.Guild.group[r.ow]
+    if g and g.online then return false end
+    return U.Now() - (tonumber(r.rv) or 0) > ROSTER_LAG
+end
+
+-- The location, short enough for the list: only the zone.
+function M:ZoneOf(r)
+    if self:IsOffline(r) then return "Offline" end
+    if r.zone and r.zone ~= "" then return r.zone end
+    return self:LocationOf(r)
 end
 
 ---------------------------------------------------------------------------
@@ -690,7 +719,7 @@ function M:StatusText(r)
     local st = self:Status(r)
     if r.claimer and (st == "claimed" or st == "summoning") then
         local who = ns.Short(r.claimer)
-        return (st == "claimed" and (who .. " is coming") or ("Summoning by " .. who)), STATUS_COLOR[st]
+        return (st == "claimed" and "Taken by " or "Summoning by ") .. who, STATUS_COLOR[st]
     end
     return STATUS_TEXT[st] or st, STATUS_COLOR[st]
 end
@@ -714,23 +743,75 @@ function M.WaitText(t)
     return math.floor(d / 3600) .. "h"
 end
 
--- Warlock list dot: green = ready to summon, white = online, grey = offline.
-local DOT_ONLINE, DOT_OFFLINE = { 1, 1, 1, 1 }, { 0.6, 0.6, 0.6, 0.6 }
-function M.LockDot(r)
-    local tex = ns.Members.STATUS_ICON
-    if r.avail then return tex end
-    return tex, nil, { desat = true, color = r.online and DOT_ONLINE or DOT_OFFLINE }
+---------------------------------------------------------------------------
+-- Warlocks: one button in the footer. Its text says how many can summon, its tooltip lists
+-- who is online, and its menu lists everyone (click someone online to whisper them).
+---------------------------------------------------------------------------
+local LOCKS_TIP_MAX = 15
+
+-- Warlocks sorted by name: ready to summon, online but not marked ready, offline.
+function M:WarlockGroups()
+    local ready, online, offline = {}, {}, {}
+    for _, w in ipairs(self:Warlocks()) do
+        local g = (w.avail and ready) or (w.online and online) or offline
+        g[#g + 1] = w
+    end
+    for _, g in ipairs({ ready, online, offline }) do table.sort(g, function(x, y) return x.name < y.name end) end
+    return ready, online, offline
 end
 
-local LOCKS_W = 180     -- the Warlocks panel: a dot plus a full first and last name
+function M:WarlocksText()
+    local ready, online = self:WarlockGroups()
+    local n = #ready + #online
+    if n == 0 then return "Warlocks: none online" end
+    return "Warlocks: " .. (#ready > 0 and (#ready .. " ready, ") or "") .. n .. " online"
+end
+
+function M:WarlocksTip()
+    local ready, online = self:WarlockGroups()
+    local lines, n = {}, #ready + #online
+    for _, w in ipairs(ready) do
+        if #lines < LOCKS_TIP_MAX then lines[#lines + 1] = { ns.ColorName(w.name, "WARLOCK"), T:Wrap("good", "Ready") .. (w.zone and (", " .. w.zone) or "") } end
+    end
+    for _, w in ipairs(online) do
+        if #lines < LOCKS_TIP_MAX then lines[#lines + 1] = { ns.ColorName(w.name, "WARLOCK"), "Online" .. (w.zone and (", " .. w.zone) or "") } end
+    end
+    if n > LOCKS_TIP_MAX then lines[#lines + 1] = "+" .. (n - LOCKS_TIP_MAX) .. " more" end
+    lines[#lines + 1] = n > 0 and "Click to see all warlocks or whisper one." or "Click to see the guild's warlocks."
+    return "Warlocks", lines
+end
+
+function M:WarlocksMenu()
+    local ready, online, offline = self:WarlockGroups()
+    local items = {}
+    local function add(title, list)
+        if #list == 0 then return end
+        items[#items + 1] = { text = title, isTitle = true }
+        for _, w in ipairs(list) do
+            local me = ns.IsMe(w.name)
+            items[#items + 1] = {
+                text = ns.Short(w.name) .. (me and " (you)" or ""),
+                disabled = me or not w.online,
+                tooltip = "Level " .. tostring(w.level or "?") .. ", " .. (w.online and (w.zone or "zone unknown") or "offline") .. ". "
+                    .. (w.addon and "Uses AGGRESSION." or "Does not use AGGRESSION yet."),
+                func = function() ns.Whisper(w.name) end,
+            }
+        end
+    end
+    add("Ready to summon", ready)
+    add("Online", online)
+    add("Offline", offline)
+    if #items == 0 then items[1] = { text = "No warlocks in the guild.", disabled = true } end
+    return items
+end
 
 function M:BuildPage(page)
     -- Request bar ---------------------------------------------------------------
     local bar = UI:Toolbar(page, 26)
     bar:SetPoint("TOPLEFT", 4, 0)
     bar:SetPoint("TOPRIGHT", 0, 0)
-    bar:Add(UI:Label(bar, "Where to?"))
-    page.dest = bar:Add(UI:Input(bar, 130, "Type a place", nil, function() M:DoRequest(page) end), 12)
+    bar:Add(UI:Label(bar, "Going to"))
+    page.dest = bar:Add(UI:Input(bar, 160, "Type a place", nil, function() M:DoRequest(page) end), 12)
     page.pick = bar:Add(UI:Dropdown(bar, 110, function() return M:Places() end, nil, function(_, v)
         page.dest:SetValue(v)
         page.pick:SetValue(nil)
@@ -739,6 +820,7 @@ function M:BuildPage(page)
     page.pick:Update()
     UI:Tooltip(page.pick, "Pick a place", { "Fills in the box with a raid, or with where your group leader is." })
     page.requestBtn = bar:Add(UI:Button(bar, "Request Summon", 124, 22, function() M:DoRequest(page) end), 20)
+    UI:Tooltip(page.requestBtn, "Request Summon", { "Asks the guild's warlocks for a summon. Typing 123 in guild chat works too." })
     page.cancelBtn = bar:Add(UI:Button(bar, "Cancel", 70, 22, function()
         local mine = M:MyRequest()
         if mine then M:Cancel(mine.id) end
@@ -748,38 +830,36 @@ function M:BuildPage(page)
     bar:AddRight(page.avail)
     UI:Tooltip(page.avail, "I can summon", { "Shows the guild that you're ready to summon people." })
 
-    page.mine = UI:Text(page, "", "smallHighlight")
-    page.mine:SetPoint("TOPLEFT", 4, -32)
-    page.mine:SetPoint("RIGHT", -(LOCKS_W + 6), 0)
-
     -- Request list ----------------------------------------------------------------
     page.list = UI:Table(page, {
-        { key = "ow", title = "Player", flex = 1.15, render = function(r)
+        { key = "ow", title = "Player", flex = 1.1, render = function(r)
             return ns.ColorName(r.ow, r.class)
         end, sort = function(r) return r.ow end },
-        { key = "loc", title = "Where they are", flex = 1.05, render = function(r)
-            local l = M:LocationOf(r)
-            return l or "Unknown", (l and l ~= "Offline") and "text" or "faint"
-        end, sort = function(r) return M:LocationOf(r) or "" end },
-        { key = "dest", title = "Going to", flex = 1, render = function(r)
-            if r.dest and r.dest ~= "" then return r.dest end
-            return r.chat and "Asked in chat" or "Not said", "faint"
-        end, sort = function(r) return r.dest or "" end },
+        { key = "status", title = "Status", flex = 1.25, render = function(r) return M:StatusText(r) end,
+            sort = function(r) return M:Status(r) end },
         -- Oldest first, so nobody is forgotten. Finished requests aren't waiting any more.
-        { key = "t", title = "Waiting", width = 60, render = function(r)
+        { key = "t", title = "Wait", width = 50, render = function(r)
             return ACTIVE[M:Status(r)] and M.WaitText(r.t) or "", "muted"
         end, sort = function(r)
             local t = tonumber(r.t) or 0
             return ACTIVE[M:Status(r)] and t or t + 1e10     -- finished ones go below everyone still waiting
         end },
-        { key = "status", title = "Status", flex = 1.2, render = function(r) return M:StatusText(r) end,
-            sort = function(r) return M:Status(r) end },
+        { key = "dest", title = "Going to", flex = 0.95, render = function(r)
+            if r.dest and r.dest ~= "" then return r.dest end
+            return r.chat and "Asked in chat" or "Not said", "faint"
+        end, sort = function(r) return r.dest or "" end },
+        { key = "loc", title = "Location", flex = 0.95, render = function(r)
+            local l = M:ZoneOf(r)
+            return l or "Unknown", (l and l ~= "Offline") and "text" or "faint"
+        end, sort = function(r) return M:ZoneOf(r) or "" end },
         { key = "act", title = "", width = 130, actions = function(r) return M:RowActions(r) end },
     }, {
         defaultSort = "t", emptyText = "Nobody needs a summon right now.",
         rowTint = function(r) if M:IsHighlighted(r.ow) then return M.HIGHLIGHT end end,
         tooltip = function(r)
-            local lines = { { "Where they are", M:LocationOf(r) or "Unknown" },
+            local place = M:LocationOf(r) or "Unknown"
+            if M:IsOffline(r) then place = "Offline" .. ((r.loc and r.loc ~= "") and (", last seen in " .. r.loc) or "") end
+            local lines = { { "Location", place },
                 { "Going to", (r.dest and r.dest ~= "") and r.dest or "Not said" }, { "Asked", U.FormatAgo(r.t) } }
             if r.claimer then lines[#lines + 1] = { "Warlock", ns.Short(r.claimer) } end
             if r.chat then lines[#lines + 1] = "Asked by typing 123 in chat." end
@@ -802,37 +882,20 @@ function M:BuildPage(page)
     -- keep the see-through Summon buttons on the right rows when the list redraws or hides
     hooksecurefunc(page.list, "Render", function() M:PlaceOverlays() end)
     page:HookScript("OnHide", function() M:HideOverlays() end)
-    page.list:SetPoint("TOPLEFT", 0, -50)
-    page.list:SetPoint("BOTTOMRIGHT", -(LOCKS_W + 6), 30)
+    page.list:SetPoint("TOPLEFT", 0, -32)
+    page.list:SetPoint("BOTTOMRIGHT", 0, 30)
 
-    page.showDone = UI:Check(page, "Show finished requests", false, function() M:RefreshPage(page) end)
+    -- Footer: finished requests, my own request, warlocks ---------------------------
+    page.showDone = UI:Check(page, "Show finished", false, function() M:RefreshPage(page) end)
     page.showDone:SetPoint("BOTTOMLEFT", 0, 2)
-
-    -- Warlocks --------------------------------------------------------------------
-    page.locksHead = UI:Text(page, "Warlocks", "normal")
-    page.locksHead:SetPoint("TOPLEFT", page, "TOPRIGHT", -(LOCKS_W - 2), -32)
-    page.locks = UI:Table(page, {
-        { key = "state", title = "", width = 24, icon = M.LockDot, render = function() return ""
-        end, sort = function(r) return (r.avail and 2 or 0) + (r.online and 1 or 0) end },
-        { key = "name", title = "Name", flex = 1, render = function(r)
-            if not r.online then return ns.Short(r.name), "faint" end
-            return ns.ColorName(r.name, "WARLOCK")
-        end },
-    }, {
-        defaultSort = "state", defaultDesc = true, emptyText = "No warlocks in the guild.",
-        tooltip = function(r)
-            return ns.Short(r.name), { { "Status", r.avail and "Ready to summon" or (r.online and "Online" or "Offline") }, { "Level", tostring(r.level or "?") }, { "Zone", r.online and (r.zone or "?") or "Offline" },
-                r.addon and "Uses AGGRESSION." or "Does not use AGGRESSION yet." }
-        end,
-        menu = function(r)
-            if ns.IsMe(r.name) or not r.online then return nil end
-            return { { text = ns.Short(r.name), isTitle = true },
-                { text = "Whisper", func = function() ns.Whisper(r.name) end } }
-        end,
-    })
-    page.locks:SetPoint("TOPRIGHT", 0, -50)
-    page.locks:SetPoint("BOTTOMRIGHT", 0, 30)
-    page.locks:SetWidth(LOCKS_W)
+    page.locksBtn = UI:Button(page, "", 180, 22, function(self)
+        UI:Menu(self, M:WarlocksMenu(), "BOTTOMRIGHT", "TOPRIGHT")
+    end)
+    page.locksBtn:SetPoint("BOTTOMRIGHT", 0, 4)
+    UI:Tooltip(page.locksBtn, function() return M:WarlocksTip() end)
+    page.mine = UI:Text(page, "", "smallHighlight")
+    page.mine:SetPoint("BOTTOMLEFT", 130, 9)
+    page.mine:SetPoint("BOTTOMRIGHT", -188, 9)
 end
 
 function M:DoRequest(page)
@@ -847,7 +910,7 @@ function M:Warlocks()
     for name, m in pairs(ns.Guild.members) do
         if m.class == "WARLOCK" and (m.level or 0) >= 20 then
             local pr = ns.Presence:Get(name)
-            rows[#rows + 1] = { id = name, name = name, level = m.level, online = m.online, zone = m.zone,
+            rows[#rows + 1] = { id = name, name = name, level = m.level, online = m.online, zone = m.zone ~= "" and m.zone or nil,
                 addon = ns.Comm:HasAddon(name) or ns.IsMe(name),
                 avail = (m.online and pr and pr.avail and pr.avail.summon) and true or false }
         end
@@ -859,10 +922,7 @@ function M:RefreshPage(page)
     local rows = page.showDone:GetValue() and Sync:All("summon") or self:Active()
     page.list:SetData(rows)
     self:PlaceOverlays()
-    local locks, ready = self:Warlocks(), 0
-    for _, l in ipairs(locks) do if l.avail then ready = ready + 1 end end
-    page.locks:SetData(locks)
-    page.locksHead:SetText("Warlocks" .. (ready > 0 and ("  " .. T:Wrap("good", ready .. " ready")) or ""))
+    page.locksBtn:SetText(self:WarlocksText())
     local isLock = self:IsWarlock()
     page.avail:SetShown(isLock)
     if isLock then
@@ -870,24 +930,19 @@ function M:RefreshPage(page)
         page.avail:SetValue(p and p.avail and p.avail.summon)
     end
     local mine = self:MyRequest()
-    page.cancelBtn:SetEnabled(mine ~= nil)
+    page.cancelBtn:SetShown(mine ~= nil)
     page.requestBtn:SetText(mine and "Update Request" or "Request Summon")
+    page.list:SetEmptyText("Nobody needs a summon right now."
+        .. (isLock and "" or " Need one? Fill in where you're going and click Request Summon, or type 123 in guild chat."))
+    local typing = page.dest:HasFocus() or page.dest:GetValue() ~= ""
     if mine then
         local txt, color = self:StatusText(mine)
-        local where = (mine.dest and mine.dest ~= "") and (" to |cffffffff" .. mine.dest .. "|r") or ""
-        page.mine:SetText("Your summon" .. where .. ": " .. T:Wrap(color, txt))
-        if not page.dest:HasFocus() and page.dest:GetValue() == "" and mine.dest then page.dest:SetValue(mine.dest) end
+        local where = (mine.dest and mine.dest ~= "") and (" (to " .. mine.dest .. ")") or ""
+        page.mine:SetText("Your summon: " .. T:Wrap(color, txt) .. where)
+        if not typing and mine.dest then page.dest:SetValue(mine.dest) end
     else
-        local waiting = #self:Active()
-        if isLock and waiting > 0 then
-            page.mine:SetText(T:Wrap("gold", waiting .. (waiting == 1 and " player needs" or " players need") .. " a summon.")
-                .. " |cffbfbfbfClick Summon to target them, cast Ritual of Summoning, then click Done.|r")
-        else
-            page.mine:SetText("|cffbfbfbfNeed a summon? Pick a place and click Request Summon, or type 123 in guild chat.|r")
-        end
-        if not page.dest:HasFocus() and page.dest:GetValue() == "" then
-            local z = self:GroupLeaderZone()
-            if z then page.dest:SetValue(z) end
-        end
+        page.mine:SetText("")
+        local z = not typing and self:GroupLeaderZone()
+        if z then page.dest:SetValue(z) end
     end
 end

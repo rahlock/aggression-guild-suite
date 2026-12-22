@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.8.0
+A new layout. Every page is still there and nothing about shared data changes, so 2.7.2 and later work together.
+
+### Four tabs instead of eight
+- **Guild:** Members and Progression (was Attuned).
+- **Crafting:** Crafters (was Professions) and Requests (was Crafting).
+- **Raid:** Ready Check, Prep (was Consumables) and Summons.
+- **Officer:** Raid Teams. Only officers see this tab.
+- The pages of a tab are buttons under the guild name. Each tab opens on the page you used last there.
+- The Raid tab counts summons: for warlocks the ones they can take or have taken, for everyone else their own request. Crafting still counts open requests.
+- The minimap button's right-click menu lists the pages under their tab.
+
+### Simpler Summons page
+- The list of requests uses the full width. Each player's status and waiting time now sit right next to the name, followed by where they're going and their zone. Point at a row for the exact location.
+- The Warlocks list is now a button at the bottom, such as "Warlocks: 2 ready, 5 online". Point at it to see who and where, click it to whisper one.
+- The status of your own request moved to the bottom, and Cancel only shows while you have one.
+- Players who have logged off are listed as Offline.
+
 ## 2.7.3
 Interface fixes. Nothing about shared data changes, so 2.7.2 and 2.7.3 work together.
 

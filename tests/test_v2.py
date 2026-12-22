@@ -58,19 +58,20 @@ net.pump(30)
 check(not errs(a) and not errs(b), "boot without errors %s" % (errs(a) + errs(b))[:2])
 
 print("== navigation")
-check(a.eval("(function() local n = 0 for _, m in ipairs(AGGRESSION_API.moduleList) do if m.BuildPage then n = n + 1 end end return n end)()") == 8, "exactly eight sections (tabs) are loaded")
+check(a.eval("(function() local n = 0 for _, m in ipairs(AGGRESSION_API.moduleList) do if m.BuildPage then n = n + 1 end end return n end)()") == 8, "exactly eight pages are loaded")
 check(a.eval("AGGRESSION_API.modules.dashboard") is None and a.eval("AGGRESSION_API.modules.settings") is None, "no Command Center / Settings page")
 a.run('SlashCmdList.AGGRESSION("")')
 check(a.eval("AGGRESSION_API.UI.main:IsShown()") is True, "/agg opens the window")
 check(a.eval("AGGRESSION_API.UI.current") == "members", "opens straight into Members")
-check(a.eval("#AGGRESSION_API.UI.main.tabs") == 8, "eight bottom tabs (Raid Teams for officers)")
-names = [a.eval("AGGRESSION_API.UI.main.tabs[%d]:GetText()" % i) for i in range(1, 9)]
-check(names == ["Members", "Professions", "Crafting", "Consumables", "Summons", "Ready Check", "Attuned", "Raid Teams"], "tab labels %s" % names)
-for i, key in enumerate(["professions", "craft", "consumes", "summons", "raidcheck", "attunements", "teams", "members"], 1):
-    idx = [2, 3, 4, 5, 6, 7, 8, 1][i - 1]
-    a.run("local t = AGGRESSION_API.UI.main.tabs[%d] t:GetScript('OnClick')(t)" % idx)
-    check(a.eval("AGGRESSION_API.UI.current") == key and a.eval("AGGRESSION_API.modules['%s'].page:IsShown()" % key) is True,
-          "tab %d shows %s" % (idx, key))
+check(a.eval("#AGGRESSION_API.UI.main.tabs") == 4, "four bottom tabs (Officer for officers)")
+names = [a.eval("AGGRESSION_API.UI.main.tabs[%d]:GetText()" % i) for i in range(1, 5)]
+check(names == ["Guild", "Crafting", "Raid", "Officer"], "tab labels %s" % names)
+for group, keys in (("crafting", ["professions", "craft"]), ("raid", ["raidcheck", "consumes", "summons"]), ("officer", ["teams"]), ("guild", ["attunements", "members"])):
+    a.run("for _, t in ipairs(AGGRESSION_API.UI.main.tabs) do if t.key == '%s' then t:GetScript('OnClick')(t) end end" % group)
+    for key in keys:
+        a.run("for _, b in ipairs(AGGRESSION_API.UI.main.pageTabs['%s'].buttons) do if b.key == '%s' then b:GetScript('OnClick')(b) end end" % (group, key))
+        check(a.eval("AGGRESSION_API.UI.current") == key and a.eval("AGGRESSION_API.modules['%s'].page:IsShown()" % key) is True,
+              "%s > %s opens" % (group, key))
 check(a.eval("AGGRESSION_API.modules.teams.page:IsShown()") is False, "other pages hidden")
 check(a.eval("AGGRESSION_API.modules.market") is None, "Crafting Market module is gone")
 a.run("AGGRESSION_API.UI.main.optionsButton:GetScript('OnClick')(AGGRESSION_API.UI.main.optionsButton)")
@@ -146,17 +147,17 @@ check(b.eval("#%s.list.view" % SP) == 0, "list empty after completion")
 check(not a.eval(OV + ":IsShown()"), "no Summon target button once the request is done")
 a.run("AGGRESSION_API.Guild.group = {} AGGRESSION_API.Emit('GROUP_UPDATED')")
 toggle(b, SP + ".showDone")
-check(b.eval("#%s.list.view" % SP) == 1 and b.eval("AGGRESSION_API.modules.summons:Status(%s.list.view[1])" % SP) == "done", "'Show finished requests' shows it as Summoned")
+check(b.eval("#%s.list.view" % SP) == 1 and b.eval("AGGRESSION_API.modules.summons:Status(%s.list.view[1])" % SP) == "done", "'Show finished' shows it as Summoned")
 toggle(a, SP + ".avail")
 net.pump(10)
 b.run("AGGRESSION_API.modules.summons:RefreshPage(%s)" % SP)
-check(b.eval("(function() for _, r in ipairs(%s.locks.view) do if r.name == 'Alpha Smith' then return r.avail end end end)()" % SP) is True,
+check(b.eval("%s.locksBtn:GetText()" % SP).startswith("Warlocks: 1 ready"),
       "warlock list shows Alpha as available")
 check(b.eval("%s.avail:IsShown()" % SP) is False, "non-warlocks do not get the 'I can summon' box")
 b.run(SP + '.dest:SetValue("")')
 b.run("AGGRESSION_API.modules.summons:DoRequest(%s)" % SP)
 check(b.eval("AGGRESSION_API.modules.summons:MyRequest()") is None, "empty destination is refused")
-check("type 123 in guild chat" in b.eval(SP + ".mine:GetText()"), "one-line hint for members")
+check("type 123 in guild chat" in b.eval(SP + ".list.empty:GetText()") and b.eval(SP + ".mine:GetText()") == "", "the empty list tells members how to ask")
 check(b.eval("#AGGRESSION_API.modules.summons:Places()") >= 7, "quick-pick list of places")
 
 print("== summons from guild chat (123 / agg)")
@@ -344,7 +345,7 @@ print("== crafting requests (inside Professions)")
 check(a.eval("AGGRESSION_API.Sync.stores.craftreq") is None, "the old Crafting Market store is gone")
 CR = "AGGRESSION_API.CraftRequests"
 b.run('AGGRESSION_API.UI:ShowPage("professions")')
-check(b.eval("AGGRESSION_API.UI.main.tabs[3]:GetText()") == "Crafting", "Crafting tab, no count while nothing is open")
+check(b.eval("AGGRESSION_API.UI.main.tabs[2]:GetText()") == "Crafting", "Crafting tab, no count while nothing is open")
 b.run(PP + '.search:SetValue("Recipe 17187") AGGRESSION_API.modules.professions:RefreshPage(%s)' % PP)
 b.run("local t = %s.list t:Render() t.rows[1]:GetScript('OnClick')(t.rows[1], 'LeftButton')" % PP)
 check(b.eval(PP + ".requestBtn:IsEnabled()") is True, "search + crafter picked: Request is enabled")
@@ -360,7 +361,7 @@ check(rid is not None and a.eval("AGGRESSION_API.Sync:Get('craft', '%s').qty" % 
 check(any("Craft request" in l and "Recipe 17187" in l for l in a.chat()), "crafter gets a notice")
 a.run('AGGRESSION_API.UI:ShowPage("craft")')
 CP = "AGGRESSION_API.modules.craft.page"
-check(a.eval("#%s.view.list.view" % CP) == 1 and a.eval("AGGRESSION_API.UI.main.tabs[3]:GetText()") == "Crafting (1)", "Crafting tab lists it and shows the count")
+check(a.eval("#%s.view.list.view" % CP) == 1 and a.eval("AGGRESSION_API.UI.main.tabs[2]:GetText()") == "Crafting (1)", "Crafting tab lists it and shows the count")
 check("you can make" in a.eval(CP + ".hint:GetText()"), "hint says it's for me")
 a.run(CP + ".mine:SetValue(true) AGGRESSION_API.modules.craft:RefreshPage(%s)" % CP)
 check(a.eval("#%s.view.list.view" % CP) == 1, "'Only mine / for me' keeps requests I can make")

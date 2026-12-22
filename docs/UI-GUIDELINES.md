@@ -8,13 +8,13 @@
 In the TOC: Core → `UI\Theme.lua` (`ns.Theme`) → `UI\Widgets.lua` (creates `ns.UI`, `UI.MEDIA`) → `UI\Dialogs.lua` → `UI\MainFrame.lua` → `UI\Minimap.lua` → Modules → `Core\Commands.lua`. Every module gets `T, U, UI` from `ns`.
 
 ### 1.2 Main frame (`UI/MainFrame.lua`)
-- `UI.TABS` (8–17) is a static list of `{key, text, officer}`. The order is Members, Professions, Crafting, Consumables, Summons, Ready Check, Attuned, Raid Teams (`officer=true`).
+- `UI.GROUPS` is a static list of tabs `{key, text, officer, pages}`: Guild (Members, Progression), Crafting (Crafters, Requests), Raid (Ready Check, Prep, Summons), Officer (Raid Teams; `officer=true`).
 - The window opens at **840×540** (19) and can be drag-resized from a grip in the bottom-right corner, between 800×440 and 1400×900 (`MIN_W…MAX_H`), never larger than the screen at the current scale and never narrower than the tab row (`UI:FitMainSize`, run on show, scale change, tab layout and grip press). The size is saved to `settings.frame.size` (`nil` = normal size) and "Reset position" clears it. It is built by `UI.DialogFrame` with the global name `AggressionMainFrame` (or `AggressionTestMainFrame`). Strata HIGH, toplevel (53–54). Scale is clamped to 0.7–1.3 (55), the choices in Options (`UI.SCALES`).
 - Movable and clamped through DialogFrame (Dialogs.lua:15–19). The position is saved on drag stop to `settings.frame.point` (22–25, 56–62) and after a resize. Pages must keep working at the smallest size: the Ready Check view lowers its scale when the page is narrower than its grid, and Raid Teams narrows its guild list.
 - ESC closes it through `UI:EscapeCloses(FRAME_NAME)`, while no dialog is open (see 1.8).
-- Header: a 76 px round portrait (69–72), guild name and online count (74–75), and a peer/addon status line with a peer-list tooltip (76–92). A gear button (`f.optionsButton`) opens Options, top-right. The page title uses font "large" at (74,-46) (102–103).
+- Header: a 76 px round portrait (69–72), guild name and online count (74–75), and a peer/addon status line with a peer-list tooltip (76–92). A gear button (`f.optionsButton`) opens Options, top-right. The sub-tabs of the open tab (`f.pageTabs[tab key]`, a `UI:SubTabs` row per tab) sit at (74,-44); the marked one is the page title.
 - Content area: `f.content`, TOPLEFT (20,-70) to BOTTOMRIGHT (-20,18), which is about **800×452** usable (98–100).
-- Tabs (27–47, 169–189): first `PanelTabButtonTemplate`, then `CharacterFrameTabButtonTemplate`, then `UI:Button` as a last fallback. They sit along the bottom edge. `LayoutTabs` hides officer tabs without leaving a gap and returns to Members when the player loses rank (188). `UpdateTabCounts` adds "(n)" to Crafting (151–166).
+- Tabs (27–47, 169–189): first `PanelTabButtonTemplate`, then `CharacterFrameTabButtonTemplate`, then `UI:Button` as a last fallback. They sit along the bottom edge. `LayoutTabs` hides officer tabs without leaving a gap and returns to Members when the player loses rank. `UpdateTabCounts` adds each module's `TabCount()` to its sub-tab and the sum to the tab, for example "Requests (2)" and "Crafting (2)".
 - Pages are built lazily (`ShowPage`, 202–229). Each module gets a full-size `page` frame under `f.content`. `m:BuildPage(page)` runs once inside `ns.Try`, and a failure shows a red message on the page (218–223). After that, `RefreshPage` runs every time the page is shown. `STORE_CHANGED` and `ROSTER_UPDATED` call `RefreshCurrent` through a 0.3 s debounce (245–255).
 - `Toggle`/`Open` (231–242) and the last tab (`ns.char.lastTab`) are remembered per character.
 - The Options dialog (260–313) is a Modal with 8 checkboxes, a scale dropdown, Sync now, Reset position and a version line.
@@ -74,14 +74,14 @@ In the TOC: Core → `UI\Theme.lua` (`ns.Theme`) → `UI\Widgets.lua` (creates `
 ### 1.8 ESC, positions, scale
 - **ESC:** the stock `CloseSpecialWindows` hides *every* shown frame named in UISpecialFrames at once. So only the newest open dialog is listed; windows registered with `UI:EscapeCloses(name)` (main window, Ready Check pop-up) are listed while no dialog is open. Never `tinsert` into UISpecialFrames directly. Popup menus are not registered; an open minimap QuickMenu survives ESC.
 - **Saved positions:** main window (`settings.frame.point`), Ready Check pop-up (`readyPos`), minimap angle. Modals always reopen at CENTER.
-- **Scale:** applies to the main window only. The pop-up is fixed at 0.8 (RaidCheck.lua:718), the Ready Check tab view draws at 1, lower only when the window is narrower than its grid, and Modals and Toasts are unscaled. At 120 % the dialogs look smaller than the window they come from.
+- **Scale:** applies to the main window only. The pop-up is fixed at 0.8 (RaidCheck.lua:718), the Raid > Ready Check page draws at 1, lower only when the window is narrower than its grid, and Modals and Toasts are unscaled. At 120 % the dialogs look smaller than the window they come from.
 
 ---
 
 ## 5. How new features should integrate
 
-1. **Don't add top-level tabs lightly.** The bottom strip fits 8 tabs with about 150 px spare at 100 % (image-24f26acd). Budget at most one more tab. Put new features as **SubTabs inside the closest existing tab** (pattern: Attuned Raids/Reputations, Attunements.lua:436; Raid Teams team picker, RaidTeams.lua:667), or as a dialog launched from a footer button.
-2. **Officer-only features:** use `officer = true` in `UI.TABS` (MainFrame.lua:16) for whole tabs. Inside a page, hide controls with `ns.Perm:IsOfficer()` checked in `RefreshPage` (pattern: Consumes.lua:502), and enforce it again in the action (pattern: RaidTeams.lua:795).
+1. **Don't add top-level tabs lightly.** Put a new page in the `pages` of the closest tab in `UI.GROUPS`; a row holds up to 5 sub-tabs at the smallest window. Views of one page are **SubTabs inside the page** (pattern: Attuned Raids/Reputations, Attunements.lua:436; Raid Teams team picker, RaidTeams.lua:667), or as a dialog launched from a footer button.
+2. **Officer-only features:** use `officer = true` in `UI.GROUPS` for whole tabs or single pages. Inside a page, hide controls with `ns.Perm:IsOfficer()` checked in `RefreshPage` (pattern: Consumes.lua:502), and enforce it again in the action (pattern: RaidTeams.lua:795).
 3. **Page template (keep it identical for new pages):**
    - `UI:Toolbar` at y=0: search, filters, count on the right.
    - `UI:Table` from y −32 (or −50 with one status line), down to bottom 30.

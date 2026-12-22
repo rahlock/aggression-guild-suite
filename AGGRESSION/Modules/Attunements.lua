@@ -514,7 +514,9 @@ function M:PublishSeen()
         if (tonumber(r[1]) or 0) > now then
             rec.raids[map] = U.Copy(r)
             for who, maps in pairs(cur.seen or {}) do
-                if maps[map] and not hidden(who) then
+                if maps[map] and hidden(who) then
+                    news = true     -- send it again without them
+                elseif maps[map] then
                     rec.seen[who] = rec.seen[who] or {}
                     rec.seen[who][map] = maps[map]
                 end
@@ -800,7 +802,7 @@ function M:Rows()
         local inRaid = (Sync:Meta() or {}).inRaid or {}
         for _, lock in ipairs(self.LOCKS) do
             row.locks[lock.key] = self:LockState(prog, lock, m and m.lastOnline, (inRaid[lock.key] or {})[name],
-                (raidSeen[name] or {})[lock.map])
+                not ns.IsMe(name) and (raidSeen[name] or {})[lock.map] or nil)
         end
         local at = prog and tonumber(prog.raidsAt)
         row.checked = at and at <= U.Now() + AHEAD and at > 0 and at or nil
@@ -1024,6 +1026,6 @@ function M:RefreshPage(page)
         parts[#parts + 1] = T:Wrap("orange", lock.short .. " locked") .. "  " .. (locked[lock.key] or 0)
     end
     parts[#parts + 1] = T:Wrap("faint", "Sharing  " .. sharing .. " of " .. sixty)
-    page.legend:SetText(table.concat(parts, "          "))
+    page.legend:SetText(table.concat(parts, "       "))
     self:AttuneSurvey()
 end

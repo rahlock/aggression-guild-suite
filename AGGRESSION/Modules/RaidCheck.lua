@@ -9,7 +9,7 @@
 --     group. Raid buffs are matched by their English names; consumable buffs by the spell
 --     each consumable item casts (from the Consumables lists), plus "Well Fed".
 --   * Bags and durability: each AGGRESSION member publishes their own counts for the spec
---     they picked on Raid > My Prep ("rcheck" store). WoW Forever blocks addon
+--     they picked on Raid > Prep ("rcheck" store). WoW Forever blocks addon
 --     messages inside instances, so these are sent outside and shown with their age.
 -- Pops up by itself when a ready check starts (Options can turn that off), and has its own
 -- Raid > Ready Check in the main window.
@@ -182,7 +182,7 @@ for i, k in ipairs(ns.PrepOrder or {}) do ORDER[k] = i end
 local COL_ORDER = { consumes = 1, food = 2, weapon = 3 }
 
 -- A spec's required preparations: one entry per group (no duplicates), from the must-have
--- items on its list (officers can change the lists on Raid > My Prep).
+-- items on its list (officers can change the lists on Raid > Prep).
 function M:Requirements(specKey)
     local keys, seen = {}, {}
     if not specKey or not ns.Consumes then return keys end

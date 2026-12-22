@@ -66,9 +66,23 @@ now = a.eval(A + ".U.Now()")
 check([a.eval("%s(%d)" % (W, now - s)) for s in (5, 720, 7300)] == ["< 1m", "12m", "2h"], "waiting time text")
 check(a.eval(W + "(nil)") == "< 1m", "a request without a time doesn't break it")
 
-print("== warlock panel (F4)")
-check(a.eval("(function() for _, r in ipairs(%s.locks.view) do if r.name == 'Delta Smith' then return select(3, %s.modules.summons.LockDot(r)).desat end end end)()" % (SP, A)) is True, "offline warlock: grey dot")
-check(a.eval("select('#', %s.modules.summons.LockDot({ avail = true, online = true }))" % A) == 1, "ready warlock: green dot")
+print("== warlocks button")
+SMOD = A + ".modules.summons"
+a.run("""__real = %s.Warlocks
+%s.Warlocks = function() return {
+  { name = "Zed Lock", level = 60, online = true, avail = true, zone = "Tanaris", addon = true },
+  { name = "Ann Lock", level = 58, online = true, zone = "Moonglade" },
+  { name = "Off Lock", level = 60 } } end""" % (SMOD, SMOD))
+check(a.eval(SMOD + ":WarlocksText()") == "Warlocks: 1 ready, 2 online", "ready ones count as online (%s)" % a.eval(SMOD + ":WarlocksText()"))
+menu = a.eval("(function() local o = {} for _, i in ipairs(%s:WarlocksMenu()) do o[#o+1] = i.text .. (i.disabled and '-' or '') end return table.concat(o, '|') end)()" % SMOD)
+check(menu == "Ready to summon|Zed Lock|Online|Ann Lock|Offline|Off Lock-", "menu groups, offline not clickable (%s)" % menu)
+check(a.eval("%s:WarlocksMenu()[2].tooltip" % SMOD) == "Level 60, Tanaris. Uses AGGRESSION.", "level, zone and addon use kept")
+a.run(SMOD + ".Warlocks = function() local t = {} for i = 1, 20 do t[i] = { name = 'Lock ' .. i, online = true } end return t end")
+check(a.eval("(function() local _, l = %s:WarlocksTip() return #l .. l[16] end)()" % SMOD) == "17+5 more", "long tooltip is cut")
+a.run(SMOD + ".Warlocks = function() return {} end")
+check(a.eval(SMOD + ":WarlocksText()") == "Warlocks: none online" and a.eval(SMOD + ":WarlocksMenu()[1].disabled") is True, "no warlocks")
+a.run(SMOD + ".Warlocks = __real")
+check(a.eval("%s:ZoneOf({ ow = 'Nobody Known', zone = 'Tanaris', loc = 'Gadgetzan, Tanaris (1, 2)' })" % SMOD) == "Tanaris", "the list shows the zone only")
 
 print("== confirmations (F2)")
 a.run("%s:ShowPage('craft') local acts = %s.CraftRequests:RowActions(%s.Sync:Get('craft', 'c1')) acts[1][2]()" % (UI, A, A))

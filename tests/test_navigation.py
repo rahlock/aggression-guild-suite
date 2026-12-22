@@ -27,7 +27,7 @@ check(a.eval("(function() for _, m in ipairs(AGGRESSION_API.moduleList) do if m.
       "every module page is on a tab")
 check(a.eval("(function() for _, g in ipairs(%s.GROUPS) do for _, p in ipairs(g.pages) do local m = AGGRESSION_API.modules[p.key] if not (m and m.BuildPage) then return p.key end end end end)()" % UI) is None,
       "every sub-tab has a module page")
-check(cur(a) == "members" and rows(a) == "guild", "opens on Guild > Roster, one row of sub-tabs")
+check(cur(a) == "members" and rows(a) == "guild", "opens on Guild > Members, one row of sub-tabs")
 
 print("== remembered pages")
 tab(a, "raid"); check(cur(a) == "raidcheck" and rows(a) == "raid", "Raid opens on Ready Check")
@@ -42,14 +42,14 @@ for junk in ("'nope'", "5", "{}"):
     check(cur(a) == "raidcheck", "bad remembered page %s: first page instead" % junk)
 a.run("AGGRESSION_API.char.lastPages.raid = 'members'"); tab(a, "guild"); tab(a, "raid")
 check(cur(a) == "raidcheck", "a remembered page from another tab is ignored")
-a.run(UI + ":ShowPage('nope')"); check(cur(a) == "members", "unknown page: Roster")
+a.run(UI + ":ShowPage('nope')"); check(cur(a) == "members", "unknown page: Members")
 
 print("== officers")
 check(b.eval(UI + ".main.tabs[4]:IsShown()") is False and a.eval(UI + ".main.tabs[4]:IsShown()") is True, "Officer tab only for officers")
 b.run(UI + ":ShowGroup('officer')"); check(cur(b) == "members", "a member can't open the Officer tab")
 MENU = "(function() %s.minimapButton:GetScript('OnClick')(%s.minimapButton, 'RightButton') local t = {} for _, i in ipairs(%s.popupMenu.items) do t[#t+1] = i.text end %s:CloseMenu() return table.concat(t, '|') end)()" % (UI, UI, UI, UI)
 ma, mb = a.eval(MENU), b.eval(MENU)
-check("Guild|Roster|Progression|Crafting|Crafters|Requests|Raid|Ready Check|My Prep|Summons|Officer|Raid Teams" in ma, "minimap menu lists the pages under their tab")
+check("Guild|Members|Progression|Crafting|Crafters|Requests|Raid|Ready Check|Prep|Summons|Officer|Raid Teams" in ma, "minimap menu lists the pages under their tab")
 check("Officer" not in mb and "Raid Teams" not in mb and "Summons" in mb, "no officer pages in a member's menu")
 
 print("== counts")
@@ -65,7 +65,7 @@ check(tab_text(a, 3) == "Raid", "an expired request leaves the count while the w
 
 print("== a refused page is not remembered")
 b.run(UI + ":ShowPage('attunements') " + UI + ":ShowPage('teams')")
-check(cur(b) == "members" and b.eval("AGGRESSION_API.char.lastPages.guild") == "attunements", "refused: Roster shows, the Guild tab still remembers Progression")
+check(cur(b) == "members" and b.eval("AGGRESSION_API.char.lastPages.guild") == "attunements", "refused: Members shows, the Guild tab still remembers Progression")
 
 print("== a saved 2.7 character")
 c = Client("Alpha", "WARLOCK", 0, R, pre='AggressionDB = { schema = 5, chars = { ["Alpha Smith"] = { lastTab = "summons" } } }')

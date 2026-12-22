@@ -10,7 +10,7 @@ local T, U, UI = ns.Theme, ns.U, ns.UI
 -- page of a tab, from everyone who isn't an officer.
 UI.GROUPS = {
     { key = "guild", text = "Guild", pages = {
-        { key = "members", text = "Roster" },
+        { key = "members", text = "Members" },
         { key = "attunements", text = "Progression" },
     } },
     { key = "crafting", text = "Crafting", pages = {
@@ -19,7 +19,7 @@ UI.GROUPS = {
     } },
     { key = "raid", text = "Raid", pages = {
         { key = "raidcheck", text = "Ready Check" },
-        { key = "consumes", text = "My Prep" },
+        { key = "consumes", text = "Prep" },
         { key = "summons", text = "Summons" },
     } },
     { key = "officer", text = "Officer", officer = true, pages = {
@@ -329,7 +329,7 @@ function UI:LayoutTabs()
         end
     end
     self:FitMainSize()
-    -- Rank changed while an officer-only page was open: go back to the Roster.
+    -- Rank changed while an officer-only page was open: go back to Members.
     if f:IsShown() and self.current and not self:TabAllowed(self.current) then self:ShowPage("members") end
 end
 

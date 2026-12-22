@@ -55,7 +55,7 @@
 2. Add it to the TOC after its dependencies. Everything in `Core\*` and `UI\*` loads first, and `Core\Commands.lua`
    must stay last. Also add it to `AGGRESSION_Test.toc`.
 3. Add `{ key = "<key>", text = "<Sub-tab>" [, officer = true] }` to the `pages` of the closest tab in `UI.GROUPS`
-   (MainFrame.lua). The key must equal the module key; `ShowPage` falls back to Roster otherwise. A module that wants a
+   (MainFrame.lua). The key must equal the module key; `ShowPage` falls back to Members otherwise. A module that wants a
    count on its sub-tab and tab defines `M:TabCount()` (a number); it is read on every store or roster change while
    the window is open, so keep it cheap.
 4. Implement `BuildPage(page)` (runs once, lazily) and `RefreshPage(page)`. Register events in `OnEnable`. Subscribe

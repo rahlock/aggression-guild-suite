@@ -40,3 +40,6 @@ The game hides every shown frame named in `UISpecialFrames` on one Escape, so a 
 
 ## D13. Four tabs with sub-tabs (2026-12-22)
 Eight bottom tabs left no room for another page. Pages are now grouped in `UI.GROUPS` under Guild, Crafting, Raid and Officer, like the bottom and top tabs of the classic Friends window. Only the navigation changed: page keys, module pages, `ShowPage`/`Open`/`Toggle` and the saved `lastTab` are the same, so no migration is needed and an older version can read the same saved data. The sub-tabs use the existing `UI:SubTabs` push buttons rather than `PanelTopTabButtonTemplate`, which is UNVERIFIED on Forever. The proposed "Classic flat tabs" option was left out: a second navigation would have to be tested and kept in step, and the change can be tried in the test copy first.
+
+## D14. Summons page: one list, no side panel (2026-12-22)
+The maintainer found the page bloated. The Warlocks table, the how-to line and the exact coordinates took space from the requests. The request list is now the only table; warlocks are a footer button with a tooltip and a menu, so nothing was removed. Location and Going to stay separate columns because a warlock needs both. The list stays a `UI:Table` because the secure Summon buttons are laid over its row buttons.

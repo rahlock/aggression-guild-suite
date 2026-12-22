@@ -210,7 +210,8 @@ function UI:CreateMainFrame()
         return "Guild members using AGGRESSION", lines
     end)
 
-    local options = UI:IconButton(f, 20, "Interface\\Icons\\INV_Misc_Gear_01", function() UI:OptionsDialog() end)
+    local options = UI:IconButton(f, 20, UI.MEDIA .. "Gear", function() UI:OptionsDialog() end)
+    options.icon:SetTexCoord(0, 1, 0, 1)     -- our own picture has no border to cut off
     options:SetPoint("TOPRIGHT", -20, -44)
     UI:Tooltip(options, "Options", { "Notices, sounds, window size, minimap button and Sync now." })
     f.optionsButton = options
@@ -438,7 +439,7 @@ function UI:OptionsDialog()
     check("Pop up the Ready Check window in dungeons and raids", s.raidCheckAuto ~= false, function(_, v) s.raidCheckAuto = v end)
     check("Show the AGGRESSION logo on countdowns", s.countdownLogo ~= false, function(_, v) s.countdownLogo = v end)
     check("Show \"Crafted by\" on item tooltips", s.itemTooltip ~= false, function(_, v) s.itemTooltip = v end)
-    check("Share my raid lockouts with the guild", s.shareLocks ~= false, function(_, v)
+    check("Share my raid lockouts with the guild", not ns.Attunements or ns.Attunements:SharesLocks(), function(_, v)
         if ns.Attunements then ns.Attunements:SetShareLocks(v) end
     end)
     check("Show login message", s.welcome ~= false, function(_, v) s.welcome = v end)

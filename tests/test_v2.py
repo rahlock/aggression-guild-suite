@@ -428,19 +428,19 @@ check(rep == 5, "Alpha's reputation synced from own scan")
 AP = AT + ".page"
 b.run('AGGRESSION_API.UI:ShowPage("attunements")')
 b.run("%s.raidTable:Render()" % AP)
-heads = [b.eval("%s.raidTable.headerButtons[%d].text:GetText()" % (AP, i)) for i in range(1, 7)]
-check(heads == ["Member", "Level", "Onyxia's Lair", "Hyjal Summit", "The Barrow Deeps", "Checked"], "raid columns %s" % heads)
+heads = [b.eval("%s.raidTable.headerButtons[%d].text:GetText()" % (AP, i)) for i in range(1, 8)]
+check(heads == ["Member", "Level", "Attunement", "Onyxia", "Hyjal", "Barrow Deeps", "Checked"], "raid columns %s" % heads)
 texts = b.eval("""(function() local t = %s.raidTable for j = 1, t.visible do local r = t.rows[j] if r.data and r.data.name == 'Charlie Smith' then
     return r.cells[3]:GetText() .. '|' .. r.cells[4]:GetText() .. '|' .. r.cells[5]:GetText() .. '|' .. r.cells[6]:GetText() end end end)()""" % AP)
-check(texts == "Attuned|Unknown|Unknown|-", "Charlie's row (only Attune data): attuned, lockouts Unknown (%s)" % texts)
+check(texts == "Attuned|Unknown|Unknown|Unknown", "Charlie's row (only Attune data): attuned, lockouts Unknown (%s)" % texts)
 check(b.eval("#%s.raidTable.view" % AP) == 4, "all level-60 members listed")
 b.run(AP + ".onlineOnly:SetValue(true) %s:RefreshPage(%s)" % (AT, AP))
 check(b.eval("#%s.raidTable.view" % AP) == 3, "online only")
 b.run(AP + ".onlineOnly:SetValue(false) " + AP + '.search:SetValue("char") %s:RefreshPage(%s)' % (AT, AP))
 check(b.eval("#%s.raidTable.view" % AP) == 1, "member search")
 b.run(AP + '.search:SetValue("") %s:RefreshPage(%s)' % (AT, AP))
-check("Attune" in b.eval(AP + ".sourceLines[2]"), "page says Attune data is used")
-check("0 guild members with the Attune addon" in a.eval('(function() AGGRESSION_API.UI:ShowPage("attunements") return %s.sourceLines[2] end)()' % AP), "page counts Attune users (none heard yet on Alpha)")
+check("Attune addon" in b.eval("table.concat(%s.sourceLines, ' ')" % AP), "page says Attune data is used")
+check("0 guild members with the Attune addon" in a.eval('(function() AGGRESSION_API.UI:ShowPage("attunements") return table.concat(%s.sourceLines, " ") end)()' % AP), "page counts Attune users (none heard yet on Alpha)")
 b.run(AP + ".only60:SetValue(true) %s:RefreshPage(%s)" % (AT, AP))
 
 print("== scrolling")

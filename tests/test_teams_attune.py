@@ -234,9 +234,9 @@ AP = AT + ".page"
 a.run(AP + ".raidTable:Render()")
 texts = a.eval("""(function() local t = %s.raidTable for j = 1, t.visible do local r = t.rows[j] if r.data and r.data.name == 'Echo Smith' then
     return r.cells[3]:GetText() .. '|' .. r.cells[4]:GetText() .. '|' .. r.cells[5]:GetText() .. '|' .. r.cells[6]:GetText() end end end)()""" % AP)
-check(texts == "Attuned|Unknown|Unknown|-", "Echo's row: Attuned, lockouts Unknown, never checked (%s)" % texts)
-check("2 guild members with the Attune addon" in a.eval(AP + ".sourceLines[2]"),
-      "page counts Attune users (%s)" % a.eval(AP + ".sourceLines[2]"))
+check(texts == "Attuned|Unknown|Unknown|Unknown", "Echo's row: Attuned, lockouts Unknown, never checked (%s)" % texts)
+check("2 guild members with the Attune addon" in a.eval("table.concat(%s.sourceLines, ' ')" % AP),
+      "page counts Attune users (%s)" % a.eval("table.concat(%s.sourceLines, ' ')" % AP))
 check(a.eval("AGGRESSION_API.Sync:Get('attheard', 'Echo Smith').complete") is True, "kept in saved data per guild")
 check(a.eval("AGGRESSION_API.Sync:Get('attheard', 'Echo Smith').done['12-3']") is None, "only steps AGGRESSION uses are kept")
 net.pump(10)

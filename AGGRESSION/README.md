@@ -58,16 +58,21 @@ Drag the grip in the bottom-right corner to resize the window; Options has the w
   Leaders who aren't officers still send the invites for their team.
 
 ## Progression (attunements and raid lockouts)
-- Who can raid what this lockout: Member, Level, Onyxia's Lair (attunement and lockout), Hyjal Summit,
-  The Barrow Deeps, and when the lockouts were last checked.
+- Who can raid what this lockout: Member, Level, Onyxia Attunement, the lockouts for Onyxia, Hyjal and
+  Barrow Deeps, and when the lockouts were last checked.
 - **Show** lists Everyone, members who need the Onyxia attunement, or members who are free for a raid.
   Only level 60s are listed as free, and for Onyxia only attuned ones. More filters: Level 60 only,
   Online only, member search.
 - **Unknown** (grey) means that no data has arrived, or that the member was online well after the last
   check, or was seen inside that raid since. Nothing is guessed: Unknown is never listed as free.
+- Members without AGGRESSION: the game only tells an addon about its own player, so raiders who have AGGRESSION
+  note which guild members were in the raid when a boss died. Those members show for example
+  "3+ of 8" (at least 3) until the lockout ends. In a raid without any AGGRESSION user nobody is noted.
+  They have no switch of their own; the note only says which raid they were in and how many bosses died.
 - The line at the bottom counts the attuned and locked level 60s, and how many share their lockouts.
 - Your raid lockouts (raid, bosses killed, end time) are shared with guild members who use AGGRESSION. They are read after
-  login and after you leave an instance. Switch this off in Options:
+  login and after you leave an instance. Switch this off in Options (nobody then sees
+  your lockouts, and you don't note others):
   **Share my raid lockouts with the guild**.
 - Data sources:
   - Guild members running AGGRESSION report their own attunement quests,

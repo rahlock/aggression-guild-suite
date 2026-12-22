@@ -129,6 +129,8 @@ Minimap button:
 | `RequestRaidInfo()`, `UPDATE_INSTANCE_INFO` | Ask and answer. The list can be empty right after login. Never ask from the event's own handler. | LIKELY |
 | Map IDs | Onyxia's Lair 249 | VERIFIED (client) |
 | Map IDs | Hyjal Summit 2981 (13 bosses), The Barrow Deeps 3052 (8 bosses): from other Forever addons; the instance name is used as well. | LIKELY |
+| `ENCOUNTER_END` (encounterID, name, difficulty, size, success), `BOSS_KILL` (encounterID, name) | In Blizzard's Forever event docs, without secret flags; Blizzard's own boss banner uses `BOSS_KILL`. Not seen firing in a Forever raid yet. | LIKELY |
+| `GetRaidRosterInfo(i)` zone (7) and online (8), `GetInstanceInfo()` map ID (8) | Used by Blizzard's Forever raid UI; both exist in the in-game API dump. | LIKELY |
 | Guild roster zone inside a raid | Expected to be the raid's name, and to stay after logging out there. | LIKELY |
 | The Watchers | Faction ID 2819, from other Forever addons. | UNVERIFIED |
 

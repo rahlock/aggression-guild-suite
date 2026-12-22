@@ -5,6 +5,8 @@
 -- Lockouts come from the game (GetSavedInstanceInfo) on each member's own client and are
 -- shared in their "prog" record. They are read and sent outside instances only (WoW Forever
 -- blocks addon messages inside). A member who hasn't reported any is Unknown, never Free.
+-- The game only tells an addon about its own player, so for members without AGGRESSION the
+-- raiders who have it note which guild members were there when a boss died ("raidseen").
 --
 -- Where the data comes from (nothing is ever guessed):
 --   1. AGGRESSION users scan themselves (completed attunement quests, Drakefire Amulet,
@@ -48,7 +50,16 @@ Sync:DefineStore("prog", { scope = "guild", idIsOwner = true,
         -- when they were last read. Room for more values, so a later version can add some without
         -- this one refusing the whole record.
         raids = V.map(V.num, V.list(V.num, 8), 20), raidsAt = V.num,
+        -- true: switched off in Options. Others then don't show lockouts they saw either.
+        noLocks = V.bool,
     },
+    authority = function(sender, new) return new.id == sender end })
+
+-- What I saw in raids: id = me; raids: [instance map id] = { expiry of the lockout, bosses, time
+-- of the last kill }; seen: [guild member] = { [map id] = bosses killed while they were there }.
+-- One raider's record is enough, so it is only sent when it adds something (PublishSeen).
+Sync:DefineStore("raidseen", { scope = "guild", maxAge = 15 * 86400, idIsOwner = true,
+    fields = { raids = V.map(V.num, V.list(V.num, 8), 20), seen = V.map(V.name, V.map(V.num, V.num, 20), 120) },
     authority = function(sender, new) return new.id == sender end })
 
 -- Raid columns. quests: completing any counts; items: owning any counts.
@@ -323,7 +334,15 @@ local function Num(v)
     return type(v) == "number" and v or nil
 end
 
-function M:SharesLocks() return ns.db.global.settings.shareLocks ~= false end
+-- The switch in Options. On a new PC the choice made elsewhere is still in my shared record.
+function M:SharesLocks()
+    local settings = ns.db.global.settings
+    if settings.shareLocks == nil and Sync.guildBucket then
+        local cur = Sync:Get("prog", ns.Me())
+        if cur and cur.noLocks then settings.shareLocks = false end
+    end
+    return settings.shareLocks ~= false
+end
 
 -- Addon messages are blocked inside, so nothing that can wait is sent from there.
 local function InInstance()
@@ -389,6 +408,17 @@ function M:TakeLocks()
     end
     self.emptyLocks = nil
     local now = U.Now()
+    -- Kills noted before my last lockout ended belong to that one, not to the new one.
+    local ends = ns.char.raidEnds or {}
+    ns.char.raidEnds = ends
+    for map, r in pairs(read) do
+        if ends[map] and ends[map] <= now then
+            for _, kills in pairs(ns.char.raidKills and ns.char.raidKills[map] or {}) do
+                for encounter, at in pairs(kills) do if at <= ends[map] then kills[encounter] = nil end end
+            end
+        end
+        ends[map] = r[1]
+    end
     local cur = Sync:Get("prog", ns.Me())
     local old, at = self:MyLocks(cur)
     for map, o in pairs(old or {}) do
@@ -412,6 +442,10 @@ function M:TakeLocks()
         self:Scan()
         self:Refresh()
     end
+    -- Well spread out: the first raider's record usually makes the others' unnecessary.
+    if next(ns.char.raidKills or {}) then
+        ns.Debounce("raid-seen", 10 + math.random(0, 110), function() M:PublishSeen() end)
+    end
 end
 
 -- Asks the server for my lockouts; the answer comes with UPDATE_INSTANCE_INFO. Other addons
@@ -422,9 +456,110 @@ function M:RequestLocks()
     pcall(RequestRaidInfo)
 end
 
+-- A boss total from another client: ours unless it says there are more.
+local function Bosses(total, lock)
+    total = math.floor(tonumber(total) or 0)
+    return total > lock.total and total <= 40 and total or lock.total
+end
+
+-- A boss died: note which guild members were in the raid with me. Kept on this PC until I am
+-- outside and know when the lockout ends. ns.char.raidKills[map][name][encounter] = time.
+function M:NoteKill(encounter)
+    encounter = Num(encounter)
+    if not encounter or not self:SharesLocks() or not IsInRaid() or not InInstance() or not GetInstanceInfo then return end
+    local info = { pcall(GetInstanceInfo) }
+    if not info[1] then return end
+    local name, map = ns.Clean(info[2]), Num(info[9])
+    local lock
+    for _, l in ipairs(self.LOCKS) do if map == l.map or name == l.name then lock = l end end
+    if not lock then return end
+    -- Someone can be in the raid group but not in the raid: compare the zone with mine.
+    local here, zones = nil, {}
+    for i = 1, GetNumGroupMembers() or 0 do
+        local _, _, _, _, _, _, zone, online = GetRaidRosterInfo(i)
+        zone = ns.Clean(zone)
+        local who = ns.UnitFullName("raid" .. i)
+        if who and zone and zone ~= "" and ns.Clean(online) then
+            zones[who] = zone
+            if ns.IsMe(who) then here = zone end
+        end
+    end
+    if not here then return end
+    local kills = ns.char.raidKills or {}
+    ns.char.raidKills = kills
+    kills[lock.map] = kills[lock.map] or {}
+    for who, zone in pairs(zones) do
+        if zone == here and not ns.IsMe(who) and ns.Guild.members[who] then
+            local k = kills[lock.map][who] or {}
+            kills[lock.map][who] = k
+            k[encounter] = k[encounter] or U.Now()
+        end
+    end
+end
+
+-- Shares who I saw, once my own lockout says when it ends. Only when someone in it isn't known
+-- to be locked yet, or with fewer kills.
+function M:PublishSeen()
+    if not self:SharesLocks() or InInstance() or not Sync.guildBucket then return end
+    local now, me = U.Now(), ns.Me()
+    local mine = self:MyLocks(Sync:Get("prog", me)) or {}
+    local cur = Sync:Get("raidseen", me)
+    local rec, news = { id = me, raids = {}, seen = {} }, false
+    local function hidden(who)
+        local prog = Sync:Get("prog", who)
+        return not ns.Guild.members[who] or (prog and prog.noLocks)
+    end
+    -- What I shared before and is still running (this PC may not have all of it).
+    for map, r in pairs(cur and cur.raids or {}) do
+        if (tonumber(r[1]) or 0) > now then
+            rec.raids[map] = U.Copy(r)
+            for who, maps in pairs(cur.seen or {}) do
+                if maps[map] and not hidden(who) then
+                    rec.seen[who] = rec.seen[who] or {}
+                    rec.seen[who][map] = maps[map]
+                end
+            end
+        end
+    end
+    local index = self:SeenIndex()
+    for _, l in ipairs(self.LOCKS) do
+        local lock, map = mine[l.map], l.map
+        local names = ns.char.raidKills and ns.char.raidKills[map] or {}
+        local ends = type(lock) == "table" and tonumber(lock[1]) or 0
+        local total = Bosses(lock and lock[3], l)
+        for who, kills in pairs(names) do
+            local n, last = 0, 0
+            for encounter, at in pairs(kills) do
+                if now - at > 7 * 86400 then kills[encounter] = nil
+                elseif ends > now and at > ends - 7 * 86400 then n, last = n + 1, math.max(last, at) end
+            end
+            if not next(kills) then names[who] = nil end
+            n = math.min(n, total)
+            if n > 0 and not hidden(who) then
+                -- Members who report themselves don't need this; the first note about others does.
+                local known = (index[who] or {})[map]
+                if self:OwnLockState(Sync:Get("prog", who), l).state == "unknown" and (not known or known.killed < n) then news = true end
+                local old = rec.raids[map]
+                rec.raids[map] = { ends, total, math.max(last, old and tonumber(old[3]) or 0) }
+                rec.seen[who] = rec.seen[who] or {}
+                rec.seen[who][map] = math.max(n, rec.seen[who][map] or 0)
+            end
+        end
+        if ns.char.raidKills and not next(names) then ns.char.raidKills[map] = nil end
+    end
+    if news and not (cur and U.Equal(cur.raids, rec.raids) and U.Equal(cur.seen, rec.seen)) then
+        Sync:Put("raidseen", rec)
+    end
+end
+
+-- Sharing is switched off: forget what this character noted and take back what it shared.
+function M:ForgetLocks()
+    ns.char.raidLocks, ns.char.raidKills, ns.char.raidEnds = nil, nil, nil
+    if Sync.guildBucket and Sync:Get("raidseen", ns.Me()) then Sync:Delete("raidseen", ns.Me()) end
+end
+
 function M:SetShareLocks(on)
     ns.db.global.settings.shareLocks = on and true or false
-    if not on then ns.char.raidLocks = nil end
     self:Scan()
     self:RequestLocks()
     self:Refresh()
@@ -436,6 +571,10 @@ function M:Scan()
     local rec = { id = me, att = {}, rep = {}, ap = nil }
     local raids, raidsAt = self:MyLocks(cur)
     if raids then rec.raids, rec.raidsAt = U.Copy(raids), raidsAt end
+    if not self:SharesLocks() then
+        rec.noLocks = true
+        self:ForgetLocks()
+    end
     for _, raid in ipairs(self.RAIDS) do rec.att[raid.key] = self:Detect(raid) end
     for _, r in ipairs(self.REPS) do
         local v = self:ReadReputation(r.id)
@@ -454,7 +593,7 @@ function M:Scan()
     -- Compare contents (not serialized text: table order can differ for equal tables).
     local changed = not cur or not U.Equal(cur.att or {}, rec.att) or not U.Equal(cur.rep or {}, rec.rep)
         or not U.Equal(cur.ap or {}, rec.ap or {}) or cur.level ~= rec.level
-        or cur.raidsAt ~= rec.raidsAt or not U.Equal(cur.raids or {}, rec.raids or {})
+        or cur.noLocks ~= rec.noLocks or cur.raidsAt ~= rec.raidsAt or not U.Equal(cur.raids or {}, rec.raids or {})
     if changed then Sync:Put("prog", rec) end
     self.scanned = U.Now()
     return rec
@@ -495,6 +634,12 @@ function M:OnEnable()
         -- The list can fill in over a few events, so read it a little later.
         ns.Debounce("locks-read", 3, function() M:TakeLocks() end)
     end)
+    -- Both events, as either may be missing; a boss is only counted once. A moment later, so
+    -- the fight's restrictions are over.
+    self:RegisterEvent("ENCOUNTER_END", function(_, _, encounter, _, _, _, success)
+        if ns.Clean(success) == 1 then ns.After(1, function() M:NoteKill(encounter) end) end
+    end)
+    self:RegisterEvent("BOSS_KILL", function(_, _, encounter) ns.After(1, function() M:NoteKill(encounter) end) end)
     ns.Ticker(1800, askSoon)
     ns.On(self, "SYNC_BOUND", askSoon)
     if ns.Sync.guildBucket then askSoon() end
@@ -504,7 +649,7 @@ function M:OnEnable()
     if ns.Sync.guildBucket then ns.After(15, function() M:Scan() end) end
 end
 
-ns.On(M, "STORE_CHANGED", function(_, store) if store == "prog" or store == "attheard" or store == "*" then M:Refresh() end end)
+ns.On(M, "STORE_CHANGED", function(_, store) if store == "prog" or store == "attheard" or store == "raidseen" or store == "*" then M:Refresh() end end)
 
 ---------------------------------------------------------------------------
 -- Combined view per member
@@ -542,7 +687,45 @@ end
 -- online well after their last reading may have raided since, so an old "free" doesn't count.
 -- inRaid: when the roster last showed them inside this raid. They can't report from in there,
 -- and may log out in it.
-function M:LockState(prog, lock, lastOnline, inRaid)
+-- seen: what a raider saw (SeenIndex). Only used when the member's own reading doesn't say; its
+-- state has seen = the raider's name and may be missing kills.
+function M:LockState(prog, lock, lastOnline, inRaid, seen)
+    if prog and prog.noLocks then return { state = "unknown" } end
+    local own = self:OwnLockState(prog, lock, lastOnline, inRaid)
+    -- What they or their own client say wins. Nobody else can change what I see about myself.
+    if own.state ~= "unknown" or not seen or (prog and prog.id == ns.Me()) then return own end
+    return seen
+end
+
+-- [member][map id] = the lockout raiders saw them get, with the most kills. From other players,
+-- so checked like LockState's values.
+function M:SeenIndex()
+    local out, now = {}, U.Now()
+    if not Sync.guildBucket then return out end
+    for _, r in ipairs(Sync:All("raidseen")) do
+        for _, lock in ipairs(self.LOCKS) do
+            local raid = type(r.raids) == "table" and r.raids[lock.map]
+            local ends, at = raid and tonumber(raid[1]) or 0, raid and tonumber(raid[3]) or 0
+            if ends > now and ends < now + 8 * 86400 and at <= now + AHEAD then
+                local total = Bosses(raid[2], lock)
+                for who, maps in pairs(type(r.seen) == "table" and r.seen or {}) do
+                    local n = type(maps) == "table" and math.floor(tonumber(maps[lock.map]) or 0) or 0
+                    if n > 0 then
+                        n = math.min(n, total)
+                        out[who] = out[who] or {}
+                        local best = out[who][lock.map]
+                        if not best or n > best.killed then
+                            out[who][lock.map] = { state = "locked", expiry = ends, total = total, killed = n, at = at, seen = r.id }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+
+function M:OwnLockState(prog, lock, lastOnline, inRaid)
     local now = U.Now()
     local at = prog and tonumber(prog.raidsAt)
     if not at or at > now + AHEAD or type(prog.raids) ~= "table" then return { state = "unknown" } end
@@ -597,6 +780,7 @@ end
 function M:Rows()
     local rows = {}
     local seen = {}
+    local raidSeen = self:SeenIndex()
     local function add(name, m)
         if seen[name] then return end
         seen[name] = true
@@ -615,7 +799,8 @@ function M:Rows()
         for _, rep in ipairs(self.REPS) do row.reps[rep.id] = self:RepState(prog, toon, rep) end
         local inRaid = (Sync:Meta() or {}).inRaid or {}
         for _, lock in ipairs(self.LOCKS) do
-            row.locks[lock.key] = self:LockState(prog, lock, m and m.lastOnline, (inRaid[lock.key] or {})[name])
+            row.locks[lock.key] = self:LockState(prog, lock, m and m.lastOnline, (inRaid[lock.key] or {})[name],
+                (raidSeen[name] or {})[lock.map])
         end
         local at = prog and tonumber(prog.raidsAt)
         row.checked = at and at <= U.Now() + AHEAD and at > 0 and at or nil
@@ -643,28 +828,29 @@ end
 local function RaidCell(s)
     if s.state == "done" then return "Attuned", "good" end
     if s.state == "unknown" then return "Unknown", "faint" end
-    if s.pct and s.pct > 0 then return "Not Attuned (" .. s.pct .. "%)", "orange" end
+    if s.pct and s.pct > 0 then return "Not Attuned " .. s.pct .. "%", "orange" end
     return "Not Attuned", "bad"
 end
 
--- Free / 5/9 killed / Cleared / Unknown. Members below 60 can't enter these raids.
+-- Free / 5 of 13 / Cleared / Unknown. "3+ of 8": a raider saw it and may have missed some.
+-- "-": can't go (below 60, or not attuned; the Attunement column says so).
 local function LockCell(r, lock)
     local s = r.locks[lock.key]
     if s.state == "locked" then
         if s.killed >= s.total then return "Cleared", "muted" end
         if s.killed == 0 then return "Locked", "orange" end
-        return s.killed .. "/" .. s.total .. " killed", "orange"
+        return s.killed .. (s.seen and "+ of " or " of ") .. s.total, "orange"
     end
-    if r.level > 0 and r.level < 60 then return "-", "faint" end
-    if s.state == "free" and r.level >= 60 then return "Free", "good" end
+    local a = lock.attune and r.raids[lock.attune].state
+    if (r.level > 0 and r.level < 60) or a == "progress" then return "-", "faint" end
+    if M.IsFree(r, lock) then return "Free", "good" end
     return "Unknown", "faint"
 end
 
 local function LockSort(r, lock)
     local s = r.locks[lock.key]
     if s.state == "locked" then return 100 + s.killed end
-    if r.level < 60 or s.state ~= "free" then return -1 end
-    return 1000
+    return M.IsFree(r, lock) and 1000 or -1
 end
 
 -- Can this member join the raid now? Only a clear yes counts.
@@ -674,21 +860,15 @@ local function IsFree(r, lock)
 end
 M.IsFree = IsFree
 
--- Onyxia: attunement first, then the lockout. A lockout proves the attunement.
-local function AttunedCell(r, lock)
-    local a, s = r.raids[lock.attune], r.locks[lock.key]
-    if s.state == "locked" then return "Attuned, " .. (s.killed > 0 and "killed" or "locked"), "muted" end
-    if a.state ~= "done" then return RaidCell(a) end
-    if s.state == "free" and r.level >= 60 then return "Attuned, free", "good" end
-    return "Attuned", "text"
+-- Onyxia attunement. A lockout proves it.
+local function AttuneState(r)
+    if r.locks.ony.state == "locked" then return { state = "done", src = r.raids.ony.src } end
+    return r.raids.ony
 end
 
-local function AttunedSort(r, lock)
-    local a, s = r.raids[lock.attune], r.locks[lock.key]
-    if s.state == "locked" then return 300 end
-    if a.state == "done" then return s.state == "free" and r.level >= 60 and 500 or 400 end
-    if a.state == "unknown" then return -1 end
-    return a.pct or 0
+local function AttuneSort(r)
+    local a = AttuneState(r)
+    return a.state == "done" and 1000 or a.state == "unknown" and -1 or a.pct or 0
 end
 
 local function RepCell(s)
@@ -725,36 +905,32 @@ function M:BuildPage(page)
 
     local function tooltip(r)
         local lines = {}
-        local function add(name, text, color, note)
-            lines[#lines + 1] = { name, T:Wrap(type(color) == "string" and color or "text", text) .. (note and ("  |cff808080" .. note .. "|r") or "") }
+        local function add(name, text, color) lines[#lines + 1] = { name, T:Wrap(color or "text", text) } end
+        local function heading(text)
+            if #lines > 0 then lines[#lines + 1] = " " end
+            lines[#lines + 1] = T:Wrap("gold", text)
         end
-        for _, raid in ipairs(M.RAIDS) do
-            if not raid.hidden then
-                local s = r.raids[raid.key]
-                local text, color = RaidCell(s)
-                add(raid.name .. " attunement", text, color, s.src)
-            end
-        end
+        heading("Onyxia attunement")
+        local a = AttuneState(r)
+        add("Status", RaidCell(a))
+        if a.src then add("Source", a.src, "faint") end
+        heading("Raids this lockout")
         for _, lock in ipairs(M.LOCKS) do
             local s = r.locks[lock.key]
-            local text, color = LockCell(r, lock)
-            add(lock.name, text, color, s.expiry and ("resets in " .. M.TimeLeft(s.expiry)))
+            add(lock.name, LockCell(r, lock))
+            if s.expiry then add("   Resets in", M.TimeLeft(s.expiry), "faint") end
+            if s.seen then add("   Seen in the raid by", ns.Short(s.seen), "faint") end
         end
+        add("Last checked", r.checked and U.FormatAgo(r.checked) or "Never", "faint")
+        local titled
         for _, rep in ipairs(M.REPS) do
             local s = rep.show and r.reps[rep.id]
             if s then
-                local text = RepCell(s)
-                if s.max and s.max > 0 then text = text .. string.format(" %d/%d", s.cur or 0, s.max) end
-                lines[#lines + 1] = { rep.name, text }
+                if not titled then heading("Reputation") titled = true end
+                local text, color = RepCell(s)
+                if s.max and s.max > 0 then text = text .. string.format("  %d / %d", s.cur or 0, s.max) end
+                add(rep.name, text, color)
             end
-        end
-        lines[#lines + 1] = " "
-        if r.checked then
-            lines[#lines + 1] = "|cff808080Lockouts checked " .. U.FormatAgo(r.checked) .. ".|r"
-        elseif r.hasData then
-            lines[#lines + 1] = "|cff808080Lockouts not shared: an older AGGRESSION, only Attune, or sharing is off.|r"
-        else
-            lines[#lines + 1] = "|cff808080No data yet: no reply from this member's AGGRESSION or Attune addon.|r"
         end
         return ns.Short(r.name), lines
     end
@@ -767,14 +943,15 @@ function M:BuildPage(page)
 
     local cols = {
         { key = "name", title = "Member", width = 140, render = function(r) return ns.ColorName(r.name, r.class) end },
-        { key = "level", title = "Level", width = 46, align = "CENTER", render = function(r)
+        { key = "level", title = "Level", width = 50, align = "CENTER", render = function(r)
             return r.level > 0 and r.level or "?", r.level >= 60 and "text" or "muted"
         end },
     }
+    cols[#cols + 1] = { key = "attuned", title = "Attunement", flex = 1, align = "CENTER",
+        render = function(r) return RaidCell(AttuneState(r)) end, sort = AttuneSort }
     for _, lock in ipairs(self.LOCKS) do
-        local cell, sort = lock.attune and AttunedCell or LockCell, lock.attune and AttunedSort or LockSort
-        cols[#cols + 1] = { key = lock.key, title = lock.name, flex = 1, align = "CENTER",
-            render = function(r) return cell(r, lock) end, sort = function(r) return sort(r, lock) end }
+        cols[#cols + 1] = { key = lock.key, title = lock.short, flex = 1, align = "CENTER",
+            render = function(r) return LockCell(r, lock) end, sort = function(r) return LockSort(r, lock) end }
     end
     cols[#cols + 1] = { key = "checked", title = "Checked", width = 80, align = "CENTER",
         render = function(r) return r.checked and U.FormatAgo(r.checked) or "-", "faint" end,
@@ -793,13 +970,13 @@ function M:BuildPage(page)
     hit:SetPoint("BOTTOMRIGHT", -104, 2)
     hit:SetHeight(22)
     hit:EnableMouse(true)
-    UI:Tooltip(hit, function() return "Where this comes from", page.sourceLines end)
+    UI:Tooltip(hit, function() return "What the list shows", page.sourceLines end)
     local rescan = UI:Button(page, "Refresh", 96, 22, function()
         M:Scan() M:RequestLocks() M:AttuneSurvey(true) M:RefreshPage(page)
     end)
     rescan:SetPoint("BOTTOMRIGHT", 0, 2)
-    UI:Tooltip(rescan, "Refresh", { "Checks your own Onyxia attunement and raid lockouts and shares them with the guild.",
-        "Also asks guild members who use the Attune addon for their attunements (they see no message). Replies arrive over the next few seconds." })
+    UI:Tooltip(rescan, "Refresh", { "Checks your attunement and raid lockouts and shares them with the guild.",
+        "Asks members with the Attune addon for their attunements. They see no message and replies take a few seconds." })
 end
 
 -- "3d 4h", "5h" or "20m".
@@ -835,16 +1012,18 @@ function M:RefreshPage(page)
     page.raidTable:SetData(filtered)
     page.count:SetText(#filtered == 1 and "1 member" or #filtered .. " members")
     page.sourceLines = {
-        "Lockouts: AGGRESSION users, from the game's own raid list. Free means free when last checked.",
-        string.format("Onyxia attunement: AGGRESSION users, and %d guild member%s with the Attune addon%s.",
-            attuneUsers, attuneUsers == 1 and "" or "s", self:AttuneLoaded() and " (incl. your Attune data)" or ""),
-        "Unknown: not shared yet, or they were online well after the last check.",
-        "You can stop sharing your lockouts in Options.",
+        T:Wrap("gold", "Free"), "Not locked when their own AGGRESSION last checked.", " ",
+        T:Wrap("gold", "5 of 13"), "Bosses killed this lockout.", " ",
+        T:Wrap("gold", "3+ of 8"), "No check from this member. A raider with AGGRESSION saw them at 3 boss kills or more.", " ",
+        T:Wrap("gold", "Unknown"), "Nothing shared or seen yet. Also shown when a check is too old to trust.", " ",
+        T:Wrap("gold", "Attunement"), string.format("From AGGRESSION users and %d guild member%s with the Attune addon.",
+            attuneUsers, attuneUsers == 1 and "" or "s"),
     }
-    local parts = {}
-    for _, lock in ipairs(self.LOCKS) do parts[#parts + 1] = lock.short .. " " .. (locked[lock.key] or 0) end
-    page.legend:SetText(T:Wrap("good", "Attuned to Onyxia:") .. " " .. attuned
-        .. "     " .. T:Wrap("orange", "Locked:") .. " " .. table.concat(parts, "  ")
-        .. "     " .. T:Wrap("faint", string.format("%d of %d level 60s share lockouts", sharing, sixty)))
+    local parts = { T:Wrap("good", "Attuned") .. "  " .. attuned }
+    for _, lock in ipairs(self.LOCKS) do
+        parts[#parts + 1] = T:Wrap("orange", lock.short .. " locked") .. "  " .. (locked[lock.key] or 0)
+    end
+    parts[#parts + 1] = T:Wrap("faint", "Sharing  " .. sharing .. " of " .. sixty)
+    page.legend:SetText(table.concat(parts, "          "))
     self:AttuneSurvey()
 end

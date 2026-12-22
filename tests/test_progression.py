@@ -65,7 +65,7 @@ def state(c, who, key):
 
 def cells(c, who):
     return c.eval("""(function() local t = %s.raidTable t:Render() for j = 1, t.visible do local r = t.rows[j]
-        if r.data and r.data.name == '%s' then local o = {} for i = 3, 6 do o[#o + 1] = r.cells[i]:GetText() end
+        if r.data and r.data.name == '%s' then local o = {} for i = 3, 7 do o[#o + 1] = r.cells[i]:GetText() end
         return table.concat(o, '|') end end end)()""" % (AP, who))
 
 
@@ -207,9 +207,9 @@ net.pump(30)
 login(a); login(b)
 net.pump(40)
 b.run('AGGRESSION_API.UI:Open("attunements")')
-check(cells(b, "Alpha Smith").startswith("Attuned, free|5/13 killed|Free|"), "Bravo sees Alpha's row (%s)" % cells(b, "Alpha Smith"))
-check(cells(b, "Bravo Smith").startswith("Not Attuned|Free|Free|"), "and his own (%s)" % cells(b, "Bravo Smith"))
-check(cells(b, "Charlie Smith") == "Unknown|Unknown|Unknown|-", "no data is Unknown, not Free")
+check(cells(b, "Alpha Smith").startswith("Attuned|Free|5 of 13|Free|"), "Bravo sees Alpha's row (%s)" % cells(b, "Alpha Smith"))
+check(cells(b, "Bravo Smith").startswith("Not Attuned|-|Free|Free|"), "and his own (%s)" % cells(b, "Bravo Smith"))
+check(cells(b, "Charlie Smith") == "Unknown|Unknown|Unknown|Unknown|-", "no data is Unknown, not Free")
 
 
 def pick(value):
@@ -223,11 +223,12 @@ check(pick("barrow") == "Alpha,Bravo", "Free for Barrow Deeps (%s)" % shown(b))
 check(pick("needony") == "Bravo", "Needs Onyxia attunement (%s)" % shown(b))
 check(pick("all") == "Alpha,Bravo,Charlie,Delta", "Everyone")
 leg = b.eval(AP + ".legend:GetText()")
-check("Hyjal 1" in leg and "Onyxia 0" in leg and "2 of 4 level 60s share lockouts" in leg, "summary line (%s)" % leg)
+check("Hyjal locked|r  1" in leg and "Onyxia locked|r  0" in leg and "Sharing  2 of 4" in leg, "summary line (%s)" % leg)
 tip = b.eval("""(function() local t = %s.raidTable for _, r in ipairs(t.view) do if r.name == 'Alpha Smith' then
     local title, lines = t.opts.tooltip(r) local o = {} for _, l in ipairs(lines) do o[#o + 1] = type(l) == 'table' and (l[1] .. '=' .. l[2]) or l end
     return table.concat(o, '\\n') end end end)()""" % AP)
-check("resets in 1d" in tip and "The Watchers" in tip and "Argent Dawn" in tip and "Lockouts checked" in tip, "row tooltip")
+check(all(x in tip for x in ("Resets in", "1d", "The Watchers", "Argent Dawn", "Last checked", "5 of 13")), "row tooltip")
+check("," not in tip + leg + cells(b, "Alpha Smith"), "no commas in the wording")
 check("Molten Core" not in tip and "Zandalar" not in tip, "unreleased raids and other factions aren't listed")
 check(b.eval("%s:Get('prog', 'Alpha Smith').att.mc" % S) is True, "but Molten Core is still scanned and shared")
 
@@ -272,7 +273,7 @@ check(ls("{ raids = {}, raidsAt = now - 86400 }") == "unknown", "no last-online 
 print("== below level 60")
 low = b.eval("""(function() for _, x in ipairs(%s.raidTable.view) do if x.name == 'Alpha Smith' then x.level = 55
     x.locks.ony = { state = 'free' } x.locks.hyjal = { state = 'free' } x.raids.ony = { state = 'done' } end end return true end)()""" % AP)
-check(cells(b, "Alpha Smith").startswith("Attuned|-|-|"), "never shown as free (%s)" % cells(b, "Alpha Smith"))
+check(cells(b, "Alpha Smith").startswith("Attuned|-|-|-|"), "never shown as free (%s)" % cells(b, "Alpha Smith"))
 low = b.eval("""(function() local r for _, x in ipairs(%s:Rows()) do if x.name == 'Bravo Smith' then r = x end end
     r.level = 45 return tostring(%s.IsFree(r, %s.LOCKS[2])) end)()""" % (AT, AT, AT))
 check(low == "false", "never listed as free")
@@ -303,6 +304,99 @@ a.run("""__saved = { __lock('Hyjal Summit', 2981, 90000, 6, 13) } local r = AGGR
     r.raids, r.raidsAt = {}, GetServerTime() + 1e8 %s:Put('prog', r)""" % (S, S))
 ask(a)
 check(state(a, "Alpha Smith", "hyjal") == "locked:6/13", "a check time far ahead doesn't block new readings")
+
+print("== seen in a boss kill (members without AGGRESSION)")
+RAID = """
+__zones = {}
+function GetInstanceInfo() return __inst[1], "raid", 9, "20 Player", 20, 0, false, __inst[2], 20 end
+function IsInRaid() return true end
+function IsInGroup() return true end
+function GetNumGroupMembers() local n = 0 for _ in pairs(__group) do n = n + 1 end return n end
+function GetRaidRosterInfo(i) local g = __group["raid" .. i] if g then return g.name, 0, 1, 60, "Class", g.class, g.zone, g.online ~= false, false end end
+__inst = { "Hyjal Summit", 2981 }
+__group = { raid1 = { name = "%s", last = "Smith", class = "MAGE", zone = "Hyjal Summit" },
+    raid2 = { name = "Charlie", last = "Smith", class = "PRIEST", zone = "Hyjal Summit" },
+    raid3 = { name = "Delta", last = "Smith", class = "ROGUE", zone = "Orgrimmar" },
+    raid4 = { name = "Pug", last = "Person", class = "ROGUE", zone = "Hyjal Summit" } }
+"""
+HY = "{ __lock('Hyjal Summit', 2981, 90000, 2, 13) }"
+
+
+def kill(c, enc, ok=1):
+    c.fire("ENCOUNTER_END", enc, "Boss", 9, 20, ok, None)
+    c.advance(1.5)
+
+
+def leave(c, saved=HY):
+    c.run("__inside = false __saved = %s" % saved)
+    ask(c); c.advance(125)
+
+
+a, b = client(extra=RAID % "Alpha"), client("Bravo", "MAGE", 1, extra=RAID % "Bravo")
+net = Network([a, b]); net.pump(20)
+login(a); login(b); net.pump(20)
+a.run("__inside = true"); b.run("__inside = true")
+kill(a, 3337); kill(a, 3338); kill(a, 3338); kill(a, 3339, 0)
+a.fire("BOSS_KILL", 3338, "Boss"); a.advance(1.5)
+kill(b, 3337); kill(b, 3338)
+check(a.eval("%s:Get('raidseen', 'Alpha Smith') == nil" % S) is True, "nothing is sent from inside")
+leave(a); net.pump(10)
+check(state(b, "Charlie Smith", "hyjal") == "locked:2/13", "Charlie (no addon) is locked for everyone, wipes and repeats not counted (%s)" % state(b, "Charlie Smith", "hyjal"))
+check(state(b, "Delta Smith", "hyjal") == "unknown", "in the group but elsewhere: not counted")
+check(b.eval("%s:Get('raidseen', 'Alpha Smith').seen['Pug Person'] == nil" % S) is True, "only guild members")
+check(state(b, "Charlie Smith", "barrow") == "unknown", "other raids stay Unknown")
+b.run('AGGRESSION_API.UI:Open("attunements")')
+check(cells(b, "Charlie Smith") == "Unknown|Unknown|2+ of 13|Unknown|-", "shown as at least 2 (%s)" % cells(b, "Charlie Smith"))
+leave(b); net.pump(10)
+rv = b.eval("%s:Get('raidseen', 'Alpha Smith').rv" % S)
+for _ in range(3): leave(a)
+check(a.eval("%s:Get('raidseen', 'Alpha Smith').rv" % S) == rv, "the same notes aren't sent again")
+check(b.eval("%s:Get('raidseen', 'Bravo Smith') == nil" % S) is True, "a second raider who saw the same sends nothing")
+b.run("__inside = true"); kill(b, 3340); leave(b); net.pump(10)
+check(state(a, "Charlie Smith", "hyjal") == "locked:3/13", "but does with more kills")
+idx = "{ state = 'locked', killed = 2, total = 13, expiry = now + 500, at = now - 1000, seen = 'X Y' }"
+own = lambda p: b.eval("(function() local now = GetServerTime() local s = %s:LockState(%s, %s.LOCKS[2], now, nil, %s) return s.state .. ':' .. tostring(s.killed) end)()" % (AT, p, AT, idx))
+check(own("{ raids = {}, raidsAt = now }") == "free:nil", "their own later check wins")
+check(own("{ raids = {}, raidsAt = now - 1000 }") == "free:nil", "any check they made that still counts wins")
+check(own("{ raids = {}, raidsAt = now - 30000 }") == "locked:2", "a check too old to trust doesn't")
+check(own("{ raids = { [2981] = { now + 500, 5, 13 } }, raidsAt = now - 5000 }") == "locked:5", "their own kill count wins")
+check(own("{ raids = { [2981] = { now + 500, 1, 13 } }, raidsAt = now - 5000 }") == "locked:1", "also when lower")
+check(own("{ id = 'Bravo Smith' }") == "unknown:nil", "nobody else can set what I see about myself")
+check(own("{ noLocks = true }") == "unknown:nil", "a member who switched sharing off isn't shown")
+b.run("""%s:Records('raidseen')['Zed Smith'] = { id = 'Zed Smith', rv = 1, raids = { [2981] = { 1e300, 1e300, 0 }, [249] = { GetServerTime() + 500, -5, 0 }, [3052] = {} },
+    seen = { ['Delta Smith'] = { [2981] = 5, [249] = 1e300, [3052] = 1 }, ['Nobody Here'] = { [249] = 2 } } } %s:RefreshPage(%s)""" % (S, AT, AP))
+check(state(b, "Delta Smith", "ony") == "locked:1/1" and state(b, "Delta Smith", "hyjal") == "unknown", "damaged values are limited or ignored")
+b.run("%s:Records('raidseen')['Zed Smith'] = nil" % S)
+a.run(AT + ":SetShareLocks(false)"); net.pump(10)
+check(b.eval("%s:Get('raidseen', 'Alpha Smith') == nil and %s:Get('prog', 'Alpha Smith').noLocks" % (S, S)) is True, "switching sharing off takes back what I saw")
+a.run("__inside = true"); kill(a, 3341)
+check(a.eval("AGGRESSION_API.char.raidKills == nil") is True, "and records nothing more")
+a.run(AT + ":SetShareLocks(true)")
+check(rec(a, "r.noLocks == nil") is True, "switching it on clears that")
+# opted out elsewhere: a new PC without the setting keeps the choice
+a.run("""local r = AGGRESSION_API.U.Copy(%s:Get('prog', 'Alpha Smith')) r.noLocks = true r.raids, r.raidsAt = nil, nil %s:Put('prog', r)
+    AGGRESSION_API.db.global.settings.shareLocks = nil %s:Scan()""" % (S, S, AT))
+check(rec(a, "r.noLocks") is True and a.eval(AT + ":SharesLocks()") is False, "the choice made on another PC is kept")
+b.run("__inside = true"); b.run("local r = AGGRESSION_API.U.Copy(%s:Get('prog', 'Charlie Smith') or { id = 'Charlie Smith' }) r.noLocks = true r.rv = 1 %s:Records('prog')['Charlie Smith'] = r" % (S, S))
+b.run("__group.raid3.zone = 'Hyjal Summit'"); kill(b, 3341); leave(b)
+check(b.eval("%s:Get('raidseen', 'Bravo Smith').seen['Charlie Smith'] == nil and %s:Get('raidseen', 'Bravo Smith').seen['Delta Smith'] ~= nil" % (S, S)) is True, "someone who opted out is dropped from the notes")
+b.run("%s:Records('prog')['Charlie Smith'] = nil" % S)
+b.advance(90100)
+check(state(b, "Charlie Smith", "hyjal") == "unknown", "it ends with the lockout: Unknown, not Free")
+c = client(extra=RAID % "Alpha"); login(c)
+c.run("__inside = true __inst = { \"Onyxia's Lair\", 249 } for _, g in pairs(__group) do g.zone = 'x' end"); kill(c, 1084); kill(c, 1085)
+leave(c, ONY.replace("90000", "50000"))
+check(state(c, "Charlie Smith", "ony") == "locked:1/1", "never more kills than bosses")
+c.advance(50100); c.run("__inside = true __group.raid2 = nil"); kill(c, 1084)
+c.run("__group.raid2 = __group.raid4"); leave(c, ONY)
+check(state(c, "Charlie Smith", "ony") == "unknown", "notes from the last lockout don't count for the new one")
+c = client(extra=RAID % "Alpha"); login(c)
+c.run("__inside = true"); kill(c, 3337); leave(c, "{}")
+check(c.eval("%s:Get('raidseen', 'Alpha Smith') == nil" % S) is True, "without a lockout of my own nothing is claimed")
+c.run("__inside = true __inst = { 'Blackrock Spire', 229 }"); kill(c, 1)
+check(c.eval("AGGRESSION_API.char.raidKills[229] == nil") is True, "other instances aren't recorded")
+check(not c.errors(), "no errors (%s)" % c.errors()[:1])
+
 for c in (a, b, e, x, n, g):
     check(not c.errors(), "no Lua errors on %s (%s)" % (c.name, c.errors()[:1]))
 

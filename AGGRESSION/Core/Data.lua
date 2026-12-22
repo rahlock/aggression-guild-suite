@@ -168,8 +168,8 @@ D.INSTANCES = {
         bosses = { "The Prophet Skeram", "Silithid Royalty", "Battleguard Sartura", "Fankriss the Unyielding", "Viscidus", "Princess Huhuran", "Twin Emperors", "Ouro", "C'Thun" } },
     { key = "NAXX", name = "Naxxramas", type = "raid", size = 40, zone = "Eastern Plaguelands", level = 60,
         bosses = { "Anub'Rekhan", "Grand Widow Faerlina", "Maexxna", "Noth the Plaguebringer", "Heigan the Unclean", "Loatheb", "Instructor Razuvious", "Gothik the Harvester", "The Four Horsemen", "Patchwerk", "Grobbulus", "Gluth", "Thaddius", "Sapphiron", "Kel'Thuzad" } },
-    { key = "BARROW", name = "Barrow Deeps", type = "raid", size = 20, zone = "", level = 60, bosses = {}, note = "WoW Forever raid. Add bosses and notes in the Strategy library." },
-    { key = "HYJAL", name = "Hyjal Summit", type = "raid", size = 40, zone = "Mount Hyjal", level = 60, bosses = {}, note = "WoW Forever raid. Add bosses and notes in the Strategy library." },
+    { key = "BARROW", name = "Barrow Deeps", type = "raid", size = 10, zone = "", level = 60, bosses = {}, note = "WoW Forever raid. Add bosses and notes in the Strategy library." },
+    { key = "HYJAL", name = "Hyjal Summit", type = "raid", size = 20, zone = "Mount Hyjal", level = 60, bosses = {}, note = "WoW Forever raid. Add bosses and notes in the Strategy library." },
     -- Dungeons
     { key = "RFC", name = "Ragefire Chasm", type = "dungeon", min = 13, max = 18, zone = "Orgrimmar" },
     { key = "WC", name = "Wailing Caverns", type = "dungeon", min = 15, max = 25, zone = "The Barrens" },

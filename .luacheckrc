@@ -87,7 +87,7 @@ read_globals = {
   "IsAddOnLoaded",
   "IsInGroup",
   "IsInGuild",
-  "IsInInstance",
+  "IsInInstance", "GetNumSavedInstances", "GetSavedInstanceInfo", "RequestRaidInfo",
   "IsInRaid",
   "IsPlayerSpell",
   "IsQuestFlaggedCompleted",

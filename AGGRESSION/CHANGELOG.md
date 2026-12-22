@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.9.0
+Guild > Progression now answers "who can raid what this lockout?". 2.7.2 and later work together; members on older versions show Unknown for raid lockouts until they update.
+
+### Progression
+- One list with a column each for the **Onyxia attunement** and the **Onyxia**, **Hyjal** and **Barrow Deeps** lockouts: Free, Cleared, or bosses killed such as "5 of 13".
+- The new **Show** filter lists who still needs the Onyxia attunement, or who is free for each raid. Only level 60s with a known lockout status are listed as free.
+- Point at a member for a sorted overview: attunement, raids, the time their lockouts end and their standing with The Watchers and the Argent Dawn.
+- **Members without AGGRESSION** can show up too: when a boss dies, raiders who have it note which guild members were there. Those show as, for example, "3+ of 8" until the lockout ends.
+- Molten Core, Blackwing Lair and Naxxramas are hidden until they open on WoW Forever. The separate Reputations list is gone; reputations are still shared as before.
+
+### Shared with the guild
+- AGGRESSION now shares your raid lockouts (raid, bosses killed, end time) with guild members who use AGGRESSION. To stop, untick **Share my raid lockouts with the guild** in Options. Your AGGRESSION then also stops noting others, and nobody sees your lockouts from their notes.
+
+### Interface
+- Options is a button that says so again, instead of a gear.
+
 ## 2.8.0
 A new layout. Every page is still there and nothing about shared data changes, so 2.7.2 and later work together.
 

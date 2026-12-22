@@ -5,7 +5,7 @@ classic Guild window: dark dialog panel, gold headings, standard buttons and tab
 
 Type **/agg** (or click the minimap button) to open it. There are no other commands.
 The window has four tabs along the bottom, and buttons under the guild name for the pages of each:
-- **Guild:** Members, Progression (attunements and reputations)
+- **Guild:** Members, Progression (attunements and raid lockouts)
 - **Crafting:** Crafters, Requests
 - **Raid:** Ready Check, Prep (your consumables), Summons
 - **Officer** (officers only): Raid Teams
@@ -57,16 +57,26 @@ Drag the grip in the bottom-right corner to resize the window; Options has the w
 - Only officers see the Officer tab with Raid Teams and can change teams (toggle, rosters, **Team Settings**).
   Leaders who aren't officers still send the invites for their team.
 
-## Progression (attunements and reputations)
-- **Raids** view: Member, Level, Molten Core, Onyxia, Blackwing Lair, Naxxramas.
-- **Reputations** view: Argent Dawn, Hydraxian Waterlords, Zandalar Tribe,
-  Cenarion Circle, Brood of Nozdormu.
-- Filters: Level 60 only, Online only, member search.
-- Cells read **Attuned**, **Not Attuned** (with a percentage when Attune knows it) or
-  **Unknown** (grey). Unknown means no data has arrived for that member yet. Nothing is guessed.
+## Progression (attunements and raid lockouts)
+- Who can raid what this lockout: Member, Level, Onyxia Attunement, the lockouts for Onyxia, Hyjal and
+  Barrow Deeps, and when the lockouts were last checked.
+- **Show** lists Everyone, members who need the Onyxia attunement, or members who are free for a raid.
+  Only level 60s are listed as free, and for Onyxia only attuned ones. More filters: Level 60 only,
+  Online only, member search.
+- **Unknown** (grey) means that no data has arrived, or that the member was online well after the last
+  check, or was seen inside that raid since. Nothing is guessed: Unknown is never listed as free.
+- Members without AGGRESSION: the game only tells an addon about its own player, so raiders who have AGGRESSION
+  note which guild members were in the raid when a boss died. Those members show for example
+  "3+ of 8" (at least 3) until the lockout ends. In a raid without any AGGRESSION user nobody is noted.
+  They have no switch of their own; the note only says which raid they were in and how many bosses died.
+- The line at the bottom counts the attuned and locked level 60s, and how many share their lockouts.
+- Your raid lockouts (raid, bosses killed, end time) are shared with guild members who use AGGRESSION. They are read after
+  login and after you leave an instance. Switch this off in Options (nobody then sees
+  your lockouts, and you don't note others):
+  **Share my raid lockouts with the guild**.
 - Data sources:
-  - Guild members running AGGRESSION report their own attunement quests and
-    reputations.
+  - Guild members running AGGRESSION report their own attunement quests,
+    raid lockouts and reputations. Lockouts come only from AGGRESSION 2.9.0 or later.
   - If you have the **Attune** addon (Cixi Delmont), AGGRESSION also reads Attune's
     saved guild survey data (`Attune_DB`). Members who only use Attune still show
     their real progress, and your own Attune progress is shared with guildmates who
@@ -76,9 +86,8 @@ Drag the grip in the bottom-right corner to resize the window; Options has the w
     for steps their Attune shares when they complete. One AGGRESSION user online asks
     automatically every 30 minutes and shares the answers with the others; **Refresh** asks now. A full reply without a raid's last step
     reads Not Attuned; a reply that didn't finish stays Unknown.
-  - Attune's WoW Forever build doesn't track Molten Core, so MC comes only from
-    AGGRESSION users.
-- Hover a row to see each value and where it came from.
+- Hover a row to see each value, where it came from, when a lockout ends, and the member's standing
+  with The Watchers and the Argent Dawn.
 
 ## Crafters (professions)
 - Directory with **Members, Profession 1 (Level), Profession 2 (Level), Status**.

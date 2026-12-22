@@ -23,7 +23,7 @@
 | 13 | UI/MainFrame.lua | 313 | Main window, tabs and sub-tabs, page host, Options dialog | `UI.GROUPS UI:FindPage UI:ShowGroup UI:CreateMainFrame UI:ShowPage UI:Toggle UI:Open ...` |
 | 14 | UI/Minimap.lua | 120 | Minimap button, compartment callbacks | globals `Aggression[Test]_OnCompartment*` (`Minimap.lua:106-120`) |
 | 15 | Modules/Summons.lua | 516 (test: 692) | Summon board, "123" chat capture, secure target overlays | module `summons` (**no `ns.Summons` alias**) |
-| 16 | Modules/Attunements.lua | 552 | Attunement/rep scan, Attune addon integration | `ns.Attunements` |
+| 16 | Modules/Attunements.lua | 1029 | Progression page: attunement, raid lockout and rep scan, Attune addon integration | `ns.Attunements` |
 | 17 | Modules/RecipeData.lua | 2188 | Generated recipe DB | `ns.RecipeData` |
 | 18 | Modules/Professions.lua | 614 | Profession directory, recipe index, tooltip provider | `ns.Professions` |
 | 19 | Modules/CraftRequests.lua | 369 | Crafting requests | `ns.CraftRequests` |
@@ -64,7 +64,7 @@ Later-defined modules used only at runtime: Professions→CraftRequests (`Profes
 | Module key | File | order | Store(s) owned | Comm handlers | Main WoW events | Depends on (runtime) |
 |---|---|---|---|---|---|---|
 | summons | Summons.lua | 10 | `summon` (guild, alsoGroup, 7 d) | – | CHAT_MSG_GUILD ("123", guild chat only), UNIT_SPELLCAST_SUCCEEDED, CONFIRM_SUMMON, ZONE_CHANGED_NEW_AREA, PLAYER_ENTERING_WORLD, REGEN_* | Sync, Guild, Perm, Presence, Player, Notify, UI.Table internals |
-| attunements | Attunements.lua | 20 | `prog`, `attheard` (90 d) | raw `Attune_Channel` prefix (not through Comm) | CHAT_MSG_ADDON, QUEST_TURNED_IN, UPDATE_FACTION, PLAYER_LEVEL_UP, BANKFRAME_OPENED | Sync, Comm (responder, lockdown), Guild, Player, `_G.Attune_DB`, `_G.AGGRESSION_API` |
+| attunements | Attunements.lua | 20 | `prog`, `raidseen` (15 d), `attheard` (90 d) | raw `Attune_Channel` prefix (not through Comm) | CHAT_MSG_ADDON, QUEST_TURNED_IN, UPDATE_FACTION, PLAYER_ENTERING_WORLD, UPDATE_INSTANCE_INFO, ENCOUNTER_END, BOSS_KILL, PLAYER_LEVEL_UP, BANKFRAME_OPENED | Sync, Comm (responder, lockdown), Guild, Player, `_G.Attune_DB`, `_G.AGGRESSION_API` |
 | professions | Professions.lua | 30 | `prof` (bulk) | – | TRADE_SKILL_*, CRAFT_SHOW, SKILL_LINES_CHANGED, CHAT_MSG_SKILL | Sync, Guild, Perm, Player, Data, RecipeData, CraftRequests, ItemTooltip |
 | craft | CraftRequests.lua | 31 | `craft` (14 d) | – | GET_ITEM_INFO_RECEIVED | Sync, Professions (index, mats, search), Notify |
 | members | Members.lua | 50 | `alts` | – | – | Sync, Guild, Perm, Attunements |
@@ -148,7 +148,7 @@ Cycles: **Sync ↔ Guild** (Sync calls `ns.Perm`/`ns.Guild` at runtime, and Guil
 * `OwnerActive` skips modules whose `enabled` is false (`Init.lua:310-313`).
 * Dispatch iterates with `pairs` (`Init.lua:318`), so handler order is undefined. If a handler registers a *new* owner for the same event during dispatch, it mutates the table while `pairs` is iterating it. That is undefined in Lua 5.1; it does not happen today.
 * `RegisterEvent` is wrapped in `pcall`, so unknown events become a debug line (`Init.lua:333`). This is good for Forever API uncertainty, but it also hides typos.
-* Events are owned by core `ns` (Init, Comm, Guild, Player) and by the modules (table in §2.1). Events registered by more than one owner: `CHAT_MSG_ADDON` (Comm + Attunements), `GROUP_ROSTER_UPDATE` (Guild + RaidTeams), `PLAYER_ENTERING_WORLD` (Guild + Summons), `PLAYER_LEVEL_UP` (Player + Attunements), `BAG_UPDATE_DELAYED` (Consumes + RaidCheck), `GET_ITEM_INFO_RECEIVED` (CraftRequests + RaidCheck), `PLAYER_REGEN_*` (Summons + RaidCheck + RaidTeams), `CHAT_MSG_GUILD` (Summons + RaidTeams), `CHAT_MSG_SYSTEM` (RaidTeams event + Comm chat filter). None of these collide, because the keys are per owner.
+* Events are owned by core `ns` (Init, Comm, Guild, Player) and by the modules (table in §2.1). Events registered by more than one owner: `CHAT_MSG_ADDON` (Comm + Attunements), `GROUP_ROSTER_UPDATE` (Guild + RaidTeams), `PLAYER_ENTERING_WORLD` (Guild + Summons + Attunements), `PLAYER_LEVEL_UP` (Player + Attunements), `BAG_UPDATE_DELAYED` (Consumes + RaidCheck), `GET_ITEM_INFO_RECEIVED` (CraftRequests + RaidCheck), `PLAYER_REGEN_*` (Summons + RaidCheck + RaidTeams), `CHAT_MSG_GUILD` (Summons + RaidTeams), `CHAT_MSG_SYSTEM` (RaidTeams event + Comm chat filter). None of these collide, because the keys are per owner.
 
 ### 3.5 Internal message bus (`Init.lua:352-365`)
 
@@ -157,8 +157,8 @@ Cycles: **Sync ↔ Guild** (Sync calls `ns.Perm`/`ns.Guild` at runtime, and Guil
 | Message | Emitter | Listeners |
 |---|---|---|
 | STORE_CHANGED (store, rec, old, sender) / "*" | Sync.lua:162,229,71 | 11 (MainFrame, Minimap, every module) |
-| ROSTER_UPDATED | Guild.lua:50,107 | 7 (Sync pending retry, Perm cache, MainFrame ×2, Professions, RaidTeams ×2) |
-| SYNC_BOUND | Sync.lua:70 | 4 (Presence, Attunements ×2, Professions) |
+| ROSTER_UPDATED | Guild.lua:50,107 | 8 (Sync pending retry, Perm cache, MainFrame ×2, Professions, Attunements, RaidTeams ×2) |
+| SYNC_BOUND | Sync.lua:70 | 5 (Presence, Attunements ×3, Professions) |
 | LOGIN | Init.lua:467 | 3 (Sync tickers, Presence ticker, ItemTooltip install) |
 | GROUP_UPDATED, PEERS_CHANGED | Guild.lua:178 / Comm.lua:333 | 2 each |
 | DB_READY, LOGOUT, MODULE_UPDATED, COMM_LOCKDOWN_ENDED, GROUP_LEFT, MOTD_CHANGED, PEER_HELLO, PRESENCE_CHANGED, SYNC_REQUESTED | various | **0**: dead or extension points, undocumented |
@@ -167,7 +167,7 @@ Cycles: **Sync ↔ Guild** (Sync calls `ns.Perm`/`ns.Guild` at runtime, and Guil
 
 `ns.After`, `ns.Ticker` and `ns.Debounce(key, delay, fn)`. Debounce is *first-call-wins* with a fixed delay, not trailing, and the **keys are global strings shared across modules**. Example: `"rc-publish"` is scheduled with 20 s by RaidCheck (`RaidCheck.lua:1339-1342`) and 5 s by Consumes (`Consumes.lua:497`). Whichever is scheduled first decides the delay. `"group"` is shared by two Guild handlers with 0.5 s and 1 s (`Guild.lua:22-23`).
 
-Long-lived tickers: Guild roster request 60 s, Comm pump 0.25 s, Comm peer prune 300 s, Sync prune 600 s, Sync lastOnline 120 s, Presence publish 1200 s, Attune survey check 300 s. Test build adds a highlight ticker at 0.5 s while active.
+Long-lived tickers: Guild roster request 60 s, Comm pump 0.25 s, Comm peer prune 300 s, Sync prune 600 s, Sync lastOnline 120 s, Presence publish 1200 s, Attune survey check 300 s, raid lockout check 1800 s. Test build adds a highlight ticker at 0.5 s while active.
 
 ### 3.7 Boot sequence
 
@@ -231,6 +231,7 @@ Long-lived tickers: Guild roster request 60 s, Comm pump 0.25 s, Comm peer prune
 | presence | Guild.lua:267 | `new.id == sender` | no |
 | summon | Summons.lua:30 | raid-lead / owner / claimer / chat rules | no |
 | prog | Attunements.lua:37 | `new.id == sender` | no |
+| raidseen | Attunements.lua | `new.id == sender` | no |
 | attheard | Attunements.lua:92 | `new.id ~= sender` (anyone *except* the subject) | no |
 | prof | Professions.lua:15 | owner, or officer for manual entries | no |
 | craft | CraftRequests.lua:22 | officer / owner / claimer transitions | no |
@@ -252,15 +253,15 @@ AggressionDB = {
     settings = { debug, welcome, scale, alpha, modules{}, moduleSettings{}, minimap{hide,angle[,testMoved]},
                  notify{ summon, announce, craft = {toast,sound,chat} }, frame{point, size},
                  -- NOT in defaults, created ad hoc:
-                 notifyToasts, notifySounds, raidCheckAuto, countdownLogo, itemTooltip, strictRelay (no UI) },
+                 notifyToasts, notifySounds, raidCheckAuto, countdownLogo, itemTooltip, shareLocks (nil = on), strictRelay (no UI) },
     guilds = {},          -- declared in defaults but unused (the real guilds table is top-level)
     errors[≤50], itemNames{}, peersSeen{name=ver} (unbounded),
     recipeCache (ad hoc, Professions.lua:66-69)
   },
   guilds = { ["Guild@Realm" | "_solo:Me" | "_group"] = {
       stores = { <store> = { <id> = record } },
-      meta   = { guildName, lastSync{store=ts}, lastOnline, seen{name=ts}, attune (legacy 2.5.0) } } },
-  chars = { ["First Last"] = { created, modules{}, profHistory{}, class, level, lastTab (page key), lastPages{tab=page key}, bank (Consumes), ... } },
+      meta   = { guildName, lastSync{store=ts}, lastOnline, seen{name=ts}, inRaid{lock key={name=ts}}, attune (legacy 2.5.0) } } },
+  chars = { ["First Last"] = { created, modules{}, profHistory{}, class, level, lastTab (page key), lastPages{tab=page key}, bank (Consumes), raidLocks{raids, at}, raidKills, raidEnds and wasInRaid (Attunements), ... } },
 }
 ```
 

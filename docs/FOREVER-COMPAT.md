@@ -119,6 +119,21 @@ Minimap button:
 | Incoming | `CHAT_MSG_ADDON` handlers drop secret text or sender. Senders are normalised through `ns.FullName`. Sync records are authority-checked on the receiving side. | OK |
 | Attune interop | `SILENTSURVEY` is sent on `Attune_Channel`, bypassing AGGRESSION's own throttle and lockdown checks (Attunements:178-180). Only the pcall result is checked. Low volume (manual, or every 30 minutes by one elected client). | Minor |
 
+## 6a. Raid lockouts (Attunements, since 2.9.0)
+
+| Item | Finding | Status |
+|---|---|---|
+| `GetNumSavedInstances()`, `GetSavedInstanceInfo(i)`, `GetSavedInstanceEncounterInfo(i, e)` | Globals, seen in game 2026-12-22. `GetSavedInstanceInfo` returns 14 values: name, id, reset (seconds), difficulty, locked, extended, id part, isRaid, max players, difficulty name, encounters, encounters killed, extend disabled, instance map ID. | VERIFIED (client) |
+| Ended lockouts | Stay in the list with reset 0 and locked false, and keep their old kill count. Count an entry only when it is locked or extended **and** reset > 0. | VERIFIED (client) |
+| Running lockouts | locked true, reset > 0 as on Retail. Not seen in game yet. | LIKELY |
+| `RequestRaidInfo()`, `UPDATE_INSTANCE_INFO` | Ask and answer. The list can be empty right after login. Never ask from the event's own handler. | LIKELY |
+| Map IDs | Onyxia's Lair 249 | VERIFIED (client) |
+| Map IDs | Hyjal Summit 2981 (13 bosses), The Barrow Deeps 3052 (8 bosses): from other Forever addons; the instance name is used as well. | LIKELY |
+| `ENCOUNTER_END` (encounterID, name, difficulty, size, success), `BOSS_KILL` (encounterID, name) | In Blizzard's Forever event docs, without secret flags; Blizzard's own boss banner uses `BOSS_KILL`. Not seen firing in a Forever raid yet. | LIKELY |
+| `GetRaidRosterInfo(i)` zone (7) and online (8), `GetInstanceInfo()` map ID (8) | Used by Blizzard's Forever raid UI; both exist in the in-game API dump. | LIKELY |
+| Guild roster zone inside a raid | Expected to be the raid's name, and to stay after logging out there. | LIKELY |
+| The Watchers | Faction ID 2819, from other Forever addons. | UNVERIFIED |
+
 ## 7. WoW Forever compatibility requirements (for all future development)
 
 1. **Treat Forever as Midnight-era Retail (12.1.5), minus the Retail-only systems.** Never start from Classic Era code or habits. Before using any API, check it in two places:

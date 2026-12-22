@@ -23,7 +23,7 @@
 | 13 | UI/MainFrame.lua | 313 | Main window, tabs and sub-tabs, page host, Options dialog | `UI.GROUPS UI:FindPage UI:ShowGroup UI:CreateMainFrame UI:ShowPage UI:Toggle UI:Open ...` |
 | 14 | UI/Minimap.lua | 120 | Minimap button, compartment callbacks | globals `Aggression[Test]_OnCompartment*` (`Minimap.lua:106-120`) |
 | 15 | Modules/Summons.lua | 516 (test: 692) | Summon board, "123" chat capture, secure target overlays | module `summons` (**no `ns.Summons` alias**) |
-| 16 | Modules/Attunements.lua | 844 | Progression page: attunement, raid lockout and rep scan, Attune addon integration | `ns.Attunements` |
+| 16 | Modules/Attunements.lua | 850 | Progression page: attunement, raid lockout and rep scan, Attune addon integration | `ns.Attunements` |
 | 17 | Modules/RecipeData.lua | 2188 | Generated recipe DB | `ns.RecipeData` |
 | 18 | Modules/Professions.lua | 614 | Profession directory, recipe index, tooltip provider | `ns.Professions` |
 | 19 | Modules/CraftRequests.lua | 369 | Crafting requests | `ns.CraftRequests` |
@@ -260,7 +260,7 @@ AggressionDB = {
   guilds = { ["Guild@Realm" | "_solo:Me" | "_group"] = {
       stores = { <store> = { <id> = record } },
       meta   = { guildName, lastSync{store=ts}, lastOnline, seen{name=ts}, inRaid{lock key={name=ts}}, attune (legacy 2.5.0) } } },
-  chars = { ["First Last"] = { created, modules{}, profHistory{}, class, level, lastTab (page key), lastPages{tab=page key}, bank (Consumes), raidLocks{raids, at} (Attunements), ... } },
+  chars = { ["First Last"] = { created, modules{}, profHistory{}, class, level, lastTab (page key), lastPages{tab=page key}, bank (Consumes), raidLocks{raids, at} and wasInRaid (Attunements), ... } },
 }
 ```
 

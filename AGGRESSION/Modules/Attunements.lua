@@ -403,7 +403,9 @@ function M:TakeLocks()
             end
         end
     end
-    local changed = not at or not U.Equal(read, old or {})
+    -- After a raid also when nothing changed: others don't count a reading from before it.
+    local changed = not at or ns.char.wasInRaid or not U.Equal(read, old or {})
+    ns.char.wasInRaid = nil
     if changed or now - at >= REFRESH then ns.char.raidLocks = { raids = read, at = now } end
     -- Also when only the shared record is behind this PC's reading.
     if changed or now - at >= REFRESH or not cur or cur.raidsAt ~= at then
@@ -479,7 +481,11 @@ function M:OnEnable()
         ns.Debounce("locks-ask", 5 + math.random(0, 20), function() M:RequestLocks() end)
     end
     self:RegisterEvent("PLAYER_ENTERING_WORLD", function()
-        if InInstance() then return end
+        if InInstance() then
+            local _, kind = IsInInstance()
+            if ns.Clean(kind) == "raid" then ns.char.wasInRaid = true end
+            return
+        end
         if M.repWaiting then M.repWaiting = nil rescan() end
         askSoon()
     end)

@@ -2,7 +2,7 @@
 -- Guild profession directory. Skills and recipes are detected automatically when a
 -- member opens a profession window and are shared with the guild, including the
 -- materials each recipe needs (shown when hovering a recipe). Crafting requests live in
--- the Crafting tab (Modules/CraftRequests.lua); requests are started from here.
+-- Crafting > Requests (Modules/CraftRequests.lua); requests are started from here.
 local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 local Sync, D, P = ns.Sync, ns.Data, ns.Player

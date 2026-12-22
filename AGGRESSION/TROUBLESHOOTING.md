@@ -7,7 +7,7 @@
 AGGRESSION. Use **Options > Sync now**. Members without the addon show as *Unknown*.
 
 **Attunements show Unknown for someone who uses Attune.** Their Attune addon only answers
-while they are online. Press **Refresh** on the Attuned tab while they're online (at most once
+while they are online. Press **Refresh** on Guild > Progression while they're online (at most once
 a minute) and give it a few seconds. Data that arrives is kept, so they stay known after logging off.
 
 **Nobody gets a team invite.** That team's toggle must be ON, and its leader (or an assistant)

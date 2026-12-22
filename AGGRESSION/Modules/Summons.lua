@@ -29,7 +29,7 @@ M.HIGHLIGHT = { 0.64, 0.42, 1.0 }
 
 ---------------------------------------------------------------------------
 -- Highlighting the player who asked. When a summon request pops up, that player's row
--- on the Summons tab and their raid / party frame light up in the same purple, until the
+-- on Raid > Summons and their raid / party frame light up in the same purple, until the
 -- request is taken by another warlock, finished, cancelled or HIGHLIGHT_FOR runs out.
 --
 -- Raid frames are protected, so we never change them, never anchor to them and never
@@ -367,6 +367,17 @@ function M:NeedsMyAttention()
     return false
 end
 
+-- Count shown on the tab. Warlocks: requests they can still take or have taken. Others: only
+-- their own request, because they can't help with the rest.
+function M:TabCount()
+    if not self:IsWarlock() then return self:MyRequest() and 1 or 0 end
+    local n, me = 0, ns.Me()
+    for _, r in ipairs(self:Active()) do
+        if r.status == "open" or r.claimer == me or r.ow == me then n = n + 1 end
+    end
+    return n
+end
+
 function M:GroupLeaderZone()
     for _, g in pairs(ns.Guild.group or {}) do
         if g.leader then
@@ -535,7 +546,7 @@ M.REPEAT_GAP = 60
 M.alerted = {}      -- full name -> GetTime() of their last pop-up
 
 -- With the test copy loaded next to AGGRESSION, only AGGRESSION shows the pop-up, so it
--- doesn't appear twice. The test copy still lights up the row on its own Summons tab; the
+-- doesn't appear twice. The test copy still lights up the row on its own Summons page; the
 -- frame glow is left to AGGRESSION (see LiveLights).
 function M.Shadowed() return ns.DeferToLive("summons") end
 

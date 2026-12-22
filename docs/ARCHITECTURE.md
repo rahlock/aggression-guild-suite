@@ -20,7 +20,7 @@
 | 10 | UI/Theme.lua | 88 | Colours, fonts, backdrops | `ns.Theme` |
 | 11 | UI/Widgets.lua | 791 | Widget toolkit | **creates `ns.UI`** (`Widgets.lua:10`), `UI.MEDIA` |
 | 12 | UI/Dialogs.lua | 241 | DialogFrame, Modal, Form, Confirm, Toast | `UI.DialogFrame UI.Modal UI:Form UI:Confirm UI:Toast` |
-| 13 | UI/MainFrame.lua | 313 | Main window, hard-coded tab list, page host, Options dialog | `UI.TABS UI:CreateMainFrame UI:ShowPage UI:Toggle UI:Open ...` |
+| 13 | UI/MainFrame.lua | 313 | Main window, tabs and sub-tabs, page host, Options dialog | `UI.GROUPS UI:FindPage UI:ShowGroup UI:CreateMainFrame UI:ShowPage UI:Toggle UI:Open ...` |
 | 14 | UI/Minimap.lua | 120 | Minimap button, compartment callbacks | globals `Aggression[Test]_OnCompartment*` (`Minimap.lua:106-120`) |
 | 15 | Modules/Summons.lua | 516 (test: 692) | Summon board, "123" chat capture, secure target overlays | module `summons` (**no `ns.Summons` alias**) |
 | 16 | Modules/Attunements.lua | 552 | Attunement/rep scan, Attune addon integration | `ns.Attunements` |
@@ -73,7 +73,7 @@ Later-defined modules used only at runtime: Professions→CraftRequests (`Profes
 | raidcheck | RaidCheck.lua | 70 | `rcheck` (14 d) | – | READY_CHECK*, START/CANCEL_PLAYER_COUNTDOWN, UNIT_AURA, UPDATE_INVENTORY_DURABILITY, BAG_UPDATE_DELAYED, UNIT_INVENTORY_CHANGED, GET_ITEM_INFO_RECEIVED, REGEN_* | Consumes (lists, ROLES, ListKey), PrepData, Members, Player, Sync |
 | (core) | Guild.lua | – | `config` (strictRelay, officer), `presence` (1 h, alsoGroup) | – | GUILD_ROSTER_UPDATE, PLAYER_GUILD_UPDATE, GUILD_RANKS_UPDATE, GUILD_MOTD, GROUP_ROSTER_UPDATE, PLAYER_ENTERING_WORLD | Sync, Player |
 
-Tab order (`MainFrame.lua:8-17`) is independent of module `order`.
+Tab and sub-tab order (`UI.GROUPS`) is independent of module `order`.
 
 ### 2.2 Dependency diagram
 
@@ -260,7 +260,7 @@ AggressionDB = {
   guilds = { ["Guild@Realm" | "_solo:Me" | "_group"] = {
       stores = { <store> = { <id> = record } },
       meta   = { guildName, lastSync{store=ts}, lastOnline, seen{name=ts}, attune (legacy 2.5.0) } } },
-  chars = { ["First Last"] = { created, modules{}, profHistory{}, class, level, lastTab, bank (Consumes), ... } },
+  chars = { ["First Last"] = { created, modules{}, profHistory{}, class, level, lastTab (page key), lastPages{tab=page key}, bank (Consumes), ... } },
 }
 ```
 
@@ -279,11 +279,11 @@ Schema observations:
 * **Toolkit** (`Widgets.lua`). `Create` tries the template, then the fallback, then a bare frame (`:13-24`). It provides `Text Wrap Icon Inset Tooltip Button Check Input SearchBox MultiLine` and a custom popup `Menu` built to avoid UIDropDownMenu taint (`:200-296`). It also provides `Dropdown ScrollBar`, a virtualized `Table` (`:443-727`: columns with render/sort/actions/check, header rows, filter, selection, tooltip/menu/click/double-click hooks, row pooling), `Toolbar Label SubTabs`. Shift-click link insertion hooks `ChatEdit_InsertLink` / `ChatFrameUtil.InsertLink` (`:117-122`).
 * **Dialogs** (`Dialogs.lua`). `DialogFrame` is a shell with a header and close button. `Modal` creates a **new named global frame every time** (`ns.G.."Dialog"..counter`, `:40-60`) and lists only the newest open one in `UISpecialFrames` (D12). Frames are never reused, so frames accumulate over a long session. `Form{fields}` is a declarative form; `Confirm` is a yes/no dialog. `Toast` reuses its frames, up to 3 on screen.
 * **MainFrame** (`MainFrame.lua`). A `DialogFrame` that opens at 840×540 and is drag-resizable (800×440 to 1400×900, capped to the screen and to the width of the tab row) named `AggressionMainFrame` / `AggressionTestMainFrame`.
-  * **Tabs are hard-coded** in `UI.TABS` (`:8-17`). Modules do not register tabs: the tab key must equal the module key, and the module must expose `BuildPage`. `officer = true` hides a tab through `Perm:IsOfficer`.
+  * **Tabs are hard-coded** in `UI.GROUPS`: four tabs (Guild, Crafting, Raid, Officer), each with its pages as sub-tabs. Modules do not register themselves: a page key must equal the module key, and the module must expose `BuildPage`. `officer = true` on a tab or a page hides it through `Perm:IsOfficer`. `ShowPage`, `Open` and `Toggle` still take page keys, so callers do not need to know which tab a page is on; `ShowGroup` opens a tab on the page used last there (`ns.char.lastPages`).
   * `ShowPage` builds the page lazily inside `ns.Try` and shows an error placeholder on failure (`:202-229`). It persists `ns.char.lastTab`.
   * There are **two refresh paths per store change**: each module's `Module:Refresh()` (debounced per module, `Init.lua:406-413`) and the global `UI:RefreshCurrent()` (debounced "ui-refresh", `MainFrame.lua:250-255`). The visible page renders twice.
   * The Options dialog is a `Modal` and is recreated on every open (`:260-313`).
-* **Minimap** (`Minimap.lua`). A hand-rolled button (no LibDBIcon) with drag-angle positioning, a quick menu built from `UI.TABS`, an alert pip that depends on `ns.modules.summons:NeedsMyAttention()`, and global compartment callbacks `_G[ns.G.."_OnCompartment*"]` that match the TOC lines.
+* **Minimap** (`Minimap.lua`). A hand-rolled button (no LibDBIcon) with drag-angle positioning, a quick menu built from `UI.GROUPS`, an alert pip that depends on `ns.modules.summons:NeedsMyAttention()`, and global compartment callbacks `_G[ns.G.."_OnCompartment*"]` that match the TOC lines.
 * **Module-specific UI that bypasses the toolkit:**
   * RaidCheck has its own grid (`MakeRow`, `RaidCheck.lua:650`), a standalone window (`:711`) plus an embedded view, a countdown logo frame (`:1243`), and **secure macro buttons** (`SecureActionButtonTemplate,UIPanelButtonTemplate`, `:864-918`), placed and hidden around combat.
   * Summons lays **secure `/target` overlays** (`SecureActionButtonTemplate`, `Summons.lua:135-196`) over `UI:Table` action buttons. It reads `page.list.rows`, `rowFrame.actions`, `btn.rowData` and `btn.actText` and hooks `page.list.Render` with `hooksecurefunc` (`:429`). This is a hidden contract on Widgets internals.

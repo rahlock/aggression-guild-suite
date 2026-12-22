@@ -22,9 +22,9 @@ check(not errs(a) and not errs(b), "boot without errors")
 
 print("== navigation")
 a.run("SlashCmdList.AGGRESSION('')")
-names = [a.eval("AGGRESSION_API.UI.main.tabs[%d]:GetText()" % i) for i in range(1, 9)]
-check(names == ["Members", "Professions", "Crafting", "Consumables", "Summons", "Ready Check", "Attuned", "Raid Teams"], "tabs %s" % names)
-for i, key in ((1, "members"), (4, "consumes"), (8, "teams")):
+names = [a.eval("AGGRESSION_API.UI.main.tabs[%d]:GetText()" % i) for i in range(1, 5)]
+check(names == ["Guild", "Crafting", "Raid", "Officer"], "tabs %s" % names)
+for i, key in ((1, "members"), (3, "raidcheck"), (4, "teams")):
     a.run("local t = AGGRESSION_API.UI.main.tabs[%d] t:GetScript('OnClick')(t)" % i)
     check(a.eval("AGGRESSION_API.UI.current") == key and a.eval("AGGRESSION_API.modules.%s.page:IsShown()" % key) is True, "tab %d opens %s" % (i, key))
 

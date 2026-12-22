@@ -27,7 +27,7 @@ net = Network([g, o, mel, marco])
 net.pump(30)
 TM = "AGGRESSION_API.RaidTeams"
 UI = "AGGRESSION_API.UI"
-def tab_shown(c): return c.eval("(function() for _, t in ipairs(%s.main.tabs) do if t.key == 'teams' then return t:IsShown() end end end)()" % UI)
+def tab_shown(c): return c.eval("(function() for _, t in ipairs(%s.main.tabs) do if t.key == 'officer' then return t:IsShown() end end end)()" % UI)
 def open_teams(c):
     c.run("%s:ShowPage('teams')" % UI)
     return c.eval("%s.current" % UI) == "teams"
@@ -42,7 +42,7 @@ check(open_teams(g) and tab_shown(g), "1. Guild Master: tab shown, page opens")
 check(open_teams(o) and tab_shown(o), "2. Officer: tab shown, page opens")
 check(not tab_shown(mel) and not open_teams(mel), "3. Member: tab hidden, page won't open")
 check(mel.eval("%s.page" % TM) is None, "   nothing of the page (rosters, leaders, toggles) is ever built for a member")
-check(mel.eval("AGGRESSION_API.UI.main.tabs[5]:IsShown()") is True and mel.eval("AGGRESSION_API.UI.main.tabs[8]:IsShown()") is False,
+check(mel.eval("AGGRESSION_API.UI.main.tabs[3]:IsShown()") is True and mel.eval("AGGRESSION_API.UI.main.tabs[4]:IsShown()") is False,
       "   other tabs unaffected")
 
 print("== 4: other ways in")
@@ -51,7 +51,7 @@ mel.run('SlashCmdList.AGGRESSION("")')
 check(mel.eval("%s.current" % UI) == "members", "4. /agg with Raid Teams as the last tab opens Members")
 mel.run("%s:Open('teams')" % UI); mel.run("%s:Toggle('teams')" % UI); mel.run("%s:Toggle('teams')" % UI)
 check(mel.eval("%s.current" % UI) == "members", "   UI:Open / UI:Toggle('teams') refused")
-check(mel.eval("(function() for _, t in ipairs(%s.TABS) do if t.key == 'teams' then return %s:TabAllowed(t.key) end end end)()" % (UI, UI)) is False,
+check(mel.eval("%s:TabAllowed('teams')" % UI) is False,
       "   minimap menu leaves it out (same check)")
 mel.run("%s:EditDialog('t1')" % TM)
 check(mel.eval("%s.lastForm" % UI) is None or "Settings" not in (mel.eval("%s.lastForm.titleText:GetText()" % UI) or ""), "   Team Settings won't open")

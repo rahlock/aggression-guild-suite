@@ -1,20 +1,40 @@
 -- AGGRESSION :: UI/MainFrame.lua
 -- The AGGRESSION window, laid out like the classic Guild/Social frames: dialog border,
 -- gold title plate, close button in the corner and tabs along the bottom edge.
--- Tabs: Members, Professions, Crafting, Consumables, Summons, Ready Check, Attuned, Raid Teams (officers).
+-- Four tabs (Guild, Crafting, Raid, Officer), each with its pages as a row of sub-tabs under
+-- the guild name.
 local _, ns = ...
 local T, U, UI = ns.Theme, ns.U, ns.UI
 
-UI.TABS = {
-    { key = "members", text = "Members" },
-    { key = "professions", text = "Professions" },
-    { key = "craft", text = "Crafting" },
-    { key = "consumes", text = "Consumables" },
-    { key = "summons", text = "Summons" },
-    { key = "raidcheck", text = "Ready Check" },
-    { key = "attunements", text = "Attuned" },
-    { key = "teams", text = "Raid Teams", officer = true },
+-- A page key is the key of the module that builds it. officer = true hides a whole tab, or one
+-- page of a tab, from everyone who isn't an officer.
+UI.GROUPS = {
+    { key = "guild", text = "Guild", pages = {
+        { key = "members", text = "Roster" },
+        { key = "attunements", text = "Progression" },
+    } },
+    { key = "crafting", text = "Crafting", pages = {
+        { key = "professions", text = "Crafters" },
+        { key = "craft", text = "Requests" },
+    } },
+    { key = "raid", text = "Raid", pages = {
+        { key = "raidcheck", text = "Ready Check" },
+        { key = "consumes", text = "My Prep" },
+        { key = "summons", text = "Summons" },
+    } },
+    { key = "officer", text = "Officer", officer = true, pages = {
+        { key = "teams", text = "Raid Teams" },
+    } },
 }
+
+-- The tab and the page entry for a page key; nil for a key that isn't a page.
+function UI:FindPage(key)
+    for _, group in ipairs(self.GROUPS) do
+        for _, info in ipairs(group.pages) do
+            if info.key == key then return group, info end
+        end
+    end
+end
 
 local WIDTH, HEIGHT = 840, 540
 -- Drag-resize limits. Below 800 wide the Ready Check grid and the Raid Teams groups no longer fit.
@@ -125,10 +145,23 @@ local function MakeTab(f, i, info)
     if PanelTemplates_TabResize and not tab.fallback then pcall(PanelTemplates_TabResize, tab, 0) end
     tab:SetScript("OnClick", function(self)
         PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB or 841)
-        UI:ShowPage(self.key)
+        UI:ShowGroup(self.key)
     end)
-    tab.officer = info.officer
     return tab
+end
+
+-- One row of sub-tabs per tab, in the header where the page title used to be.
+local function MakePageTabs(f, group)
+    local tabs = {}
+    for _, info in ipairs(group.pages) do tabs[#tabs + 1] = { key = info.key, text = info.text, width = 110 } end
+    local row = UI:SubTabs(f, tabs, function(key)
+        if key == UI.current then return end     -- ShowPage marking the open page
+        PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_TAB or 841)
+        UI:ShowPage(key)
+    end)
+    row:SetPoint("TOPLEFT", 74, -44)
+    row:Hide()
+    return row
 end
 
 function UI:CreateMainFrame()
@@ -186,11 +219,11 @@ function UI:CreateMainFrame()
     f.content:SetPoint("TOPLEFT", 20, -70)
     f.content:SetPoint("BOTTOMRIGHT", -20, 18)
 
-    f.pageTitle = UI:Text(f, "", "large")
-    f.pageTitle:SetPoint("TOPLEFT", 74, -46)
-
-    f.tabs = {}
-    for i, info in ipairs(self.TABS) do f.tabs[i] = MakeTab(f, i, info) end
+    f.tabs, f.pageTabs = {}, {}
+    for i, group in ipairs(self.GROUPS) do
+        f.tabs[i] = MakeTab(f, i, group)
+        f.pageTabs[group.key] = MakePageTabs(f, group)
+    end
     self:UpdateTabCounts()
     self:LayoutTabs()
     f.numTabs = #f.tabs
@@ -200,6 +233,7 @@ function UI:CreateMainFrame()
         PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_OPEN or 839)
         UI:FitMainSize()
         UI:UpdateHeader()
+        UI:UpdateTabCounts()
         UI:ShowPage(UI.current or ns.char.lastTab or "members")
     end)
     f:SetScript("OnHide", function()
@@ -228,30 +262,50 @@ function UI:UpdateHeader()
     f.statusText:SetText(string.format("%d online with %s%s", peers, ns.TEST and "the test version" or "the AGGRESSION addon", ns.Comm.lockdown and " |cffffd100(paused)|r" or ""))
 end
 
--- Whether a tab may be used: officer-only tabs (Raid Teams) are hidden from everyone else.
+-- Whether a page may be used: officer-only pages (Raid Teams) are hidden from everyone else.
 function UI:TabAllowed(key)
-    for _, info in ipairs(self.TABS) do
-        if info.key == key and info.officer then return ns.Perm:IsOfficer() end
-    end
+    local group, info = self:FindPage(key)
+    if not group then return false end
+    if group.officer or info.officer then return ns.Perm:IsOfficer() end
     return true
 end
 
--- Tab labels with live counts, e.g. "Crafting (2)" while requests are open.
+-- The page a tab opens: the one used last on that tab, else the first one allowed. nil when the
+-- whole tab is off limits.
+function UI:GroupPage(group)
+    local last = ns.char.lastPages and ns.char.lastPages[group.key]
+    if last and self:FindPage(last) == group and self:TabAllowed(last) then return last end
+    for _, info in ipairs(group.pages) do
+        if self:TabAllowed(info.key) then return info.key end
+    end
+end
+
+-- Labels with live counts, e.g. "Requests (2)", and their sum on the tab: "Crafting (2)".
+-- A module says how many things are waiting with M:TabCount().
 function UI:UpdateTabCounts()
     local f = self.main
     if not f then return end
+    local function label(text, n) return n > 0 and (text .. " (" .. n .. ")") or text end
     for i, tab in ipairs(f.tabs) do
-        local info = self.TABS[i]
-        local text = info.text
-        if info.key == "craft" and ns.CraftRequests then
-            local n = #ns.CraftRequests:Active()
-            if n > 0 then text = text .. " (" .. n .. ")" end
+        local group = self.GROUPS[i]
+        local sum = 0
+        for j, info in ipairs(group.pages) do
+            local m = ns.modules[info.key]
+            local n = 0
+            if m and m.TabCount and self:TabAllowed(info.key) then
+                local ok, count = ns.Try("tabcount:" .. info.key, m.TabCount, m)
+                n = ok and count or 0
+            end
+            sum = sum + n
+            f.pageTabs[group.key].buttons[j]:SetText(label(info.text, n))
         end
+        local text = label(group.text, sum)
         if tab:GetText() ~= text then
             tab:SetText(text)
             if PanelTemplates_TabResize and not tab.fallback then pcall(PanelTemplates_TabResize, tab, 0) end
         end
     end
+    self:FitMainSize()
 end
 
 -- Places the visible tabs side by side (hidden ones leave no gap).
@@ -259,8 +313,8 @@ function UI:LayoutTabs()
     local f = self.main
     if not f then return end
     local prev
-    for _, tab in ipairs(f.tabs) do
-        local show = self:TabAllowed(tab.key)
+    for i, tab in ipairs(f.tabs) do
+        local show = self:GroupPage(self.GROUPS[i]) ~= nil
         tab:SetShown(show)
         if show then
             tab:ClearAllPoints()
@@ -274,18 +328,31 @@ function UI:LayoutTabs()
         end
     end
     self:FitMainSize()
-    -- Rank changed while an officer-only page was open: go back to Members.
+    -- Rank changed while an officer-only page was open: go back to the Roster.
     if f:IsShown() and self.current and not self:TabAllowed(self.current) then self:ShowPage("members") end
 end
 
+-- Marks a page's tab and sub-tab as the open ones.
 function UI:SelectTab(key)
     local f = self.main
+    local group = self:FindPage(key)
     for i, tab in ipairs(f.tabs) do
-        if tab.key == key then
+        local open = self.GROUPS[i] == group
+        if open then
             f.selectedTab = i
             if PanelTemplates_SetTab and not tab.fallback then pcall(PanelTemplates_SetTab, f, i)
             elseif tab.fallback then tab:LockHighlight() end
         elseif tab.fallback then tab:UnlockHighlight() end
+        local row = f.pageTabs[tab.key]
+        row:SetShown(open)
+        if open then row:Select(key) end
+    end
+end
+
+-- Opens a tab on the page used last there.
+function UI:ShowGroup(key)
+    for _, group in ipairs(self.GROUPS) do
+        if group.key == key then return self:ShowPage(self:GroupPage(group)) end
     end
 end
 
@@ -295,6 +362,8 @@ function UI:ShowPage(key)
     if not m or not m.BuildPage or not self:TabAllowed(key) then key = "members" m = ns.modules.members end
     self.current = key
     ns.char.lastTab = key
+    ns.char.lastPages = ns.char.lastPages or {}
+    ns.char.lastPages[self:FindPage(key).key] = key
     if not f:IsShown() then f:Show() return end
     UI:CloseMenu()
     for _, mod in ipairs(ns.moduleList) do
@@ -312,7 +381,6 @@ function UI:ShowPage(key)
             err:SetWidth(600)
         end
     end
-    f.pageTitle:SetText(m.title or "")
     m.page:Show()
     self:SelectTab(key)
     if m.RefreshPage then ns.Try("refresh:" .. key, m.RefreshPage, m, m.page) end
@@ -339,7 +407,7 @@ function UI:RefreshCurrent()
 end
 ns.On(ns, "STORE_CHANGED", function(_, store)
     if store == "config" or store == "*" then UI:LayoutTabs() end
-    if store == "craft" or store == "*" then UI:UpdateTabCounts() end
+    if store == "craft" or store == "summon" or store == "*" then UI:UpdateTabCounts() end
     ns.Debounce("ui-refresh", 0.3, function() UI:RefreshCurrent() end)
 end)
 ns.On(ns, "ROSTER_UPDATED", function() ns.Debounce("ui-refresh", 0.3, function() UI:RefreshCurrent() end) end)

@@ -291,7 +291,12 @@ function M:RowActions(r)
     if r.ow == me then
         acts[#acts + 1] = { "Cancel", function()
             UI:Confirm("Cancel your request for " .. tostring(r.item) .. "?" .. (r.claimer and ("\n" .. ns.Short(r.claimer) .. " has already accepted it.") or ""),
-                function() M:Cancel(r.id) end)
+                function()
+                    -- It may have been finished while the question was open.
+                    local cur = Sync:Get("craft", r.id)
+                    local ok = cur and M.ACTIVE[cur.status] and M:Cancel(r.id)
+                    if not ok then UI:Toast({ title = "Crafting", text = "This request is already closed.", color = "bad" }) end
+                end)
         end }
     elseif r.status == "open" and (r.crafter == me or (not r.crafter and self:ICanCraft(r.item))) then
         acts[#acts + 1] = { "Accept", function()

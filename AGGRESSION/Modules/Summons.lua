@@ -768,6 +768,9 @@ function M:BuildPage(page)
         -- Oldest first, so nobody is forgotten. Finished requests aren't waiting any more.
         { key = "t", title = "Waiting", width = 60, render = function(r)
             return ACTIVE[M:Status(r)] and M.WaitText(r.t) or "", "muted"
+        end, sort = function(r)
+            local t = tonumber(r.t) or 0
+            return ACTIVE[M:Status(r)] and t or t + 1e10     -- finished ones go below everyone still waiting
         end },
         { key = "status", title = "Status", flex = 1.2, render = function(r) return M:StatusText(r) end,
             sort = function(r) return M:Status(r) end },

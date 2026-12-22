@@ -57,6 +57,10 @@ S:Put('summon', { id = 's2', ow = 'Alpha Smith', class = 'WARLOCK', status = 'op
 %s:ShowPage('summons')""" % (A, A, UI))
 SP = A + ".modules.summons.page"
 check(names(SP + ".list") == "s2,s1", "summons: longest waiting first (%s)" % names(SP + ".list"))
+a.run("""local S, U = %s.Sync, %s.U
+S:Put('summon', { id = 's0', ow = 'Alpha Smith', class = 'WARLOCK', status = 'done', t = U.Now() - 9000, closed = U.Now(), expires = U.Now() + 900 }, true)
+%s.showDone:SetValue(true) %s.modules.summons:RefreshPage(%s)""" % (A, A, SP, A, SP))
+check(names(SP + ".list") == "s2,s1,s0", "finished requests stay below the waiting ones (%s)" % names(SP + ".list"))
 W = A + ".modules.summons.WaitText"
 now = a.eval(A + ".U.Now()")
 check([a.eval("%s(%d)" % (W, now - s)) for s in (5, 720, 7300)] == ["< 1m", "12m", "2h"], "waiting time text")
@@ -74,6 +78,11 @@ a.run("__press(%s.lastConfirm, 'No')" % UI)
 check(status() == "open", "No keeps the request")
 a.run("local acts = %s.CraftRequests:RowActions(%s.Sync:Get('craft', 'c1')) acts[1][2]() __press(%s.lastConfirm, 'Yes')" % (A, A, UI))
 check(status() == "cancelled", "Yes cancels it")
+a.run("""local S, U = %s.Sync, %s.U
+S:Put('craft', { id = 'c3', ow = 'Alpha Smith', item = 'Race', prof = 'ALCHEMY', qty = 1, status = 'open', t = U.Now(), expires = U.Now() + 9999 })
+local acts = %s.CraftRequests:RowActions(S:Get('craft', 'c3')) acts[1][2]()
+%s.CraftRequests:Done('c3') __press(%s.lastConfirm, 'Yes')""" % (A, A, A, A, UI))
+check(a.eval(A + ".Sync:Get('craft', 'c3').status") == "done", "a request finished meanwhile isn't cancelled")
 KEY = a.eval("(function() for k in pairs(%s.ConsumesDefaults) do if k:match('^%%u+:%%u+$') then return k end end end)()" % A)
 a.run("__key = '%s' %s.Sync:Put('consumes', { id = __key, items = { { n = 'Test Flask', c = 'flask', q = 1, m = true } }, by = 'Alpha Smith' }) __ed = %s.modules.consumes:EditDialog(__key) __press(__ed, 'Use Built-in List')" % (KEY, A, A))
 check(a.eval(A + ".Sync:Get('consumes', __key) ~= nil"), "Use Built-in List asks first")
@@ -96,6 +105,10 @@ check(shown() == (False, False, False), "third closes the window %s" % (shown(),
 check(a.eval("(function() local n = 0 for _, v in ipairs(UISpecialFrames) do if v:find('Dialog') then n = n + 1 end end return n end)()") == 0, "closed dialogs leave nothing behind")
 a.run("__d1 = %s:OptionsDialog() __d1:GetScript('OnHide')(__d1)" % UI); a.advance(0.1)
 check(a.eval("(function() for _, v in ipairs(UISpecialFrames) do if v == __d1.escapeName then return true end end end)()") is True, "hiding the whole interface (Alt-Z) doesn't count as closing")
+
+a.run("__d1.__shown = false %s.main:Hide() %s:Open('members')" % (UI, UI))
+check(a.eval("(function() for _, v in ipairs(UISpecialFrames) do if v == %s.main:GetName() then return true end end end)()" % UI) is True, "a dialog lost while the interface was hidden doesn't block Escape")
+a.run("__d1 = %s:OptionsDialog()" % UI)
 
 print("== options (F16, F22)")
 check(a.eval("%s:OptionsDialog() == __d1" % UI) is True, "Options opens once")

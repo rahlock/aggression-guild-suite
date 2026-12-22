@@ -48,10 +48,12 @@ a.run(MP + '.status:SetValue("") ' + MP + '.level:SetValue("50") AGGRESSION_API.
 check(a.eval("#%s.list.view" % MP) == 0, "level filter (everyone is 60)")
 a.run(MP + '.level:SetValue("60") AGGRESSION_API.modules.members:RefreshPage(%s)' % MP)
 check(a.eval("#%s.list.view" % MP) == 4, "level 60 filter")
-# profile via click
+# profile via double-click; a single click only selects
 a.fire("TRADE_SKILL_SHOW"); [c.advance(30) for c in (a, b)]; net.pump(25)
 a.run("""local t = %s.list t:Render() for j = 1, t.visible do local r = t.rows[j] if r.data and r.data.name == 'Bravo Smith' then r:GetScript('OnClick')(r, 'LeftButton') end end""" % MP)
-check(a.eval("AGGRESSION_API.modules.members.profile and AGGRESSION_API.modules.members.profile.member") == "Bravo Smith", "clicking a member opens the profile")
+check(a.eval("AGGRESSION_API.modules.members.profile") is None and a.eval("%s.list.selected.name" % MP) == "Bravo Smith", "clicking a member selects them")
+a.run("""local t = %s.list for j = 1, t.visible do local r = t.rows[j] if r.data and r.data.name == 'Bravo Smith' then r:GetScript('OnDoubleClick')(r) end end""" % MP)
+check(a.eval("AGGRESSION_API.modules.members.profile and AGGRESSION_API.modules.members.profile.member") == "Bravo Smith", "double-clicking a member opens the profile")
 a.run("AGGRESSION_API.modules.members:ProfileDialog('Alpha Smith')")
 check(a.eval("#AGGRESSION_API.modules.members:ProfessionLines('Alpha Smith')") >= 2, "profile shows professions from existing data")
 check(not errs(a), "profile renders %s" % errs(a)[:2])

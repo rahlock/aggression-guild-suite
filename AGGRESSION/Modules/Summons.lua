@@ -706,6 +706,24 @@ function M:Places()
     return list
 end
 
+-- "12m", "2h": how long someone has been waiting.
+function M.WaitText(t)
+    local d = math.max(0, U.Now() - (tonumber(t) or U.Now()))
+    if d < 60 then return "< 1m" end
+    if d < 3600 then return math.floor(d / 60) .. "m" end
+    return math.floor(d / 3600) .. "h"
+end
+
+-- Warlock list dot: green = ready to summon, white = online, grey = offline.
+local DOT_ONLINE, DOT_OFFLINE = { 1, 1, 1, 1 }, { 0.6, 0.6, 0.6, 0.6 }
+function M.LockDot(r)
+    local tex = ns.Members.STATUS_ICON
+    if r.avail then return tex end
+    return tex, nil, { desat = true, color = r.online and DOT_ONLINE or DOT_OFFLINE }
+end
+
+local LOCKS_W = 180     -- the Warlocks panel: a dot plus a full first and last name
+
 function M:BuildPage(page)
     -- Request bar ---------------------------------------------------------------
     local bar = UI:Toolbar(page, 26)
@@ -732,14 +750,14 @@ function M:BuildPage(page)
 
     page.mine = UI:Text(page, "", "smallHighlight")
     page.mine:SetPoint("TOPLEFT", 4, -32)
-    page.mine:SetPoint("RIGHT", -176, 0)
+    page.mine:SetPoint("RIGHT", -(LOCKS_W + 6), 0)
 
     -- Request list ----------------------------------------------------------------
     page.list = UI:Table(page, {
-        { key = "ow", title = "Player", flex = 1, render = function(r)
+        { key = "ow", title = "Player", flex = 1.15, render = function(r)
             return ns.ColorName(r.ow, r.class)
         end, sort = function(r) return r.ow end },
-        { key = "loc", title = "Where they are", flex = 1.2, render = function(r)
+        { key = "loc", title = "Where they are", flex = 1.05, render = function(r)
             local l = M:LocationOf(r)
             return l or "Unknown", (l and l ~= "Offline") and "text" or "faint"
         end, sort = function(r) return M:LocationOf(r) or "" end },
@@ -747,9 +765,13 @@ function M:BuildPage(page)
             if r.dest and r.dest ~= "" then return r.dest end
             return r.chat and "Asked in chat" or "Not said", "faint"
         end, sort = function(r) return r.dest or "" end },
-        { key = "status", title = "Status", flex = 1.3, render = function(r) return M:StatusText(r) end,
+        -- Oldest first, so nobody is forgotten. Finished requests aren't waiting any more.
+        { key = "t", title = "Waiting", width = 60, render = function(r)
+            return ACTIVE[M:Status(r)] and M.WaitText(r.t) or "", "muted"
+        end },
+        { key = "status", title = "Status", flex = 1.2, render = function(r) return M:StatusText(r) end,
             sort = function(r) return M:Status(r) end },
-        { key = "act", title = "", width = 150, actions = function(r) return M:RowActions(r) end },
+        { key = "act", title = "", width = 130, actions = function(r) return M:RowActions(r) end },
     }, {
         defaultSort = "t", emptyText = "Nobody needs a summon right now.",
         rowTint = function(r) if M:IsHighlighted(r.ow) then return M.HIGHLIGHT end end,
@@ -778,26 +800,26 @@ function M:BuildPage(page)
     hooksecurefunc(page.list, "Render", function() M:PlaceOverlays() end)
     page:HookScript("OnHide", function() M:HideOverlays() end)
     page.list:SetPoint("TOPLEFT", 0, -50)
-    page.list:SetPoint("BOTTOMRIGHT", -176, 26)
+    page.list:SetPoint("BOTTOMRIGHT", -(LOCKS_W + 6), 30)
 
     page.showDone = UI:Check(page, "Show finished requests", false, function() M:RefreshPage(page) end)
-    page.showDone:SetPoint("BOTTOMLEFT", 0, -2)
+    page.showDone:SetPoint("BOTTOMLEFT", 0, 2)
 
     -- Warlocks --------------------------------------------------------------------
-    local head = UI:Text(page, "Warlocks", "normal")
-    head:SetPoint("TOPLEFT", page, "TOPRIGHT", -168, -32)
+    page.locksHead = UI:Text(page, "Warlocks", "normal")
+    page.locksHead:SetPoint("TOPLEFT", page, "TOPRIGHT", -(LOCKS_W - 2), -32)
     page.locks = UI:Table(page, {
-        { key = "name", title = "Name", flex = 1, render = function(r) return ns.ColorName(r.name, "WARLOCK"), nil end },
-        { key = "state", title = "Status", width = 62, render = function(r)
-            if r.avail then return "Ready", "good" end
-            if r.online then return "Online", "text" end
-            return "Offline", "faint"
+        { key = "state", title = "", width = 24, icon = M.LockDot, render = function() return ""
         end, sort = function(r) return (r.avail and 2 or 0) + (r.online and 1 or 0) end },
+        { key = "name", title = "Name", flex = 1, render = function(r)
+            if not r.online then return ns.Short(r.name), "faint" end
+            return ns.ColorName(r.name, "WARLOCK")
+        end },
     }, {
         defaultSort = "state", defaultDesc = true, emptyText = "No warlocks in the guild.",
         tooltip = function(r)
-            return ns.Short(r.name), { { "Level", tostring(r.level or "?") }, { "Zone", r.online and (r.zone or "?") or "Offline" },
-                r.avail and "Ready to summon." or (r.addon and "Uses AGGRESSION." or "Does not use AGGRESSION yet.") }
+            return ns.Short(r.name), { { "Status", r.avail and "Ready to summon" or (r.online and "Online" or "Offline") }, { "Level", tostring(r.level or "?") }, { "Zone", r.online and (r.zone or "?") or "Offline" },
+                r.addon and "Uses AGGRESSION." or "Does not use AGGRESSION yet." }
         end,
         menu = function(r)
             if ns.IsMe(r.name) or not r.online then return nil end
@@ -806,13 +828,13 @@ function M:BuildPage(page)
         end,
     })
     page.locks:SetPoint("TOPRIGHT", 0, -50)
-    page.locks:SetPoint("BOTTOMRIGHT", 0, 26)
-    page.locks:SetWidth(170)
+    page.locks:SetPoint("BOTTOMRIGHT", 0, 30)
+    page.locks:SetWidth(LOCKS_W)
 end
 
 function M:DoRequest(page)
     local ok, err = M:Request(page.dest:GetValue())
-    if not ok then UI:Toast({ title = "Summons", text = err or "Could not send the request." })
+    if not ok then UI:Toast({ title = "Summons", text = err or "Could not send the request.", color = "bad" })
     else page.dest:ClearFocus() end
     M:RefreshPage(page)
 end
@@ -834,7 +856,10 @@ function M:RefreshPage(page)
     local rows = page.showDone:GetValue() and Sync:All("summon") or self:Active()
     page.list:SetData(rows)
     self:PlaceOverlays()
-    page.locks:SetData(self:Warlocks())
+    local locks, ready = self:Warlocks(), 0
+    for _, l in ipairs(locks) do if l.avail then ready = ready + 1 end end
+    page.locks:SetData(locks)
+    page.locksHead:SetText("Warlocks" .. (ready > 0 and ("  " .. T:Wrap("good", ready .. " ready")) or ""))
     local isLock = self:IsWarlock()
     page.avail:SetShown(isLock)
     if isLock then

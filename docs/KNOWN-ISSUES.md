@@ -14,15 +14,11 @@
 - **Team leaders matched by first name only** (RaidTeams). Forever names are "First Surname".
 
 ## Low
+- 2.7.3 interface fixes still to check in game: the gear icon (`INV_Misc_Gear_01`) and header sort arrows draw, notices wrap (`SetMaxLines`), Ready Check columns fit at full size, one Escape closes one dialog. Client.
 - Addon Compartment right-click toggles the window instead of opening Options: Blizzard passes the button name as a string but the handler reads `info.buttonName`.
-- Summons and Crafting lists never sort: `defaultSort="t"` names a column that doesn't exist (`Modules/Summons.lua:409`, `Modules/CraftRequests.lua:312`).
-- Consumables "Use Built-in List" and Crafting Cancel have no confirmation.
-- Professions footer runs under the buttons; the search placeholder and the 170 px Warlocks panel truncate.
-- Modals share DIALOG strata with the secure Summon/Ready buttons; toasts overlap the Ready Check pop-up; one ESC closes a dialog and the main window together.
-- Dialogs and toasts create a new frame every time; Options can open twice.
-- "Show login message" option does nothing after the first login (`Core/Init.lua:468`).
+- Dialogs create a new frame every time they open.
 - `CRAFT_SHOW` is a Classic-only event (dead registration). `ConvertToRaid` is called from a chat event (restricted; client).
 - `SYNC_BOUND` fires before modules are enabled; harmless today because Attunements and Professions work around it.
 - Dead plumbing: module enable/disable, officer and group store scopes, 9 internal messages without listeners. The protocol version is sent but never checked.
 - `ns.Debounce` keeps the first call rather than the last, so a spec change can publish up to 20 s late.
-- About 76 hard-coded colour codes bypass `UI/Theme.lua`; `T:ApplyInset` ignores its alpha argument.
+- About 76 hard-coded colour codes bypass `UI/Theme.lua`.

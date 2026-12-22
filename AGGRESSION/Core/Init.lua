@@ -520,8 +520,7 @@ ns:RegisterEvent("PLAYER_LOGIN", function()
     ns:EnableModules()
     ns.UI:InitMinimap()
     ns.Emit("LOGIN")
-    if ns.db.global.settings.welcome ~= false and not ns.db.global.seenWelcome then
-        ns.db.global.seenWelcome = true
+    if ns.db.global.settings.welcome ~= false then
         ns.Print("v" .. ns.version .. " loaded. Type |cffffd100" .. (ns.TEST and "/aggr" or "/agg") .. "|r or click the minimap button to open AGGRESSION.")
     end
 end)

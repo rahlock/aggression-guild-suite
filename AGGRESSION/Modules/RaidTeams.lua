@@ -539,7 +539,7 @@ end
 local function Ghost()
     if M.ghost then return M.ghost end
     local g = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    T:ApplyInset(g, 0.9)
+    T:ApplyInset(g)
     g:SetSize(150, 22)
     g:SetFrameStrata("TOOLTIP")
     g.text = UI:Text(g, "", "smallHighlight")
@@ -655,7 +655,7 @@ local function BuildSlot(page, box, g, i)
 end
 
 local function GroupBox(page, g, x)
-    local box = UI:Inset(page, 0.55)
+    local box = UI:Inset(page)
     box:SetSize(SLOT_W + 12, 5 * (SLOT_H + 2) + 26)
     box:SetPoint("TOPLEFT", x, -66)
     local h = UI:Text(box, "Group " .. g, "normal")
@@ -679,7 +679,7 @@ function M:BuildPage(page)
     page.leader:SetWidth(320)
     page.toggle = UI:Check(page, "Invites OFF", false, function(_, v)
         local ok, err = M:SetOn(page.team, v)
-        if not ok then ns.Print(err or "Could not change this team.") end
+        if not ok then UI:Toast({ title = "Raid Teams", text = err or "Could not change this team.", color = "bad" }) end
         M:RefreshPage(page)
     end)
     page.toggle:SetPoint("TOPLEFT", 330, -34)
@@ -809,7 +809,7 @@ end
 
 function M:EditDialog(id)
     local t = self:Team(id)
-    if not self:CanManage(t) then ns.Print("Only officers can change raid teams.") return end
+    if not self:CanManage(t) then UI:Toast({ title = "Raid Teams", text = "Only officers can change raid teams.", color = "bad" }) return end
     return UI:Form({
         title = t.name .. " Settings", width = 400, submit = SAVE or "Save",
         fields = {

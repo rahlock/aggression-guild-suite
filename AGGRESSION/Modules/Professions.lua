@@ -491,7 +491,7 @@ function M:BuildPage(page)
     bar:SetPoint("TOPLEFT", 6, 0)
     bar:SetPoint("TOPRIGHT", 0, 0)
     page.search = bar:Add(UI:SearchBox(bar, 230, function() ns.Debounce("profsearch", 0.25, function() M:RefreshPage(page) end) end,
-        "Search member, profession or item"))
+        "Member, profession or item"))
     page.prof = bar:Add(UI:Dropdown(bar, 130, function()
         local o = { { value = "", text = "All professions" } }
         for _, p in ipairs(D.PROFESSIONS) do o[#o + 1] = { value = p.key, text = p.name } end
@@ -547,7 +547,6 @@ function M:BuildPage(page)
 
     page.hint = UI:Text(page, "", "smallHighlight")
     page.hint:SetPoint("BOTTOMLEFT", 2, 8)
-    page.hint:SetPoint("RIGHT", page, "RIGHT", -320, 0)
 
     page.setBtn = UI:Button(page, "Set Professions", 120, 22, function()
         local r = page.list.selected
@@ -566,6 +565,7 @@ function M:BuildPage(page)
     page.recipesBtn:SetPoint("RIGHT", page.whisperBtn, "LEFT", -4, 0)
     page.requestBtn = UI:Button(page, "Request", 90, 22, function() M:RequestFromSearch(page) end)
     page.requestBtn:SetPoint("RIGHT", page.recipesBtn, "LEFT", -4, 0)
+    page.hint:SetPoint("BOTTOMRIGHT", page.requestBtn, "BOTTOMLEFT", -8, 6)
     UI:Tooltip(page.requestBtn, "Request a craft", { "Asks for a crafted item. With an item searched above (and a crafter picked), it's filled in for you." })
 
 end

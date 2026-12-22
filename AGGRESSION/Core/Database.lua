@@ -27,7 +27,6 @@ DB.globalDefaults = {
         frame = {},            -- window position
     },
     guilds = {},
-    seenWelcome = false,
     errors = {},
     itemNames = {},            -- cached item names for offline display
     peersSeen = {},            -- name -> version (for version reporting)

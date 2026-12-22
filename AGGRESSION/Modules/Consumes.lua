@@ -398,10 +398,14 @@ function M:EditDialog(key)
     cancel:SetPoint("BOTTOMLEFT", f, "BOTTOM", 4, 18)
     if Sync:Get("consumes", key) and ns.ConsumesDefaults[key] then
         local revert = UI:Button(f, "Use Built-in List", 130, 22, function()
-            Sync:Delete("consumes", key)
-            f:Close()
-            M:Refresh()
+            UI:Confirm("Go back to the built-in list for " .. M.ListTitle(key) .. "? This removes the edited list for the whole guild.", function()
+                local ok, e = Sync:Delete("consumes", key)
+                if not ok then err:SetText(e or "Could not change the list.") return end
+                f:Close()
+                M:Refresh()
+            end)
         end)
+        f.revert = revert
         revert:SetPoint("BOTTOMLEFT", 22, 18)
     end
     f.update()

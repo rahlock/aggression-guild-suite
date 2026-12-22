@@ -18,7 +18,7 @@
 - 2.9.0 Progression still to check in game: a running lockout (only an ended one has been seen so far), the map IDs of Hyjal Summit (2981) and The Barrow Deeps (3052) with the name as fallback, boss totals, The Watchers faction ID (2819), the zone the guild roster shows for a member inside a raid and after logging out there (expected: the raid's name; it makes them Unknown instead of Free), and that the filter row and summary line fit at the smallest window. Client.
 - 2.8.0 Summons page still to check in game: long names fit the Status column at the smallest window, the Warlocks menu opens above its button and clicks on it never reach a Summon button underneath. Client.
 - 2.8.0 four tabs still to check in game: the marked sub-tab is clear next to a page's own button row (Progression, Raid Teams), no Summon or Ready Check button stays behind when switching pages, and switching pages in combat causes no ADDON_ACTION_BLOCKED. Client.
-- 2.7.3 interface fixes still to check in game: the gear icon (`Media/Gear.tga` since 2.9.0) and header sort arrows draw, notices wrap (`SetMaxLines`), Ready Check columns fit at full size, one Escape closes one dialog. Client.
+- 2.7.3 interface fixes still to check in game: header sort arrows draw, notices wrap (`SetMaxLines`), Ready Check columns fit at full size, one Escape closes one dialog. Client.
 - Addon Compartment right-click toggles the window instead of opening Options: Blizzard passes the button name as a string but the handler reads `info.buttonName`.
 - Dialogs create a new frame every time they open.
 - `CRAFT_SHOW` is a Classic-only event (dead registration). `ConvertToRaid` is called from a chat event (restricted; client).

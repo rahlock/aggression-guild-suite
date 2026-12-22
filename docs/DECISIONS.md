@@ -54,5 +54,5 @@ The page listed attunements for three raids that aren't released and five reputa
 - **Members without the addon** can't be looked up, so raiders with AGGRESSION note the guild members in their zone at each boss kill (`raidseen` store, one record per raider). It is published after leaving, once the raider's own lockout gives the end time, and only when it adds something the guild doesn't know yet, so a full raid sends one or two records instead of twenty. The count is a minimum. A member's own reading always wins while it counts, nobody else's notes change what I see about myself, and being seen never makes anyone Free. `noLocks` in a member's own record hides them from this too; a new PC takes that choice over from the record and keeps it as its own setting, so sharing has to be switched on again on each PC. Members without the addon have no switch, which the README says.
 - **On by default, with a switch in Options**, disclosed in the changelog and README.
 
-## D16. Own gear picture for the Options button (2026-12-22)
-The game's `INV_Misc_Gear_01` is a grey photo-like item icon that is unreadable at 20 px, and the maintainer disliked it. `Media/Gear.tga` is drawn by `tools/gen_gear.py`, so it doesn't depend on which Blizzard textures exist on Forever.
+## D16. Options is a text button, not a gear (2026-12-22)
+The maintainer prefers a button that says "Options". The gear from 2.7.3 and `UI:IconButton`, which nothing else used, are gone.

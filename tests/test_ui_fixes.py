@@ -142,7 +142,7 @@ check(a.eval("%s:OptionsDialog() == __d1" % UI) is True, "Options opens once")
 a.run("__d1:Close()"); a.advance(0.1)
 check(a.eval("%s.SCALES[1]" % UI) == 0.7 and a.eval("%s.SCALES[#%s.SCALES]" % (UI, UI)) == 1.3, "every allowed scale can be picked")
 a.run("%s:Open('members') local o = %s.main.optionsButton o:GetScript('OnClick')(o, 'LeftButton')" % (UI, UI))
-check(a.eval(UI + ".optionsDialog:IsShown()") is True and a.eval(UI + ".main.optionsButton.icon ~= nil") is True, "gear button opens Options")
+check(a.eval(UI + ".optionsDialog:IsShown()") is True and a.eval(UI + ".main.optionsButton:GetText()") == "Options", "the Options button opens Options")
 a.run(UI + ".optionsDialog:Close()"); a.advance(0.1)
 
 print("== forms (F17)")

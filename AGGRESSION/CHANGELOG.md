@@ -14,7 +14,7 @@ Guild > Progression now answers "who can raid what this lockout?". 2.7.2 and lat
 - AGGRESSION now shares your raid lockouts (raid, bosses killed, end time) with guild members who use AGGRESSION. To stop, untick **Share my raid lockouts with the guild** in Options. Your AGGRESSION then also stops noting others, and nobody sees your lockouts from their notes.
 
 ### Interface
-- The Options button has a new, cleaner gear.
+- Options is a button that says so again, instead of a gear.
 
 ## 2.8.0
 A new layout. Every page is still there and nothing about shared data changes, so 2.7.2 and later work together.

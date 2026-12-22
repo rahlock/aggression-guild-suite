@@ -210,9 +210,8 @@ function UI:CreateMainFrame()
         return "Guild members using AGGRESSION", lines
     end)
 
-    local options = UI:IconButton(f, 20, UI.MEDIA .. "Gear", function() UI:OptionsDialog() end)
-    options.icon:SetTexCoord(0, 1, 0, 1)     -- our own picture has no border to cut off
-    options:SetPoint("TOPRIGHT", -20, -44)
+    local options = UI:Button(f, "Options", 80, 22, function() UI:OptionsDialog() end)
+    options:SetPoint("TOPRIGHT", -20, -43)
     UI:Tooltip(options, "Options", { "Notices, sounds, window size, minimap button and Sync now." })
     f.optionsButton = options
 

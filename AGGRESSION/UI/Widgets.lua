@@ -95,22 +95,6 @@ function UI:Button(parent, text, width, height, onClick)
     return b
 end
 
--- Square button showing only an icon. Always give it a tooltip that says what it does.
-function UI:IconButton(parent, size, texture, onClick)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(size, size)
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetAllPoints()
-    b.icon:SetTexture(texture)
-    b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-    b.onClick = onClick
-    b:SetScript("OnClick", function(self, btn)
-        if self.onClick then ns.Try("button", self.onClick, self, btn) end
-    end)
-    return b
-end
-
 function UI:Check(parent, label, value, onChange)
     local c = Create("CheckButton", nil, parent, "UICheckButtonTemplate")
     c:SetSize(24, 24)

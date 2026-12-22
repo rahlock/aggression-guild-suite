@@ -360,11 +360,15 @@ end
 function UI:ShowPage(key)
     local f = self:CreateMainFrame()
     local m = ns.modules[key]
-    if not m or not m.BuildPage or not self:TabAllowed(key) then key = "members" m = ns.modules.members end
+    if not m or not m.BuildPage or not self:TabAllowed(key) then
+        key = "members"      -- a stand-in, not the player's choice: don't remember it
+        m = ns.modules.members
+    else
+        ns.char.lastTab = key
+        ns.char.lastPages = ns.char.lastPages or {}
+        ns.char.lastPages[self:FindPage(key).key] = key
+    end
     self.current = key
-    ns.char.lastTab = key
-    ns.char.lastPages = ns.char.lastPages or {}
-    ns.char.lastPages[self:FindPage(key).key] = key
     if not f:IsShown() then f:Show() return end
     UI:CloseMenu()
     for _, mod in ipairs(ns.moduleList) do
@@ -403,12 +407,12 @@ end
 -- Re-render the visible page (called after store changes).
 function UI:RefreshCurrent()
     if not self.main or not self.main:IsShown() then return end
+    self:UpdateTabCounts()       -- also drops requests that have expired since
     local m = ns.modules[self.current]
     if m and m.page and m.page:IsShown() and m.RefreshPage then ns.Try("refresh:" .. m.key, m.RefreshPage, m, m.page) end
 end
 ns.On(ns, "STORE_CHANGED", function(_, store)
     if store == "config" or store == "*" then UI:LayoutTabs() end
-    if store == "craft" or store == "summon" or store == "*" then UI:UpdateTabCounts() end
     ns.Debounce("ui-refresh", 0.3, function() UI:RefreshCurrent() end)
 end)
 ns.On(ns, "ROSTER_UPDATED", function() ns.Debounce("ui-refresh", 0.3, function() UI:RefreshCurrent() end) end)

@@ -14,7 +14,7 @@ In the TOC: Core → `UI\Theme.lua` (`ns.Theme`) → `UI\Widgets.lua` (creates `
 - ESC closes it through `UI:EscapeCloses(FRAME_NAME)`, while no dialog is open (see 1.8).
 - Header: a 76 px round portrait (69–72), guild name and online count (74–75), and a peer/addon status line with a peer-list tooltip (76–92). A gear button (`f.optionsButton`) opens Options, top-right. The sub-tabs of the open tab (`f.pageTabs[tab key]`, a `UI:SubTabs` row per tab) sit at (74,-44); the marked one is the page title.
 - Content area: `f.content`, TOPLEFT (20,-70) to BOTTOMRIGHT (-20,18), which is about **800×452** usable (98–100).
-- Tabs (27–47, 169–189): first `PanelTabButtonTemplate`, then `CharacterFrameTabButtonTemplate`, then `UI:Button` as a last fallback. They sit along the bottom edge. `LayoutTabs` hides officer tabs without leaving a gap and returns to Roster when the player loses rank. `UpdateTabCounts` adds each module's `TabCount()` to its sub-tab and the sum to the tab, for example "(n)" to Crafting (151–166).
+- Tabs (27–47, 169–189): first `PanelTabButtonTemplate`, then `CharacterFrameTabButtonTemplate`, then `UI:Button` as a last fallback. They sit along the bottom edge. `LayoutTabs` hides officer tabs without leaving a gap and returns to Roster when the player loses rank. `UpdateTabCounts` adds each module's `TabCount()` to its sub-tab and the sum to the tab, for example "Requests (2)" and "Crafting (2)".
 - Pages are built lazily (`ShowPage`, 202–229). Each module gets a full-size `page` frame under `f.content`. `m:BuildPage(page)` runs once inside `ns.Try`, and a failure shows a red message on the page (218–223). After that, `RefreshPage` runs every time the page is shown. `STORE_CHANGED` and `ROSTER_UPDATED` call `RefreshCurrent` through a 0.3 s debounce (245–255).
 - `Toggle`/`Open` (231–242) and the last tab (`ns.char.lastTab`) are remembered per character.
 - The Options dialog (260–313) is a Modal with 8 checkboxes, a scale dropdown, Sync now, Reset position and a version line.
@@ -74,7 +74,7 @@ In the TOC: Core → `UI\Theme.lua` (`ns.Theme`) → `UI\Widgets.lua` (creates `
 ### 1.8 ESC, positions, scale
 - **ESC:** the stock `CloseSpecialWindows` hides *every* shown frame named in UISpecialFrames at once. So only the newest open dialog is listed; windows registered with `UI:EscapeCloses(name)` (main window, Ready Check pop-up) are listed while no dialog is open. Never `tinsert` into UISpecialFrames directly. Popup menus are not registered; an open minimap QuickMenu survives ESC.
 - **Saved positions:** main window (`settings.frame.point`), Ready Check pop-up (`readyPos`), minimap angle. Modals always reopen at CENTER.
-- **Scale:** applies to the main window only. The pop-up is fixed at 0.8 (RaidCheck.lua:718), the Ready Check tab view draws at 1, lower only when the window is narrower than its grid, and Modals and Toasts are unscaled. At 120 % the dialogs look smaller than the window they come from.
+- **Scale:** applies to the main window only. The pop-up is fixed at 0.8 (RaidCheck.lua:718), the Raid > Ready Check page draws at 1, lower only when the window is narrower than its grid, and Modals and Toasts are unscaled. At 120 % the dialogs look smaller than the window they come from.
 
 ---
 

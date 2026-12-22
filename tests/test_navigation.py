@@ -60,6 +60,13 @@ check(tab_text(b, 3) == "Raid (1)", "so does the player who asked")
 c3 = b.eval("(function() local M = AGGRESSION_API.modules.summons local f = M.MyRequest M.MyRequest = function() end local n = M:TabCount() M.MyRequest = f return n end)()")
 check(c3 == 0, "a non-warlock without a request sees no count")
 
+a.run(UI + ":ShowPage('summons')"); a.advance(46 * 60); a.fire("GUILD_ROSTER_UPDATE"); a.advance(3)
+check(tab_text(a, 3) == "Raid", "an expired request leaves the count while the window stays open: %s" % tab_text(a, 3))
+
+print("== a refused page is not remembered")
+b.run(UI + ":ShowPage('attunements') " + UI + ":ShowPage('teams')")
+check(cur(b) == "members" and b.eval("AGGRESSION_API.char.lastPages.guild") == "attunements", "refused: Roster shows, the Guild tab still remembers Progression")
+
 print("== a saved 2.7 character")
 c = Client("Alpha", "WARLOCK", 0, R, pre='AggressionDB = { schema = 5, chars = { ["Alpha Smith"] = { lastTab = "summons" } } }')
 c.run("SlashCmdList.AGGRESSION('')")

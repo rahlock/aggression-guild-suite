@@ -784,7 +784,7 @@ local function MakeRow(grid, i)
     return rf
 end
 
--- The pop-up window. The same view is also built into the Ready Check tab.
+-- The pop-up window. The same view is also built into Raid > Ready Check.
 M.views = {}
 function M:Window()
     if self.win then return self.win end
@@ -1465,7 +1465,7 @@ function M:OnReadyCheck(initiator, timeLeft)
         end
     end)
     self:Publish()
-    -- Pops up right away, unless the Ready Check tab is already open.
+    -- Pops up right away, unless Raid > Ready Check is already open.
     local tabOpen = self.page and self.page.view and self.page.view:IsVisible()
     -- With the live copy loaded too, only the live copy pops up.
     if self:Settings().raidCheckAuto and not tabOpen and M.InInstance() and not ns.DeferToLive("raidcheck") then self:Open() else self:Refresh() end

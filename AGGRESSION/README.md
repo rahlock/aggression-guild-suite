@@ -58,7 +58,7 @@ Drag the grip in the bottom-right corner to resize the window; Options has the w
 - Only officers see the Officer tab with Raid Teams and can change teams (toggle, rosters, **Team Settings**).
   Leaders who aren't officers still send the invites for their team.
 
-## Attunements
+## Progression (attunements and reputations)
 - **Raids** view: Member, Level, Molten Core, Onyxia, Blackwing Lair, Naxxramas.
 - **Reputations** view: Argent Dawn, Hydraxian Waterlords, Zandalar Tribe,
   Cenarion Circle, Brood of Nozdormu.
@@ -81,14 +81,14 @@ Drag the grip in the bottom-right corner to resize the window; Options has the w
     AGGRESSION users.
 - Hover a row to see each value and where it came from.
 
-## Professions
+## Crafters (professions)
 - Directory with **Members, Profession 1 (Level), Profession 2 (Level), Status**.
 - Search by name, profession or **item** (e.g. "flask" lists everyone who can craft a
   flask), filter by profession, show online members only.
 - **Request**, **View Recipes**, **Whisper**, **My Professions**.
 - **Request**: search an item, pick a crafter (or anyone who can make it) and press Request.
 
-## Crafting
+## Crafting requests
 - Open crafting requests: Item, From, Crafter, Status. Search, or tick "Only mine / for me".
 - Crafters get a notice, then press **Accept** and **Done** (or **Let Go**); the requester can
   **Cancel**. **New Request**: type the item, pick it, choose quantity and crafter, add a note.
@@ -96,7 +96,7 @@ Drag the grip in the bottom-right corner to resize the window; Options has the w
 - Skills and recipes, including each recipe's materials, are shared automatically when
   a member opens their profession window.
 
-## Members
+## Roster (members)
 - Guild roster: Member, Class (with the class icon), Level, Rank, Status (a green dot for
   online, yellow for away, red for busy, grey for offline). Search by name, filter by class,
   level and online/offline.
@@ -104,7 +104,7 @@ Drag the grip in the bottom-right corner to resize the window; Options has the w
 - On your alt, open its profile and press **This is an Alt of...** to link it to your main.
   Officers can link any member.
 
-## Consumes
+## My Prep (consumables)
 1. Pick a class.
 2. Pick a spec (the specs from the guild's consumables page, e.g. Warrior Fury / Arms / Protection).
 3. Tick each consumable as you pack it.

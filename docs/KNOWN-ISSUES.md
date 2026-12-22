@@ -14,6 +14,7 @@
 - **Team leaders matched by first name only** (RaidTeams). Forever names are "First Surname".
 
 ## Low
+- 2.8.0 four tabs still to check in game: the marked sub-tab is clear next to a page's own button row (Progression, Raid Teams), no Summon or Ready Check button stays behind when switching pages, and switching pages in combat causes no ADDON_ACTION_BLOCKED. Client.
 - 2.7.3 interface fixes still to check in game: the gear icon (`INV_Misc_Gear_01`) and header sort arrows draw, notices wrap (`SetMaxLines`), Ready Check columns fit at full size, one Escape closes one dialog. Client.
 - Addon Compartment right-click toggles the window instead of opening Options: Blizzard passes the button name as a string but the handler reads `info.buttonName`.
 - Dialogs create a new frame every time they open.

@@ -56,8 +56,8 @@
    must stay last. Also add it to `AGGRESSION_Test.toc`.
 3. Add `{ key = "<key>", text = "<Sub-tab>" [, officer = true] }` to the `pages` of the closest tab in `UI.GROUPS`
    (MainFrame.lua). The key must equal the module key; `ShowPage` falls back to Roster otherwise. A module that wants a
-   count on its sub-tab and tab defines `M:TabCount()` (a number); `UpdateTabCounts` runs on changes of the `craft`
-   and `summon` stores, so add your store there.
+   count on its sub-tab and tab defines `M:TabCount()` (a number); it is read on every store or roster change while
+   the window is open, so keep it cheap.
 4. Implement `BuildPage(page)` (runs once, lazily) and `RefreshPage(page)`. Register events in `OnEnable`. Subscribe
    with `ns.On(M, "STORE_CHANGED", fn)` and call `M:Refresh()` (debounced, visibility-gated). Don't override `Refresh`.
 5. Use `UI:*` widgets and `T` colours only. Secure actions need the overlay pattern (Summons.lua:134-194) and a

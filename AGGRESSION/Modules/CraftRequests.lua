@@ -1,6 +1,6 @@
 -- AGGRESSION :: Modules/CraftRequests.lua
 -- Crafting requests, kept small: one list (Crafting > Requests) and one small dialog.
---   Ask:    Crafting > New Request (type the item, pick it), or Professions > search an
+--   Ask:    Crafting > Requests > New Request (type the item, pick it), or Crafters > search an
 --           item > Request, or a crafter's recipe list > Request. Item, quantity, crafter (or anyone
 --           who can make it), a short note; the materials are shown with what you have.
 --   Answer: Crafting > Requests. Crafters press Accept, then Done (or Let Go).

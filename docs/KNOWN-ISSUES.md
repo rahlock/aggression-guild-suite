@@ -24,5 +24,6 @@
 - `CRAFT_SHOW` is a Classic-only event (dead registration). `ConvertToRaid` is called from a chat event (restricted; client).
 - `SYNC_BOUND` fires before modules are enabled; harmless today because Attunements and Professions work around it.
 - Dead plumbing: module enable/disable, officer and group store scopes, 9 internal messages without listeners. The protocol version is sent but never checked.
+- Deletions are remembered for 14 days (`TOMBSTONE_TTL`). A member who was away longer keeps a deleted record (for example a wrong "Crafted by" entry) and can pass it to someone syncing for the first time. An officer can remove it with Set Professions.
 - `ns.Debounce` keeps the first call rather than the last, so a spec change can publish up to 20 s late.
 - About 76 hard-coded colour codes bypass `UI/Theme.lua`; `T:ApplyInset` ignores its alpha argument.

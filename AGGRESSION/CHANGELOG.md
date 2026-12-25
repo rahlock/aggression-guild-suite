@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.7.4
+### Fixes
+- **"Crafted by" no longer names people who don't have the profession.** Up to 2.7.1, opening someone else's profession link saved their recipes as yours. 2.7.2 stopped new mix-ups but left the wrong entries behind. AGGRESSION now removes your own wrong entries by itself about a minute after you log in, and other members' copies go with it. Each wrong entry goes away once that character logs in with this version.
+- If you looked at someone else's link for a profession you also have, open your own profession window once to put your recipe list right.
+- Professions you have unlearned are removed the same way.
+- A profession your character doesn't have is never shared as yours, and another guild member's profession window, opened from the guild list, is now recognised too.
+
 ## 2.7.2
 Everyone in the guild should update: the sync fix works fully once the players you sync from have 2.7.2 too.
 

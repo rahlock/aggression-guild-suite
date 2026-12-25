@@ -201,14 +201,15 @@ end
 -- Professions (auto-detection where the client supports it)
 ---------------------------------------------------------------------------
 -- Second result: whether the list can also be trusted for what's NOT in it. True only when
--- the game named every primary profession it returned (slots 1 and 2) and at least one
--- profession in all, so an empty answer (not loaded yet) never counts as "has none".
+-- every primary profession the game returned (slots 1 and 2) was recognised. An empty or
+-- partial list can also mean "not loaded yet": check twice before deleting anything.
 -- Secondary professions are never covered: Forever's GetProfessions has no First Aid slot
 -- in Blizzard's own profession book.
 function P:DetectProfessions()
     local out = {}
-    local complete = true
+    local complete = false
     if GetProfessions and GetProfessionInfo then
+        complete = true
         local list = { GetProfessions() }
         for i = 1, 6 do
             local idx = list[i]
@@ -230,5 +231,5 @@ function P:DetectProfessions()
             if ok and known and out[info[1]] then out[info[1]].spec = info[2] end
         end
     end
-    return out, complete and next(out) ~= nil
+    return out, complete
 end

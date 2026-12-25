@@ -196,13 +196,24 @@ end
 -- Before 2.7.2, opening someone else's linked or guild profession window saved their
 -- recipes as mine. Takes my scanned records back for primary professions I don't have
 -- (also ones I have since unlearned). The delete is shared, so every member's copy goes.
--- Professions entered by hand (never scanned, no recipes) are left alone.
+-- Professions entered by hand (never scanned, no recipes) are left alone. A profession must
+-- be missing in two checks at least CONFIRM seconds apart, so a list that wasn't fully
+-- loaded can't delete a real one.
+local CONFIRM = 30
 function M:RemoveWrongRecords(found, complete)
+    local before = self.missing or {}
+    self.missing = {}
     if not complete then return end
-    local me = ns.Me()
+    local me, now = ns.Me(), U.Now()
     for _, r in ipairs(Sync:All("prof", function(r) return r.ow == me end)) do
         if NotMine(r.prof, found, complete) and (r.auto or #(r.recipes or {}) > 0) then
-            Sync:Delete("prof", r.id)
+            local since = before[r.id]
+            if since and now - since >= CONFIRM then
+                Sync:Delete("prof", r.id)
+            else
+                self.missing[r.id] = since or now
+                if not since then ns.After(CONFIRM + 5, function() M:DetectSkills() end) end
+            end
         end
     end
 end

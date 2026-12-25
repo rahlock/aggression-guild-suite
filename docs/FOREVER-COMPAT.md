@@ -188,6 +188,10 @@ Minimap button:
 - VERIFIED: `Interface\LFGFrame\UI-LFG-ICON-PORTRAITROLES` (tank texcoords). Not used yet.
 - VERIFIED (UI source): `SetResizable`, `SetResizeBounds`, `StartSizing` for the main window. LIKELY: the `Interface\ChatFrame\UI-ChatIM-SizeGrabber-Up/-Down/-Highlight` grip textures (Blizzard chat frames use them; not checked on Forever yet).
 
+### Profession windows (UI source, 2026-12-25)
+- VERIFIED (UI source, `Blizzard_ProfessionsTemplates/Blizzard_Professions.lua`): `C_TradeSkillUI.IsTradeSkillLinked`, `IsTradeSkillGuild`, `IsTradeSkillGuildMember` and `IsNPCCrafting` are what Blizzard uses to tell someone else's window from my own.
+- VERIFIED (UI source, `Blizzard_ProfessionsBook.lua`): `GetProfessions()` returns `prof1, prof2, arch, fish, cook`. No First Aid slot is read there, so a missing secondary profession proves nothing.
+
 ## 8. What could not be verified (needs in-game tests)
 
 - Whether `ConfirmReadyCheck` / `C_PartyInfo.ConfirmReadyCheck` works from an addon button (R1).

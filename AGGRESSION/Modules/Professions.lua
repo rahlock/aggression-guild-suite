@@ -187,9 +187,30 @@ function M:Publish(profKey, fields)
     return rec, changed
 end
 
+-- Whether the game says my character doesn't have this primary profession.
+local function NotMine(profKey, found, complete)
+    local def = D.PROF_BY_KEY[profKey]
+    return complete and def and not def.secondary and not found[profKey] or false
+end
+
+-- Before 2.7.2, opening someone else's linked or guild profession window saved their
+-- recipes as mine. Takes my scanned records back for primary professions I don't have
+-- (also ones I have since unlearned). The delete is shared, so every member's copy goes.
+-- Professions entered by hand (never scanned, no recipes) are left alone.
+function M:RemoveWrongRecords(found, complete)
+    if not complete then return end
+    local me = ns.Me()
+    for _, r in ipairs(Sync:All("prof", function(r) return r.ow == me end)) do
+        if NotMine(r.prof, found, complete) and (r.auto or #(r.recipes or {}) > 0) then
+            Sync:Delete("prof", r.id)
+        end
+    end
+end
+
 -- Skill levels from the profession API (also covers gathering professions).
 function M:DetectSkills()
-    local found = P:DetectProfessions()
+    local found, complete = P:DetectProfessions()
+    self:RemoveWrongRecords(found, complete)
     for key, info in pairs(found) do
         local real = (info.skill or 0) > 0
         local fields = { skill = real and info.skill or nil, max = real and info.max or nil, auto = true }
@@ -201,12 +222,14 @@ end
 
 -- Scans the open trade skill window (modern C_TradeSkillUI first, classic API second).
 -- Whether the open profession window shows someone else's (a linked or guild profession);
--- those recipes aren't mine and must never be shared as mine. UNVERIFIED on Forever, so
--- every function is feature-checked.
+-- those recipes aren't mine and must never be shared as mine. The C_TradeSkillUI functions
+-- are the ones Blizzard's Forever UI uses for this (docs/FOREVER-COMPAT.md); each is still
+-- feature-checked.
 local function ViewingOther()
     local TS = C_TradeSkillUI or {}
     -- A list with gaps would stop ipairs early, so missing functions are tested in the loop.
-    local checks = { TS.IsTradeSkillLinked or false, TS.IsTradeSkillGuild or false, TS.IsNPCCrafting or false, IsTradeSkillLinked or false }
+    local checks = { TS.IsTradeSkillLinked or false, TS.IsTradeSkillGuild or false,
+        TS.IsTradeSkillGuildMember or false, TS.IsNPCCrafting or false, IsTradeSkillLinked or false }
     for _, f in ipairs(checks) do
         if type(f) == "function" then
             local ok, yes = pcall(f)
@@ -279,10 +302,14 @@ function M:ScanTradeSkill()
         end
     end
     if not profKey or #recipes == 0 then return nil end
+    -- Whatever the window says about itself, a profession my character doesn't have is never
+    -- shared as mine.
+    local found, complete = P:DetectProfessions()
+    if NotMine(profKey, found, complete) then return nil end
     -- On Forever C_TradeSkillUI reports skillLevel 0 (FOREVER-COMPAT B3, needs a client
     -- check): a 0 (or missing) skill is never published; GetProfessionInfo's is used.
     if type(skill) ~= "number" or skill <= 0 or type(max) ~= "number" or max <= 0 then
-        local known = P:DetectProfessions()[profKey]
+        local known = found[profKey]
         if known and (known.skill or 0) > 0 then
             skill, max = known.skill, known.max
         else
